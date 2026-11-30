@@ -4,13 +4,14 @@ import * as vscode from 'vscode';
 export type AppearanceKey =
   | 'pinStyle'
   | 'pinPosition'
+  | 'noteTextOffset'
   | 'noteShadow'
   | 'noteRotate'
   | 'noteFold'
   | 'notePress';
 
 /** 每个键当前选中的值 */
-export type Appearance = Record<AppearanceKey, string>;
+export type Appearance = Record<AppearanceKey, string | number>;
 
 export interface AppearanceOption {
   value: string;
@@ -18,40 +19,59 @@ export interface AppearanceOption {
   hint: string;
 }
 
-export interface AppearanceGroup {
+interface ControlBase {
   key: AppearanceKey;
-  /** CSS class 前缀：画板用 note--<prefix>-<value>，面板示例用 preview-note--<prefix>-<value> */
-  prefix: string;
   /** settings.json 里的配置键，相对于 nickelCodeNotes. */
   config: string;
   title: string;
   description: string;
+}
+
+/** 枚举型：渲染成下拉框，值变成 CSS class */
+export interface SelectControl extends ControlBase {
+  kind: 'select';
+  /** CSS class 前缀：画板用 note--<prefix>-<value>，面板示例用 preview-note--<prefix>-<value> */
+  prefix: string;
   options: AppearanceOption[];
-  /** 默认值，必须出现在 options 里 */
   default: string;
 }
+
+/** 数值型：渲染成滑块，值变成 CSS 变量 */
+export interface RangeControl extends ControlBase {
+  kind: 'range';
+  cssVar: string;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  default: number;
+}
+
+export type AppearanceControl = SelectControl | RangeControl;
 
 const SECTION = 'nickelCodeNotes';
 
 /**
- * 唯一的事实来源：设置项、下拉框、默认值、CSS class 名全部由这张表派生。
- * 加一项外观只需要在这里加一条，再补对应的 CSS。
+ * 唯一的事实来源：设置项、控件、默认值、CSS 名全部由这张表派生。
  */
-export const APPEARANCE_GROUPS: AppearanceGroup[] = [
+export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   {
+    kind: 'select',
     key: 'pinStyle',
     prefix: 'pin',
     config: 'pin.style',
     title: '图钉风格',
-    description: '便签顶部的装饰。',
+    description: '便签顶部的做法。',
     default: 'pin',
     options: [
-      { value: 'none', label: '无图钉', hint: '一张干净的纸' },
+      { value: 'none', label: '无', hint: '不凸出任何东西，只在上沿压一条暗痕' },
+      { value: 'tape', label: '胶带', hint: '半透明胶条压在纸的上沿' },
       { value: 'pin', label: '图钉', hint: '红色圆头钉' },
-      { value: 'ring', label: '活页环', hint: '金属圆环' },
+      { value: 'ring', label: '活页环', hint: '金属圆环，环孔透过纸面看到背景' },
     ],
   },
   {
+    kind: 'select',
     key: 'pinPosition',
     prefix: 'pos',
     config: 'pin.position',
@@ -65,6 +85,20 @@ export const APPEARANCE_GROUPS: AppearanceGroup[] = [
     ],
   },
   {
+    kind: 'range',
+    key: 'noteTextOffset',
+    cssVar: '--text-offset',
+    config: 'note.textOffset',
+    title: '文字下移',
+    description: '便签顶部留出的空白，文字整体往下挪。',
+    min: 0,
+    max: 40,
+    step: 2,
+    unit: 'px',
+    default: 14,
+  },
+  {
+    kind: 'select',
     key: 'noteShadow',
     prefix: 'shadow',
     config: 'note.shadow',
@@ -78,6 +112,7 @@ export const APPEARANCE_GROUPS: AppearanceGroup[] = [
     ],
   },
   {
+    kind: 'select',
     key: 'noteRotate',
     prefix: 'rotate',
     config: 'note.rotation',
@@ -91,6 +126,7 @@ export const APPEARANCE_GROUPS: AppearanceGroup[] = [
     ],
   },
   {
+    kind: 'select',
     key: 'noteFold',
     prefix: 'fold',
     config: 'note.fold',
@@ -104,6 +140,7 @@ export const APPEARANCE_GROUPS: AppearanceGroup[] = [
     ],
   },
   {
+    kind: 'select',
     key: 'notePress',
     prefix: 'press',
     config: 'note.press',
@@ -120,51 +157,84 @@ export const APPEARANCE_GROUPS: AppearanceGroup[] = [
 export const DEFAULT_APPEARANCE: Appearance = buildDefaults();
 
 export function isAppearanceKey(value: unknown): value is AppearanceKey {
-  return typeof value === 'string' && APPEARANCE_GROUPS.some((group) => group.key === value);
+  return typeof value === 'string' && APPEARANCE_CONTROLS.some((control) => control.key === value);
 }
 
-/** 读取当前外观；未设置或值非法时回退到该组的默认值 */
+/** 读取当前外观；未设置或值非法时回退到该项的默认值 */
 export function readAppearance(): Appearance {
   const config = vscode.workspace.getConfiguration(SECTION);
   const result = {} as Appearance;
 
-  for (const group of APPEARANCE_GROUPS) {
-    const raw = config.get<string>(group.config);
-    result[group.key] = group.options.some((option) => option.value === raw)
-      ? (raw as string)
-      : group.default;
+  for (const control of APPEARANCE_CONTROLS) {
+    const raw = config.get<string | number>(control.config);
+
+    if (control.kind === 'select') {
+      result[control.key] =
+        typeof raw === 'string' && control.options.some((option) => option.value === raw)
+          ? raw
+          : control.default;
+    } else {
+      result[control.key] =
+        typeof raw === 'number' && Number.isFinite(raw)
+          ? Math.min(Math.max(raw, control.min), control.max)
+          : control.default;
+    }
   }
 
   return result;
 }
 
-/**
- * 画板便签需要的全部装饰 class。
- * 由扩展侧算好再发给页面，页面不需要知道 key 和 prefix 的对应关系。
- */
+/** 画板便签需要的全部装饰 class（只来自枚举型设置） */
 export function noteClasses(appearance: Appearance): string[] {
-  return APPEARANCE_GROUPS.map((group) => `note--${group.prefix}-${appearance[group.key]}`);
+  return APPEARANCE_CONTROLS.filter((control): control is SelectControl => control.kind === 'select').map(
+    (control) => `note--${control.prefix}-${appearance[control.key]}`,
+  );
+}
+
+/** 画板便签需要的 CSS 变量（来自数值型设置） */
+export function noteVars(appearance: Appearance): Record<string, string> {
+  const vars: Record<string, string> = {};
+
+  for (const control of APPEARANCE_CONTROLS) {
+    if (control.kind === 'range') {
+      vars[control.cssVar] = `${appearance[control.key]}${control.unit}`;
+    }
+  }
+
+  return vars;
 }
 
 /**
  * 写入外观设置。`value` 传 undefined 表示「恢复默认」（删除用户设置）。
  * 统一写到 Global，避免污染工作区配置。
  */
-export async function writeAppearance(key: AppearanceKey, value: string | undefined): Promise<void> {
-  const group = APPEARANCE_GROUPS.find((candidate) => candidate.key === key);
-  if (!group) {
+export async function writeAppearance(
+  key: AppearanceKey,
+  value: string | number | undefined,
+): Promise<void> {
+  const control = APPEARANCE_CONTROLS.find((candidate) => candidate.key === key);
+  if (!control) {
     return;
+  }
+
+  if (value !== undefined) {
+    if (control.kind === 'select' && typeof value !== 'string') {
+      return;
+    }
+    if (control.kind === 'range' && typeof value !== 'number') {
+      return;
+    }
   }
 
   await vscode.workspace
     .getConfiguration(SECTION)
-    .update(group.config, value, vscode.ConfigurationTarget.Global);
+    .update(control.config, value, vscode.ConfigurationTarget.Global);
 }
 
 function buildDefaults(): Appearance {
   const result = {} as Appearance;
-  for (const group of APPEARANCE_GROUPS) {
-    result[group.key] = group.default;
+  for (const control of APPEARANCE_CONTROLS) {
+    result[control.key] = control.default;
   }
   return result;
 }

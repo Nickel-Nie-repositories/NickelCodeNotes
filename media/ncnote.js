@@ -156,10 +156,15 @@
     worldEl.replaceChildren(fragment);
   }
 
-  /** @param {{ name: string, board?: any, decoration: string[], error?: string, warnings?: string[] }} payload */
+  /** @param {{ name: string, board?: any, decoration: string[], vars?: Record<string,string>, error?: string, warnings?: string[] }} payload */
   function render(payload) {
     boardName = payload.name;
     const board = payload.board;
+
+    // 数值型设置（如文字下移）通过 CSS 变量传给便签
+    for (const [name, value] of Object.entries(payload.vars ?? {})) {
+      worldEl.style.setProperty(name, value);
+    }
 
     if (!board) {
       worldEl.replaceChildren();

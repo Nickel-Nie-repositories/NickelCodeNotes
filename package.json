@@ -51,17 +51,19 @@
           "type": "string",
           "enum": [
             "none",
+            "tape",
             "pin",
             "ring"
           ],
           "enumDescriptions": [
-            "不显示装饰，一张干净的纸",
+            "不凸出任何东西，只在纸的上沿压一条暗痕",
+            "半透明胶条压在纸的上沿",
             "红色圆头图钉",
-            "金属活页环"
+            "金属活页环，环孔能透过纸面看到背景"
           ],
           "default": "pin",
           "scope": "application",
-          "markdownDescription": "便签顶部的装饰样式。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)，那里能一边调一边看示例。"
+          "markdownDescription": "便签顶部的做法。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)，那里能一边调一边看示例。"
         },
         "nickelCodeNotes.pin.position": {
           "type": "string",
@@ -78,6 +80,15 @@
           "default": "center",
           "scope": "application",
           "markdownDescription": "装饰的位置。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)。"
+        },
+        "nickelCodeNotes.note.textOffset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 40,
+          "multipleOf": 2,
+          "default": 14,
+          "scope": "application",
+          "description": "便签顶部留出的空白：文字整体下移的距离（像素）。"
         },
         "nickelCodeNotes.note.shadow": {
           "type": "string",

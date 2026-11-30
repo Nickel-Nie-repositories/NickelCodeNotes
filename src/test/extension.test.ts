@@ -1,10 +1,11 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import {
-  APPEARANCE_GROUPS,
+  APPEARANCE_CONTROLS,
   DEFAULT_APPEARANCE,
   isAppearanceKey,
   noteClasses,
+  noteVars,
 } from '../ncnote/appearance';
 
 suite('扩展骨架', () => {
@@ -42,33 +43,42 @@ suite('扩展骨架', () => {
 });
 
 suite('外观设置', () => {
-  test('六个设置组齐备且顺序稳定', () => {
+  test('设置项顺序稳定', () => {
     assert.deepEqual(
-      APPEARANCE_GROUPS.map((group) => group.key),
-      ['pinStyle', 'pinPosition', 'noteShadow', 'noteRotate', 'noteFold', 'notePress'],
+      APPEARANCE_CONTROLS.map((control) => control.key),
+      ['pinStyle', 'pinPosition', 'noteTextOffset', 'noteShadow', 'noteRotate', 'noteFold', 'notePress'],
     );
   });
 
-  test('每个组的默认值都在自己的选项里', () => {
-    for (const group of APPEARANCE_GROUPS) {
-      const values = group.options.map((option) => option.value);
-      assert.ok(values.includes(group.default), `${group.key} 的默认值不在选项里`);
-      assert.equal(DEFAULT_APPEARANCE[group.key], group.default, `${group.key} 的默认值不一致`);
+  test('枚举项默认值在选项里，数值项默认值在区间内', () => {
+    for (const control of APPEARANCE_CONTROLS) {
+      if (control.kind === 'select') {
+        const values = control.options.map((option) => option.value);
+        assert.ok(values.includes(control.default), `${control.key} 的默认值不在选项里`);
+      } else {
+        assert.ok(
+          control.default >= control.min && control.default <= control.max,
+          `${control.key} 的默认值超出区间`,
+        );
+      }
+      assert.equal(DEFAULT_APPEARANCE[control.key], control.default);
     }
   });
 
   test('选项值与配置键都不重复', () => {
     const configs = new Set<string>();
-    for (const group of APPEARANCE_GROUPS) {
-      assert.ok(!configs.has(group.config), `配置键重复：${group.config}`);
-      configs.add(group.config);
+    for (const control of APPEARANCE_CONTROLS) {
+      assert.ok(!configs.has(control.config), `配置键重复：${control.config}`);
+      configs.add(control.config);
 
-      const values = group.options.map((option) => option.value);
-      assert.equal(new Set(values).size, values.length, `${group.key} 的选项值重复`);
+      if (control.kind === 'select') {
+        const values = control.options.map((option) => option.value);
+        assert.equal(new Set(values).size, values.length, `${control.key} 的选项值重复`);
+      }
     }
   });
 
-  test('默认外观对应的 CSS class 完整', () => {
+  test('默认外观对应的 class 完整', () => {
     assert.deepEqual(noteClasses(DEFAULT_APPEARANCE), [
       'note--pin-pin',
       'note--pos-center',
@@ -79,9 +89,13 @@ suite('外观设置', () => {
     ]);
   });
 
+  test('默认外观对应的 CSS 变量完整', () => {
+    assert.deepEqual(noteVars(DEFAULT_APPEARANCE), { '--text-offset': '14px' });
+  });
+
   test('键名白名单', () => {
     assert.equal(isAppearanceKey('pinStyle'), true);
-    assert.equal(isAppearanceKey('noteFold'), true);
+    assert.equal(isAppearanceKey('noteTextOffset'), true);
     assert.equal(isAppearanceKey('somethingElse'), false);
     assert.equal(isAppearanceKey(undefined), false);
   });

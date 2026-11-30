@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import {
-  APPEARANCE_GROUPS,
+  APPEARANCE_CONTROLS,
   isAppearanceKey,
   readAppearance,
   writeAppearance,
@@ -53,7 +53,7 @@ export class AppearancePanel {
       <p>下面的选择会立刻应用到所有已打开的 .ncnote 画板。</p>
     </header>
     <div class="preview">
-      <div id="preview-note" class="preview-note">这是一张示例便签</div>
+      <div id="preview-note" class="preview-note"><span class="preview-note__grip"></span>这是一张示例便签</div>
     </div>
     <div id="fields" class="fields"></div>
     <footer id="summary" class="summary"></footer>
@@ -81,7 +81,7 @@ export class AppearancePanel {
   private pushState(): void {
     void this.panel.webview.postMessage({
       type: 'state',
-      groups: APPEARANCE_GROUPS,
+      controls: APPEARANCE_CONTROLS,
       values: readAppearance(),
     });
   }
@@ -103,7 +103,7 @@ export class AppearancePanel {
       return;
     }
 
-    if (type === 'set' && typeof value === 'string') {
+    if (type === 'set' && (typeof value === 'string' || typeof value === 'number')) {
       await writeAppearance(key, value);
       this.pushState();
       return;

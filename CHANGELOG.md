@@ -10,8 +10,9 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - `.ncnote` v1 文件格式：`version` / `camera` / `notes`（`id`、`x`、`y`、`w`、`color`、`text`），带解析容错与默认值补全。
 - 画板渲染：点阵平面 + 六种颜色的便签，便签内文本按 `\n` 换行。
 - 命令「新建画板」：用 `untitled` 打开并自动填入示例内容。
-- 便签外观：图钉 / 活页环 / 无装饰，三种位置（左上、右上、居中）。
+- 便签外观：图钉风格改为 无 / 胶带 / 图钉 / 活页环 四种；图钉与活页环下移、更贴合纸面；活页环中心用遮罩真的挖穿纸面，能看到背景。
 - 便签质感：双层/单层/无阴影、三档倾斜、左右卷边、底部压痕，全部可在外观面板里一边看示例一边调。
+- 新增「文字下移」数值设置（滑块，0–40px，走 CSS 变量），并把纸面拆成 `::before` 图层以支持打孔。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

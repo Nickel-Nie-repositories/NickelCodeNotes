@@ -20,8 +20,11 @@
 相机状态（`x` / `y` / `zoom`）只活在这个页面里：平移缩放是纯视图操作，不往扩展侧回传，
 也不会写回 `.ncnote` 文件——文件里的 `camera` 只在打开时作为**初始视角**。
 
-便签的抓取点是便签顶上那颗真实元素：图钉、活页环，或选了「无图钉」时的一条半透明胶带。
-热区比视觉尺寸外扩 6px，所以缩放变小了也还点得中。没有钉子时胶带仍然存在，不会出现「换了个外观就拖不动」的死角。
+便签的抓取点是便签顶上那颗真实元素：图钉、活页环，或胶带。选了「无」时，顶部那条压暗的留白本身就是把手（透明，整条可拖）。
+热区比视觉尺寸外扩 6px，所以缩放变小了也还点得中——每个选项都有抓取点，不存在「换了个外观就拖不动」的死角。
+
+「文字下移」控制便签顶部留白的高度：走 CSS 变量 `--text-offset`，装饰和胶痕都落在这段留白里。
+活页环的环孔是真的透出背景：纸面画在 `::before` 上，用遮罩在环心挖一个洞，所以看到的是画布网格而不是纸色。
 
 编辑弹窗是页面内的普通 DOM（不随相机缩放）：全屏遮罩 + 居中卡片 + `<textarea>`。
 单击与双击的分工是「延迟聚焦 + 自己维护的双击窗口」，**不依赖浏览器的 `dblclick`**——指针捕获会改变它的目标。
@@ -41,8 +44,9 @@
 
 | 设置项 | 可选值 | 默认 |
 | --- | --- | --- |
-| `nickelCodeNotes.pin.style` | `none` 无图钉 / `pin` 图钉 / `ring` 活页环 | `pin` |
+| `nickelCodeNotes.pin.style` | `none` 无 / `tape` 胶带 / `pin` 图钉 / `ring` 活页环 | `pin` |
 | `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
+| `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
 | `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |
 | `nickelCodeNotes.note.rotation` | `none` 端正 / `slight` 轻微 / `strong` 明显 | `slight` |
 | `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |

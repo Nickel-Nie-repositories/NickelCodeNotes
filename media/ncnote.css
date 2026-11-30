@@ -1,5 +1,5 @@
 /*
- * 画板页面：视口布局 + 便签纸片。
+ * 画板页面：视口布局 + 便签纸片 + 编辑弹窗。
  * 与外观面板完全独立，面板有自己的样式文件（appearance.css）。
  */
 
@@ -52,42 +52,63 @@ body {
 .note {
   position: absolute;
   box-sizing: border-box;
-  padding: 10px 12px;
+  /* 顶部留白由「文字下移」设置控制，装饰和胶痕都落在这段留白里 */
+  padding: var(--text-offset, 14px) 12px 10px;
   border-radius: 3px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.55;
   color: #1f2328;
   user-select: none;
   cursor: pointer;
-  /* 投影、倾斜、卷边、压痕都由 note--* 装饰类决定 */
+  /* 让纸面层（::before）的负层级只作用在本元素内部 */
+  isolation: isolate;
+  /* 投影、倾斜、卷边由 note--* 装饰类决定 */
 }
 
-.note--yellow {
+/*
+ * 纸面层：颜色、压痕、胶痕都画在 ::before 上。
+ * 单独一层是为了能给活页环「打孔」——遮罩只作用于这一层，
+ * 不会裁掉便签的投影，也不会裁掉凸出去的图钉/活页环本体。
+ */
+.note::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: #ffe9a8;
+  background-image: var(--adhesive, none), var(--press, none);
+  background-repeat: no-repeat;
+}
+
+.note--yellow::before {
   background-color: #ffe9a8;
 }
 
-.note--pink {
+.note--pink::before {
   background-color: #ffc9d8;
 }
 
-.note--blue {
+.note--blue::before {
   background-color: #c6e0ff;
 }
 
-.note--green {
+.note--green::before {
   background-color: #c9edc5;
 }
 
-.note--purple {
+.note--purple::before {
   background-color: #ded1ff;
 }
 
-.note--gray {
+.note--gray::before {
   background-color: #e3e5e9;
 }
 
-/* ---------- 抓取点：图钉 / 活页环 / 无钉时的一条胶带 ---------- */
+.note__text {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 抓取点：图钉 / 活页环 / 胶带 / 无 ---------- */
 
 .note__grip {
   position: absolute;
@@ -106,6 +127,18 @@ body {
   inset: -6px;
 }
 
+.note--pos-left {
+  --hole-x: 26.5px;
+}
+
+.note--pos-right {
+  --hole-x: calc(100% - 26.5px);
+}
+
+.note--pos-center {
+  --hole-x: 50%;
+}
+
 .note--pos-left .note__grip {
   left: 16px;
 }
@@ -119,11 +152,11 @@ body {
   --grip-tx: -50%;
 }
 
-/* 图钉：圆头 + 球面高光 + 投影 */
+/* 图钉：圆头 + 球面高光 + 投影；比上沿略往下，更贴住纸 */
 .note--pin-pin .note__grip {
   width: 16px;
   height: 16px;
-  top: -8px;
+  top: -5px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 28%, #ffb3b3 0%, #e03b3b 45%, #8f1b1b 100%);
   box-shadow:
@@ -131,11 +164,11 @@ body {
     inset 0 -1px 2px rgba(0, 0, 0, 0.3);
 }
 
-/* 活页环：金属圆环 */
+/* 活页环：金属圆环；纸面层在环孔处被遮罩挖穿，能看到背景 */
 .note--pin-ring .note__grip {
   width: 15px;
   height: 19px;
-  top: -12px;
+  top: -6px;
   border-radius: 50%;
   border: 3px solid #b7bfc9;
   background: transparent;
@@ -144,8 +177,19 @@ body {
     inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
-/* 无钉时的那条胶带：半透明，压在纸的上沿 */
-.note--pin-none .note__grip {
+.note--pin-ring::before {
+  --hole-y: 6.5px;
+  /* 环孔挖穿：圆心对准活页环中心，半径略小于环内径 */
+  -webkit-mask-image: radial-gradient(
+    circle at var(--hole-x) var(--hole-y),
+    transparent 0 7px,
+    #000 7.6px
+  );
+  mask-image: radial-gradient(circle at var(--hole-x) var(--hole-y), transparent 0 7px, #000 7.6px);
+}
+
+/* 胶带：半透明，压在纸的上沿 */
+.note--pin-tape .note__grip {
   width: min(76px, 46%);
   height: 20px;
   top: -10px;
@@ -155,6 +199,28 @@ body {
     0 1px 2px rgba(0, 0, 0, 0.16),
     inset 0 0 0 1px rgba(255, 255, 255, 0.35);
   --grip-rotate: -1.2deg;
+}
+
+/*
+ * 无：不凸出任何东西，只把顶部留白那一块压暗，像胶透过纸背。
+ * 抓取区域仍然存在 —— 整条留白都是把手。
+ */
+.note--pin-none .note__grip {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--text-offset, 14px);
+  background: transparent;
+  --grip-tx: 0;
+}
+
+.note--pin-none::before {
+  --adhesive: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.09) 0,
+    rgba(0, 0, 0, 0.09) var(--text-offset, 14px),
+    rgba(0, 0, 0, 0) calc(var(--text-offset, 14px) + 10px)
+  );
 }
 
 /* 拖动中：整页都显示抓取光标 */
@@ -189,9 +255,9 @@ body.is-dragging * {
 
 /* ---------- 底部压痕 ---------- */
 
-.note--press-on {
-  /* 画在背景色之上、文字之下 */
-  background-image: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
+.note--press-on::before {
+  /* 画在纸面层上，文字在它上面 */
+  --press: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
 }
 
 /* ---------- 卷边 ---------- */

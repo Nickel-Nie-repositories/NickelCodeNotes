@@ -40,8 +40,8 @@ main {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  /* 上方留出图钉伸出便签的空间 */
-  padding: 30px 20px 22px;
+  /* 上方留出图钉/活页环伸出便签的空间 */
+  padding: 34px 20px 24px;
   margin-bottom: 26px;
   border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
   border-radius: 6px;
@@ -53,31 +53,68 @@ main {
   position: relative;
   box-sizing: border-box;
   width: 200px;
-  min-height: 96px;
-  padding: 12px 14px;
+  min-height: 100px;
+  padding: var(--text-offset, 14px) 14px 12px;
   border-radius: 3px;
-  background-color: #ffe9a8;
   color: #1f2328;
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
-  /* 投影、倾斜、卷边、压痕都由 preview-note--* 装饰类决定 */
+  isolation: isolate;
 }
 
 .preview-note::before {
   content: '';
   position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: #ffe9a8;
+  background-image: var(--adhesive, none), var(--press, none);
+  background-repeat: no-repeat;
+}
+
+.preview-note__grip {
+  position: absolute;
   z-index: 2;
+  --grip-tx: 0;
+  --grip-rotate: 0deg;
+  transform: translateX(var(--grip-tx)) rotate(var(--grip-rotate));
 }
 
-.preview-note--pin-none::before {
-  content: none;
+/* ---------- 图钉位置 ---------- */
+
+.preview-note--pos-left {
+  --hole-x: 26.5px;
 }
 
-.preview-note--pin-pin::before {
+.preview-note--pos-right {
+  --hole-x: calc(100% - 26.5px);
+}
+
+.preview-note--pos-center {
+  --hole-x: 50%;
+}
+
+.preview-note--pos-left .preview-note__grip {
+  left: 18px;
+}
+
+.preview-note--pos-right .preview-note__grip {
+  right: 18px;
+}
+
+.preview-note--pos-center .preview-note__grip {
+  left: 50%;
+  --grip-tx: -50%;
+}
+
+/* ---------- 图钉风格 ---------- */
+
+.preview-note--pin-pin .preview-note__grip {
   width: 16px;
   height: 16px;
-  top: -8px;
+  top: -5px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 28%, #ffb3b3 0%, #e03b3b 45%, #8f1b1b 100%);
   box-shadow:
@@ -85,10 +122,10 @@ main {
     inset 0 -1px 2px rgba(0, 0, 0, 0.3);
 }
 
-.preview-note--pin-ring::before {
+.preview-note--pin-ring .preview-note__grip {
   width: 15px;
   height: 19px;
-  top: -12px;
+  top: -6px;
   border-radius: 50%;
   border: 3px solid #b7bfc9;
   background: transparent;
@@ -97,17 +134,44 @@ main {
     inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
-.preview-note--pos-left::before {
-  left: 18px;
+.preview-note--pin-ring::before {
+  --hole-y: 6.5px;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--hole-x) var(--hole-y),
+    transparent 0 7px,
+    #000 7.6px
+  );
+  mask-image: radial-gradient(circle at var(--hole-x) var(--hole-y), transparent 0 7px, #000 7.6px);
 }
 
-.preview-note--pos-right::before {
-  right: 18px;
+.preview-note--pin-tape .preview-note__grip {
+  width: min(76px, 46%);
+  height: 20px;
+  top: -10px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  --grip-rotate: -1.2deg;
 }
 
-.preview-note--pos-center::before {
-  left: 50%;
-  transform: translateX(-50%);
+.preview-note--pin-none .preview-note__grip {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--text-offset, 14px);
+  background: transparent;
+  --grip-tx: 0;
+}
+
+.preview-note--pin-none::before {
+  --adhesive: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.09) 0,
+    rgba(0, 0, 0, 0.09) var(--text-offset, 14px),
+    rgba(0, 0, 0, 0) calc(var(--text-offset, 14px) + 10px)
+  );
 }
 
 /* ---------- 阴影 ---------- */
@@ -134,8 +198,8 @@ main {
 
 /* ---------- 底部压痕 ---------- */
 
-.preview-note--press-on {
-  background-image: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
+.preview-note--press-on::before {
+  --press: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
 }
 
 /* ---------- 卷边 ---------- */
@@ -197,6 +261,30 @@ main {
 .fields select:focus {
   outline: 1px solid var(--vscode-focusBorder, #007fd4);
   outline-offset: -1px;
+}
+
+/* 滑块：数值型设置 */
+.range {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.range input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--vscode-focusBorder, #007fd4);
+  cursor: pointer;
+}
+
+.range__value {
+  min-width: 38px;
+  text-align: right;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 底部 ---------- */
