@@ -23,8 +23,9 @@
   const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
 
-  /** 网格间距（世界单位） */
-  const GRID = 24;
+  /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
+  const DEFAULT_GRID_CELL = 24;
+  const DEFAULT_TEXTURE_SIZE = 12;
   /** 缩放范围 */
   const MIN_ZOOM = 0.1;
   const MAX_ZOOM = 8;
@@ -50,6 +51,8 @@
   let boardName = '';
   let noteCount = 0;
   let warningCount = 0;
+  /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
+  let background = null;
 
   /** @type {number | null} */
   let animation = null;
@@ -81,9 +84,29 @@
 
   function applyCamera() {
     worldEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
-    // 网格跟着相机走，否则便签会在"背景不动"的错觉里漂移
-    viewportEl.style.backgroundSize = `${GRID * camera.zoom}px ${GRID * camera.zoom}px`;
-    viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
+    updateBackgroundGeometry();
+  }
+
+  /**
+   * 背景是两层：网格（随相机缩放平移）+ 纹理（固定周期、不跟缩放）。
+   * background-size / background-position 都按图层顺序给值。
+   */
+  function updateBackgroundGeometry() {
+    const cell = (background?.gridCell ?? DEFAULT_GRID_CELL) * camera.zoom;
+    const texture = background?.textureSize ?? DEFAULT_TEXTURE_SIZE;
+    viewportEl.style.backgroundSize = `${cell}px ${cell}px, ${texture}px ${texture}px`;
+    viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px, 0 0`;
+  }
+
+  /** 底色与两层瓦片由扩展侧算好（含网格 SVG），这里只负责贴上去 */
+  function applyBackground(next) {
+    if (!next) {
+      return;
+    }
+    background = next;
+    viewportEl.style.backgroundColor = next.color;
+    viewportEl.style.backgroundImage = next.image;
+    updateBackgroundGeometry();
   }
 
   function updateHud() {
@@ -165,6 +188,8 @@
     for (const [name, value] of Object.entries(payload.vars ?? {})) {
       worldEl.style.setProperty(name, value);
     }
+
+    applyBackground(payload.background);
 
     if (!board) {
       worldEl.replaceChildren();

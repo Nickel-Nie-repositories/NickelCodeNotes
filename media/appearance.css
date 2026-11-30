@@ -45,7 +45,10 @@ main {
   margin-bottom: 26px;
   border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
   border-radius: 6px;
-  background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+  overflow: hidden;
+  /* 底色/网格/纹理由页面按设置写入，这里只是兜底 */
+  background-color: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+  background-repeat: repeat, no-repeat;
 }
 
 /* 示例便签：面板自己的实现，与 .note 无关 */
@@ -244,6 +247,20 @@ main {
   font-size: 13px;
 }
 
+/* 小节标题：横跨两列 */
+.fields .section {
+  grid-column: 1 / -1;
+  margin: 18px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+.fields .section:first-child {
+  margin-top: 0;
+}
+
 .fields select {
   box-sizing: border-box;
   width: 100%;
@@ -285,6 +302,32 @@ main {
   color: var(--vscode-descriptionForeground, #9d9d9d);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+/* 取色器 */
+.color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.color input[type='color'] {
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.color__value {
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-transform: lowercase;
 }
 
 /* ---------- 底部 ---------- */

@@ -8,7 +8,12 @@ export type AppearanceKey =
   | 'noteShadow'
   | 'noteRotate'
   | 'noteFold'
-  | 'notePress';
+  | 'notePress'
+  | 'bgColor'
+  | 'bgTexture'
+  | 'bgTextureSize'
+  | 'bgGrid'
+  | 'bgGridSize';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -21,6 +26,8 @@ export interface AppearanceOption {
 
 interface ControlBase {
   key: AppearanceKey;
+  /** 面板里的小节标题，连续的同一节会被归到一组 */
+  section: string;
   /** settings.json 里的配置键，相对于 nickelCodeNotes. */
   config: string;
   title: string;
@@ -36,10 +43,11 @@ export interface SelectControl extends ControlBase {
   default: string;
 }
 
-/** 数值型：渲染成滑块，值变成 CSS 变量 */
+/** 数值型：渲染成滑块；有 cssVar 时同时写进 CSS 变量 */
 export interface RangeControl extends ControlBase {
   kind: 'range';
-  cssVar: string;
+  /** 有这项就同时写进 CSS 变量；背景尺寸这类由生成逻辑消费，没有变量 */
+  cssVar?: string;
   min: number;
   max: number;
   step: number;
@@ -47,9 +55,27 @@ export interface RangeControl extends ControlBase {
   default: number;
 }
 
-export type AppearanceControl = SelectControl | RangeControl;
+/** 颜色型：渲染成取色器 */
+export interface ColorControl extends ControlBase {
+  kind: 'color';
+  default: string;
+}
+
+export type AppearanceControl = SelectControl | RangeControl | ColorControl;
 
 const SECTION = 'nickelCodeNotes';
+
+/** 网格线样式与 Office 边框线型同名 */
+const DASH_PATTERN: Record<string, string> = {
+  solid: '',
+  dashed: '4 4',
+  dotted: '1 6',
+  dashDot: '6 3 1 3',
+  dashDotDot: '6 3 1 3 1 3',
+};
+
+/** 网格单元边长（世界单位） */
+export const GRID_CELL = 24;
 
 /**
  * 唯一的事实来源：设置项、控件、默认值、CSS 名全部由这张表派生。
@@ -57,6 +83,7 @@ const SECTION = 'nickelCodeNotes';
 export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   {
     kind: 'select',
+    section: '便签',
     key: 'pinStyle',
     prefix: 'pin',
     config: 'pin.style',
@@ -72,6 +99,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '便签',
     key: 'pinPosition',
     prefix: 'pos',
     config: 'pin.position',
@@ -86,6 +114,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'range',
+    section: '便签',
     key: 'noteTextOffset',
     cssVar: '--text-offset',
     config: 'note.textOffset',
@@ -99,6 +128,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '便签',
     key: 'noteShadow',
     prefix: 'shadow',
     config: 'note.shadow',
@@ -113,6 +143,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '便签',
     key: 'noteRotate',
     prefix: 'rotate',
     config: 'note.rotation',
@@ -127,6 +158,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '便签',
     key: 'noteFold',
     prefix: 'fold',
     config: 'note.fold',
@@ -141,6 +173,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '便签',
     key: 'notePress',
     prefix: 'press',
     config: 'note.press',
@@ -151,6 +184,75 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'off', label: '关闭', hint: '' },
       { value: 'on', label: '开启', hint: '' },
     ],
+  },
+  {
+    kind: 'color',
+    section: '背景',
+    key: 'bgColor',
+    config: 'background.color',
+    title: '纯色',
+    description: '画布的底色。',
+    default: '#23262d',
+  },
+  {
+    kind: 'select',
+    section: '背景',
+    key: 'bgTexture',
+    prefix: 'bg',
+    config: 'background.texture',
+    title: '纹理',
+    description: '叠在底色上的噪声，避免纯色太刺眼。',
+    default: 'none',
+    options: [
+      { value: 'none', label: '无', hint: '只有纯色' },
+      { value: 'grain', label: '颗粒', hint: '细密噪点，像纸张的纤维' },
+      { value: 'fiber', label: '纤维', hint: '横向细纹，像牛皮纸' },
+      { value: 'speckle', label: '斑驳', hint: '几团很淡的明暗，像旧纸' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '背景',
+    key: 'bgTextureSize',
+    config: 'background.textureSize',
+    title: '纹理大小',
+    description: '纹理的重复周期，越大颗粒越粗。',
+    min: 4,
+    max: 64,
+    step: 4,
+    unit: 'px',
+    default: 12,
+  },
+  {
+    kind: 'select',
+    section: '背景',
+    key: 'bgGrid',
+    prefix: 'grid',
+    config: 'background.grid',
+    title: '网格',
+    description: '网格线的线型（与办公软件的边框线型同名）。',
+    default: 'dotted',
+    options: [
+      { value: 'none', label: '无', hint: '不画网格' },
+      { value: 'solid', label: '实线', hint: '' },
+      { value: 'dashed', label: '虚线', hint: '' },
+      { value: 'dotted', label: '点线', hint: '由点组成' },
+      { value: 'dashDot', label: '点划线', hint: '长划线 + 点' },
+      { value: 'dashDotDot', label: '双点划线', hint: '长划线 + 两个点' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '背景',
+    key: 'bgGridSize',
+    config: 'background.gridSize',
+    title: '网格大小',
+    description: '一个格子的边长（世界单位，会随画板缩放）。',
+    min: 8,
+    max: 96,
+    step: 4,
+    unit: 'px',
+    default: 24,
   },
 ];
 
@@ -173,11 +275,13 @@ export function readAppearance(): Appearance {
         typeof raw === 'string' && control.options.some((option) => option.value === raw)
           ? raw
           : control.default;
-    } else {
+    } else if (control.kind === 'range') {
       result[control.key] =
         typeof raw === 'number' && Number.isFinite(raw)
           ? Math.min(Math.max(raw, control.min), control.max)
           : control.default;
+    } else {
+      result[control.key] = typeof raw === 'string' && HEX.test(raw) ? raw.toLowerCase() : control.default;
     }
   }
 
@@ -186,22 +290,48 @@ export function readAppearance(): Appearance {
 
 /** 画板便签需要的全部装饰 class（只来自枚举型设置） */
 export function noteClasses(appearance: Appearance): string[] {
-  return APPEARANCE_CONTROLS.filter((control): control is SelectControl => control.kind === 'select').map(
-    (control) => `note--${control.prefix}-${appearance[control.key]}`,
-  );
+  return APPEARANCE_CONTROLS.filter((control): control is SelectControl => control.kind === 'select')
+    .filter((control) => control.section === '便签')
+    .map((control) => `note--${control.prefix}-${appearance[control.key]}`);
 }
 
-/** 画板便签需要的 CSS 变量（来自数值型设置） */
+/** 画板便签需要的 CSS 变量（来自带 cssVar 的数值型设置） */
 export function noteVars(appearance: Appearance): Record<string, string> {
   const vars: Record<string, string> = {};
 
   for (const control of APPEARANCE_CONTROLS) {
-    if (control.kind === 'range') {
+    if (control.kind === 'range' && control.cssVar) {
       vars[control.cssVar] = `${appearance[control.key]}${control.unit}`;
     }
   }
 
   return vars;
+}
+
+export interface BoardBackground {
+  /** 底色 */
+  color: string;
+  /** 两层图片：网格瓦片、纹理 */
+  image: string;
+  /** 网格单元边长（世界单位） */
+  gridCell: number;
+  /** 纹理瓦片边长（屏幕像素） */
+  textureSize: number;
+}
+
+/**
+ * 画布背景：底色 + 网格瓦片 + 纹理瓦片。
+ * 尺寸参数会改变瓦片的生成，所以都在这里算好，页面只负责贴上去。
+ */
+export function boardBackground(appearance: Appearance): BoardBackground {
+  const color = String(appearance.bgColor);
+  const gridCell = Number(appearance.bgGridSize) || GRID_CELL;
+  const textureSize = Number(appearance.bgTextureSize) || 12;
+
+  const grid = gridImage(String(appearance.bgGrid), color, gridCell);
+  const texture = textureImage(String(appearance.bgTexture), textureSize);
+
+  return { color, image: `${grid}, ${texture}`, gridCell, textureSize };
 }
 
 /**
@@ -213,23 +343,96 @@ export async function writeAppearance(
   value: string | number | undefined,
 ): Promise<void> {
   const control = APPEARANCE_CONTROLS.find((candidate) => candidate.key === key);
-  if (!control) {
+  if (!control || value === undefined) {
+    if (control) {
+      await vscode.workspace
+        .getConfiguration(SECTION)
+        .update(control.config, undefined, vscode.ConfigurationTarget.Global);
+    }
     return;
   }
 
-  if (value !== undefined) {
-    if (control.kind === 'select' && typeof value !== 'string') {
-      return;
-    }
-    if (control.kind === 'range' && typeof value !== 'number') {
-      return;
-    }
+  if (control.kind === 'select' && typeof value !== 'string') {
+    return;
+  }
+  if (control.kind === 'range' && typeof value !== 'number') {
+    return;
+  }
+  if (control.kind === 'color' && (typeof value !== 'string' || !HEX.test(value))) {
+    return;
   }
 
   await vscode.workspace
     .getConfiguration(SECTION)
     .update(control.config, value, vscode.ConfigurationTarget.Global);
 }
+
+// ---------- 内部 ----------
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** 网格：一块单元格大小的 SVG 瓦片，按线型设置 dasharray */
+function gridImage(style: string, color: string, cell: number): string {
+  if (style === 'none' || !(style in DASH_PATTERN)) {
+    return 'none';
+  }
+
+  const stroke = contrastInk(color);
+  const dash = DASH_PATTERN[style];
+  const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${cell}">` +
+    `<g fill="none" stroke="${stroke}" stroke-width="1" stroke-linecap="round">` +
+    `<path d="M0 0.5H${cell}"${dashAttr}/>` +
+    `<path d="M0.5 0V${cell}"${dashAttr}/>` +
+    `</g></svg>`;
+
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+/** 纹理：一张 size×size 的瓦片，叠在底色上 */
+function textureImage(style: string, size: number): string {
+  switch (style) {
+    case 'grain':
+      return 'url("data:image/svg+xml,' + encodeURIComponent(grainSvg(size)) + '")';
+    case 'fiber':
+      return `repeating-linear-gradient(0deg, rgba(255,255,255,0.035) 0 1px, transparent 1px ${size}px)`;
+    case 'speckle':
+      return (
+        'radial-gradient(circle at 28% 32%, rgba(255,255,255,0.05) 0, transparent 38%), ' +
+        'radial-gradient(circle at 72% 70%, rgba(0,0,0,0.06) 0, transparent 42%)'
+      );
+    default:
+      return 'none';
+  }
+}
+
+/** 颗粒：瓦片边长决定颗粒粗细（每块瓦片约 6 个噪声单元） */
+function grainSvg(size: number): string {
+  const frequency = (6 / Math.max(size, 4)).toFixed(3);
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">` +
+    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="2" stitchTiles="stitch"/>` +
+    `<feColorMatrix type="saturate" values="0"/></filter>` +
+    `<rect width="${size}" height="${size}" filter="url(#n)" opacity="0.08"/>` +
+    `</svg>`
+  );
+}
+
+/** 网格线的颜色：底色偏暗就用浅线，反之用深线 */
+function contrastInk(hex: string): string {
+  const parsed = HEX.test(hex) ? hex.slice(1) : '23262d';
+  const r = parseInt(parsed.slice(0, 2), 16);
+  const g = parseInt(parsed.slice(2, 4), 16);
+  const b = parseInt(parsed.slice(4, 6), 16);
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
+  return luminance < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.15)';
+}
+
+/** 颗粒纹理：一层很淡的 fractal noise（尺寸由 grainSvg 决定） */
 
 function buildDefaults(): Appearance {
   const result = {} as Appearance;

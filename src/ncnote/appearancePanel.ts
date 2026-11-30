@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import {
   APPEARANCE_CONTROLS,
+  boardBackground,
   isAppearanceKey,
   readAppearance,
   writeAppearance,
@@ -52,7 +53,7 @@ export class AppearancePanel {
       <h1>画板外观</h1>
       <p>下面的选择会立刻应用到所有已打开的 .ncnote 画板。</p>
     </header>
-    <div class="preview">
+    <div class="preview" id="preview">
       <div id="preview-note" class="preview-note"><span class="preview-note__grip"></span>这是一张示例便签</div>
     </div>
     <div id="fields" class="fields"></div>
@@ -79,10 +80,12 @@ export class AppearancePanel {
   }
 
   private pushState(): void {
+    const values = readAppearance();
     void this.panel.webview.postMessage({
       type: 'state',
       controls: APPEARANCE_CONTROLS,
-      values: readAppearance(),
+      values,
+      background: boardBackground(values),
     });
   }
 

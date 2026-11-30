@@ -26,6 +26,12 @@
 「文字下移」控制便签顶部留白的高度：走 CSS 变量 `--text-offset`，装饰和胶痕都落在这段留白里。
 活页环的环孔是真的透出背景：纸面画在 `::before` 上，用遮罩在环心挖一个洞，所以看到的是画布网格而不是纸色。
 
+画布背景分三层：**底色**（取色器）→ **纹理**（颗粒 / 纤维 / 斑驳）→ **网格**。
+网格是一块 `gridSize × gridSize` 的 SVG 瓦片，线型用 `stroke-dasharray` 表达（实线 / 虚线 / 点线 / 点划线 / 双点划线，命名与办公软件一致）；
+瓦片要跟着相机平移缩放，所以网格的 `background-size` / `background-position` 在每次相机变化时重算，
+而纹理瓦片的周期（`textureSize`）固定按屏幕像素走、不跟随缩放。网格线的颜色按底色亮度自动选深线或浅线。
+纹理尺寸会重新生成瓦片：颗粒的噪声频率按瓦片大小反推，纤维的重复周期直接用它。
+
 编辑弹窗是页面内的普通 DOM（不随相机缩放）：全屏遮罩 + 居中卡片 + `<textarea>`。
 单击与双击的分工是「延迟聚焦 + 自己维护的双击窗口」，**不依赖浏览器的 `dblclick`**——指针捕获会改变它的目标。
 保存走 `setText` 消息，空文本也会被保存（空便签是有意义的状态）。
@@ -33,8 +39,8 @@
 ## 试一下
 
 1. 用 VS Code 打开本项目，按 `F5` 启动扩展开发宿主。
-2. 在开发宿主里打开仓库中的示例文件：`examples/welcome.ncnote`，应看到 6 张便签散落在点阵平面上。
-3. 命令面板执行 **NickelCodeNotes: 打开画板外观面板**，切换图钉风格／位置，画板会立刻跟着变。
+2. 在开发宿主里打开仓库中的示例文件：`examples/welcome.ncnote`，应看到 6 张便签散落在画布上。
+3. 命令面板执行 **NickelCodeNotes: 打开画板外观面板**，切换图钉风格／位置／背景，画板会立刻跟着变。
 4. 或者执行 **NickelCodeNotes: 新建画板**，会打开一个已填好示例内容的新画板。
 5. 想直接改内容：右键该文件 → **重新打开方式…** → 文本编辑器，改完保存，画板会自动刷新。
 
@@ -51,6 +57,11 @@
 | `nickelCodeNotes.note.rotation` | `none` 端正 / `slight` 轻微 / `strong` 明显 | `slight` |
 | `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
 | `nickelCodeNotes.note.press` | `off` / `on` | `on` |
+| `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
+| `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 | `none` |
+| `nickelCodeNotes.background.textureSize` | 4–64 像素（滑块） | `12` |
+| `nickelCodeNotes.background.grid` | `none` 无 / `solid` 实线 / `dashed` 虚线 / `dotted` 点线 / `dashDot` 点划线 / `dashDotDot` 双点划线 | `dotted` |
+| `nickelCodeNotes.background.gridSize` | 8–96 世界单位（滑块） | `24` |
 
 设置页里那句 **“在画板外观面板里选择…”** 是 markdown 的 `command:` 链接，点它会打开可视化面板。
 （如果某个 VS Code 版本不渲染该链接，用命令面板里的同名命令即可。）

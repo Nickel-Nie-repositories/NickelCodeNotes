@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { noteClasses, noteVars, readAppearance } from './appearance';
+import { boardBackground, noteClasses, noteVars, readAppearance } from './appearance';
 import { parseBoard, serializeBoard } from './format';
 import { sampleBoard } from './sample';
 import { buildWebviewHtml } from './webview';
@@ -66,10 +66,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     const push = (): void => {
       const name = vscode.workspace.asRelativePath(document.uri, false);
       const result = parseBoard(document.getText());
-      // 装饰 class 与 CSS 变量都由扩展侧算好，页面只负责贴上去
+      // 装饰 class、CSS 变量、背景都由扩展侧算好，页面只负责贴上去
       const appearance = readAppearance();
       const decoration = noteClasses(appearance);
       const vars = noteVars(appearance);
+      const background = boardBackground(appearance);
 
       if (result.ok) {
         void panel.webview.postMessage({
@@ -77,6 +78,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           name,
           decoration,
           vars,
+          background,
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -87,6 +89,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           name,
           decoration,
           vars,
+          background,
           board: undefined,
           warnings: [],
           error: result.error,

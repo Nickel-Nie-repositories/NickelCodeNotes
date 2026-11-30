@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import {
   APPEARANCE_CONTROLS,
   DEFAULT_APPEARANCE,
+  boardBackground,
   isAppearanceKey,
   noteClasses,
   noteVars,
@@ -46,20 +47,35 @@ suite('外观设置', () => {
   test('设置项顺序稳定', () => {
     assert.deepEqual(
       APPEARANCE_CONTROLS.map((control) => control.key),
-      ['pinStyle', 'pinPosition', 'noteTextOffset', 'noteShadow', 'noteRotate', 'noteFold', 'notePress'],
+      [
+        'pinStyle',
+        'pinPosition',
+        'noteTextOffset',
+        'noteShadow',
+        'noteRotate',
+        'noteFold',
+        'notePress',
+        'bgColor',
+        'bgTexture',
+        'bgTextureSize',
+        'bgGrid',
+        'bgGridSize',
+      ],
     );
   });
 
-  test('枚举项默认值在选项里，数值项默认值在区间内', () => {
+  test('默认值都落在各自允许的范围内', () => {
     for (const control of APPEARANCE_CONTROLS) {
       if (control.kind === 'select') {
         const values = control.options.map((option) => option.value);
         assert.ok(values.includes(control.default), `${control.key} 的默认值不在选项里`);
-      } else {
+      } else if (control.kind === 'range') {
         assert.ok(
           control.default >= control.min && control.default <= control.max,
           `${control.key} 的默认值超出区间`,
         );
+      } else {
+        assert.match(control.default, /^#[0-9a-f]{6}$/i, `${control.key} 的默认值不是颜色`);
       }
       assert.equal(DEFAULT_APPEARANCE[control.key], control.default);
     }
@@ -78,7 +94,7 @@ suite('外观设置', () => {
     }
   });
 
-  test('默认外观对应的 class 完整', () => {
+  test('默认外观对应的 class 完整（背景项不参与便签 class）', () => {
     assert.deepEqual(noteClasses(DEFAULT_APPEARANCE), [
       'note--pin-pin',
       'note--pos-center',
@@ -93,9 +109,46 @@ suite('外观设置', () => {
     assert.deepEqual(noteVars(DEFAULT_APPEARANCE), { '--text-offset': '14px' });
   });
 
+  test('背景：默认是两层瓦片（网格 + 纹理）', () => {
+    const background = boardBackground(DEFAULT_APPEARANCE);
+    assert.equal(background.color, '#23262d');
+    assert.equal(background.gridCell, 24);
+    assert.equal(background.textureSize, 12);
+    assert.ok(background.image.includes('svg'), '网格应生成 SVG');
+    assert.ok(background.image.includes(', '), '应包含两层');
+    assert.ok(background.image.endsWith('none'), '默认纹理为无');
+  });
+
+  test('背景：网格尺寸写进瓦片尺寸', () => {
+    const small = boardBackground({ ...DEFAULT_APPEARANCE, bgGridSize: 8 });
+    const large = boardBackground({ ...DEFAULT_APPEARANCE, bgGridSize: 64 });
+    assert.equal(large.gridCell, 64);
+    assert.ok(decodeURIComponent(large.image).includes('width="64"'));
+    assert.ok(decodeURIComponent(small.image).includes('width="8"'));
+  });
+
+  test('背景：纹理尺寸改变颗粒粗细', () => {
+    const fine = boardBackground({ ...DEFAULT_APPEARANCE, bgTexture: 'grain', bgTextureSize: 8 });
+    const coarse = boardBackground({ ...DEFAULT_APPEARANCE, bgTexture: 'grain', bgTextureSize: 64 });
+    assert.ok(fine.image !== coarse.image, '不同尺寸应生成不同瓦片');
+    assert.ok(decodeURIComponent(coarse.image).includes('baseFrequency="0.094"'));
+  });
+
+  test('背景：关掉网格与纹理时只剩 none', () => {
+    const background = boardBackground({ ...DEFAULT_APPEARANCE, bgGrid: 'none', bgTexture: 'none' });
+    assert.equal(background.image, 'none, none');
+  });
+
+  test('背景：浅色底使用深色网格线', () => {
+    const dark = boardBackground({ ...DEFAULT_APPEARANCE, bgColor: '#111111' });
+    const light = boardBackground({ ...DEFAULT_APPEARANCE, bgColor: '#f5f5f5' });
+    assert.ok(dark.image.includes(encodeURIComponent('rgba(255,255,255,0.16)')));
+    assert.ok(light.image.includes(encodeURIComponent('rgba(0,0,0,0.15)')));
+  });
+
   test('键名白名单', () => {
     assert.equal(isAppearanceKey('pinStyle'), true);
-    assert.equal(isAppearanceKey('noteTextOffset'), true);
+    assert.equal(isAppearanceKey('bgGrid'), true);
     assert.equal(isAppearanceKey('somethingElse'), false);
     assert.equal(isAppearanceKey(undefined), false);
   });

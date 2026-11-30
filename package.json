@@ -151,6 +151,71 @@
           "default": "on",
           "scope": "application",
           "description": "是否在便签底部加一层压痕。"
+        },
+        "nickelCodeNotes.background.color": {
+          "type": "string",
+          "format": "color-hex",
+          "default": "#23262d",
+          "scope": "application",
+          "description": "画布底色（十六进制，如 #23262d）。"
+        },
+        "nickelCodeNotes.background.texture": {
+          "type": "string",
+          "enum": [
+            "none",
+            "grain",
+            "fiber",
+            "speckle"
+          ],
+          "enumDescriptions": [
+            "只有纯色",
+            "细密噪点，像纸张的纤维",
+            "横向细纹，像牛皮纸",
+            "几团很淡的明暗，像旧纸"
+          ],
+          "default": "none",
+          "scope": "application",
+          "description": "叠在底色上的噪声，避免纯色太刺眼。"
+        },
+        "nickelCodeNotes.background.textureSize": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 64,
+          "multipleOf": 4,
+          "default": 12,
+          "scope": "application",
+          "description": "纹理的重复周期（像素），越大颗粒越粗。"
+        },
+        "nickelCodeNotes.background.grid": {
+          "type": "string",
+          "enum": [
+            "none",
+            "solid",
+            "dashed",
+            "dotted",
+            "dashDot",
+            "dashDotDot"
+          ],
+          "enumDescriptions": [
+            "不画网格",
+            "实线",
+            "虚线",
+            "点线（由点组成）",
+            "点划线（长划线 + 点）",
+            "双点划线（长划线 + 两个点）"
+          ],
+          "default": "dotted",
+          "scope": "application",
+          "description": "网格线的线型，名称与办公软件的边框线型一致。"
+        },
+        "nickelCodeNotes.background.gridSize": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 96,
+          "multipleOf": 4,
+          "default": 24,
+          "scope": "application",
+          "description": "一个格子的边长（世界单位），会随画板缩放。"
         }
       }
     }
