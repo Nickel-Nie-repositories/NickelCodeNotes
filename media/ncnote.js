@@ -29,6 +29,8 @@
   const EDGE_SPEED = 900;
   /** 按下后移动超过这个距离就不算「单击」 */
   const CLICK_SLOP = 5;
+  /** 拖拽提交门槛：小于它视为手抖，不写文件 */
+  const MOVE_SLOP = 2;
 
   /** @type {{x:number,y:number,zoom:number}} */
   let camera = { x: 0, y: 0, zoom: 1 };
@@ -41,7 +43,7 @@
 
   /** @type {number | null} */
   let animation = null;
-  /** @type {{pointerId:number, kind:'pan'|'note', lastX:number, lastY:number, moved:number, noteEl:HTMLElement|null} | null} */
+  /** @type {{pointerId:number, kind:'pan'|'note'|'drag', lastX:number, lastY:number, moved:number, noteEl:HTMLElement|null, grabX:number, grabY:number} | null} */
   let drag = null;
   /** 指针在屏幕上的位置，边缘位移需要它在没有 pointermove 时也持续可用 */
   let pointer = { x: 0, y: 0 };
@@ -96,7 +98,7 @@
   // ---------- 渲染 ----------
 
   /**
-   * @param {Array<{x:number,y:number,w:number,color:string,text:string}>} notes
+   * @param {Array<{id:string,x:number,y:number,w:number,color:string,text:string}>} notes
    * @param {string[]} decoration 扩展侧算好的装饰 class
    */
   function renderNotes(notes, decoration) {
@@ -109,8 +111,19 @@
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
       el.style.width = `${note.w}px`;
+      el.dataset.id = note.id;
+
+      // 抓取点是真实元素：图钉 / 活页环 / 无钉时的一条胶带，由 CSS 按装饰类切换外观
+      const grip = document.createElement('span');
+      grip.className = 'note__grip';
+
+      const text = document.createElement('span');
+      text.className = 'note__text';
       // 只用 textContent：便签里出现 <b>、</script> 之类都当纯文本，避免注入
-      el.textContent = note.text;
+      text.textContent = note.text;
+
+      el.appendChild(grip);
+      el.appendChild(text);
       fragment.appendChild(el);
     }
 
@@ -188,6 +201,7 @@
       camera.x -= vx * EDGE_SPEED * dt;
       camera.y -= vy * EDGE_SPEED * dt;
       applyCamera();
+      updateDragGeometry();
     }
 
     edgeFrame = requestAnimationFrame(edgeTick);
@@ -220,6 +234,31 @@
     });
   }
 
+  /** 拖拽中：让便签跟着指针走。相机也可能在动（边缘位移/缩放），所以单独成函数 */
+  function updateDragGeometry() {
+    if (!drag || drag.kind !== 'drag' || !drag.noteEl) {
+      return;
+    }
+
+    const rect = viewportEl.getBoundingClientRect();
+    const worldX = (pointer.x - rect.left - camera.x) / camera.zoom;
+    const worldY = (pointer.y - rect.top - camera.y) / camera.zoom;
+    drag.noteEl.style.left = `${worldX - drag.grabX}px`;
+    drag.noteEl.style.top = `${worldY - drag.grabY}px`;
+  }
+
+  /** 松手时提交一次编辑：只把「这条便签挪到哪了」告诉扩展侧 */
+  function commitNotePosition(el) {
+    const id = el.dataset.id;
+    if (!id) {
+      return;
+    }
+
+    const x = Math.round(parseFloat(el.style.left) * 10) / 10;
+    const y = Math.round(parseFloat(el.style.top) * 10) / 10;
+    vscode.postMessage({ type: 'moveNote', id, x, y });
+  }
+
   // ---------- 交互：指针 ----------
 
   viewportEl.addEventListener('pointerdown', (event) => {
@@ -230,18 +269,35 @@
     cancelAnimation();
     pointer = { x: event.clientX, y: event.clientY };
 
-    const noteEl = /** @type {HTMLElement} */ (event.target).closest('.note');
+    const target = /** @type {HTMLElement} */ (event.target);
+    const noteEl = target.closest('.note');
+    const gripEl = target.closest('.note__grip');
+
     drag = {
       pointerId: event.pointerId,
-      kind: noteEl ? 'note' : 'pan',
+      // 抓取点（钉子/胶带）→ 拖动便签；便签其他部位 → 单击聚焦；空白 → 平移
+      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : 'pan',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
       noteEl,
+      grabX: 0,
+      grabY: 0,
     };
 
+    if (drag.kind === 'drag' && noteEl) {
+      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
+      const rect = viewportEl.getBoundingClientRect();
+      const worldX = (event.clientX - rect.left - camera.x) / camera.zoom;
+      const worldY = (event.clientY - rect.top - camera.y) / camera.zoom;
+      drag.grabX = worldX - parseFloat(noteEl.style.left);
+      drag.grabY = worldY - parseFloat(noteEl.style.top);
+      noteEl.classList.add('is-dragging');
+      document.body.classList.add('is-dragging');
+    }
+
     viewportEl.setPointerCapture(event.pointerId);
-    if (!noteEl) {
+    if (drag.kind === 'pan') {
       viewportEl.classList.add('is-panning');
     }
     startEdgeLoop();
@@ -263,6 +319,8 @@
       camera.x += dx;
       camera.y += dy;
       applyCamera();
+    } else if (drag.kind === 'drag') {
+      updateDragGeometry();
     }
   });
 
@@ -275,10 +333,28 @@
     drag = null;
     stopEdgeLoop();
     viewportEl.classList.remove('is-panning');
+    document.body.classList.remove('is-dragging');
+    if (noteEl) {
+      noteEl.classList.remove('is-dragging');
+    }
 
-    // 在便签上按下且几乎没移动 → 视为单击，聚焦过去
-    if (kind === 'note' && noteEl && moved < CLICK_SLOP && noteEl.isConnected) {
+    // 元素可能在拖拽途中被重新渲染替换掉了，此时不再提交
+    if (!noteEl || !noteEl.isConnected) {
+      return;
+    }
+
+    if (kind === 'note' && moved < CLICK_SLOP) {
       focusNote(noteEl);
+      return;
+    }
+
+    if (kind === 'drag') {
+      // 抓着钉子点一下（没挪动）也当单击，聚焦过去
+      if (moved < MOVE_SLOP) {
+        focusNote(noteEl);
+      } else {
+        commitNotePosition(noteEl);
+      }
     }
   }
 

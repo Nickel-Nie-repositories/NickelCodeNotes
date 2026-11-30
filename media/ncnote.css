@@ -87,20 +87,40 @@ body {
   background-color: #e3e5e9;
 }
 
-/* 顶部装饰：只是装饰，不参与点击 */
-.note::before {
-  content: '';
+/* ---------- 抓取点：图钉 / 活页环 / 无钉时的一条胶带 ---------- */
+
+.note__grip {
   position: absolute;
   z-index: 2;
-  pointer-events: none;
+  cursor: grab;
+  /* 位置与旋转都走变量，避免 center 的 translate 和胶带的 rotate 互相覆盖 */
+  --grip-tx: 0;
+  --grip-rotate: 0deg;
+  transform: translateX(var(--grip-tx)) rotate(var(--grip-rotate));
 }
 
-.note--pin-none::before {
-  content: none;
+/* 热区向外扩一圈：只扩大可点范围，不改视觉尺寸 */
+.note__grip::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.note--pos-left .note__grip {
+  left: 16px;
+}
+
+.note--pos-right .note__grip {
+  right: 16px;
+}
+
+.note--pos-center .note__grip {
+  left: 50%;
+  --grip-tx: -50%;
 }
 
 /* 图钉：圆头 + 球面高光 + 投影 */
-.note--pin-pin::before {
+.note--pin-pin .note__grip {
   width: 16px;
   height: 16px;
   top: -8px;
@@ -112,7 +132,7 @@ body {
 }
 
 /* 活页环：金属圆环 */
-.note--pin-ring::before {
+.note--pin-ring .note__grip {
   width: 15px;
   height: 19px;
   top: -12px;
@@ -124,17 +144,23 @@ body {
     inset 0 1px 1px rgba(255, 255, 255, 0.45);
 }
 
-.note--pos-left::before {
-  left: 16px;
+/* 无钉时的那条胶带：半透明，压在纸的上沿 */
+.note--pin-none .note__grip {
+  width: min(76px, 46%);
+  height: 20px;
+  top: -10px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  --grip-rotate: -1.2deg;
 }
 
-.note--pos-right::before {
-  right: 16px;
-}
-
-.note--pos-center::before {
-  left: 50%;
-  transform: translateX(-50%);
+/* 拖动中：整页都显示抓取光标 */
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
 }
 
 /* ---------- 阴影 ---------- */

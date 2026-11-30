@@ -94,11 +94,19 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     });
 
     // 页面脚本加载完成前的消息会丢，所以由页面发 ready 再推数据
-    const messageListener = panel.webview.onDidReceiveMessage((message: { type?: string }) => {
-      if (message?.type === 'ready') {
-        push();
-      }
-    });
+    const messageListener = panel.webview.onDidReceiveMessage(
+      (message: { type?: string; id?: unknown; x?: unknown; y?: unknown }) => {
+        if (message?.type === 'ready') {
+          push();
+          return;
+        }
+
+        // 拖动便签松手时提交一次坐标
+        if (message?.type === 'moveNote') {
+          void moveNote(document, message);
+        }
+      },
+    );
 
     panel.onDidDispose(() => {
       documentListener.dispose();
@@ -123,4 +131,58 @@ async function seed(document: vscode.TextDocument): Promise<void> {
     serializeBoard(sampleBoard()),
   );
   await vscode.workspace.applyEdit(edit);
+}
+
+/**
+ * 拖动便签结束：把新坐标写回文档。
+ *
+ * 刻意直接改原始 JSON（而不是 parseBoard 的结构），这样不会顺手把用户手写的
+ * 缺省字段补全、也不会重排内容。整份文档替换一次 = 一个撤销步。
+ */
+async function moveNote(
+  document: vscode.TextDocument,
+  message: { id?: unknown; x?: unknown; y?: unknown },
+): Promise<void> {
+  if (typeof message.id !== 'string' || typeof message.x !== 'number' || typeof message.y !== 'number') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return; // 文件当前不是合法 JSON，交给界面上的错误提示去处理
+  }
+
+  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { notes?: unknown }).notes)) {
+    return;
+  }
+
+  const notes = (raw as { notes: Array<Record<string, unknown>> }).notes;
+  const target = notes.find((note) => note !== null && typeof note === 'object' && note.id === message.id);
+  if (!target) {
+    return;
+  }
+
+  const x = round1(message.x);
+  const y = round1(message.y);
+  if (target.x === x && target.y === y) {
+    return;
+  }
+
+  target.x = x;
+  target.y = y;
+
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(
+    document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0),
+    `${JSON.stringify(raw, null, 2)}\n`,
+  );
+  await vscode.workspace.applyEdit(edit);
+}
+
+/** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
 }
