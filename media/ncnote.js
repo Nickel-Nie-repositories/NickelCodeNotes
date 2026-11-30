@@ -1,9 +1,13 @@
 // @ts-check
 /**
- * 画板页面：只负责把扩展侧推来的 board 画出来。
+ * 画板页面。
  *
- * 约定：页面不理解文件格式，也不做校验——它收到的 notes 已经是补全过默认值的数据。
- * 阶段 1 没有交互，后续加平移/缩放/拖动时，改动都集中在这个文件。
+ * 职责分成两块：
+ * 1. 渲染：把扩展侧推来的 board 画成 DOM；
+ * 2. 相机：平移、缩放、聚焦。相机是**纯视图状态**，只存在这个页面里，
+ *    不往扩展侧回传（每帧发消息既浪费，也会让文件变脏）。
+ *
+ * 坐标约定：screen = world * zoom + pan，且 transform-origin 是 0 0。
  */
 (function () {
   // @ts-ignore acquireVsCodeApi 由 VS Code 注入
@@ -16,26 +20,84 @@
 
   /** 网格间距（世界单位） */
   const GRID = 24;
+  /** 缩放范围 */
+  const MIN_ZOOM = 0.1;
+  const MAX_ZOOM = 8;
+  /** 触发边缘自动位移的距离（屏幕像素） */
+  const EDGE = 56;
+  /** 边缘自动位移的最大速度（屏幕像素/秒） */
+  const EDGE_SPEED = 900;
+  /** 按下后移动超过这个距离就不算「单击」 */
+  const CLICK_SLOP = 5;
 
-  /**
-   * 相机就是「世界容器」的一次 CSS 变换：
-   *   screen = world * zoom + pan
-   * 阶段 1 相机是只读的，值来自文件里的 camera 字段。
-   * @param {{ x: number, y: number, zoom: number }} camera
-   */
-  function applyCamera(camera) {
-    const zoom = camera.zoom || 1;
-    worldEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${zoom})`;
+  /** @type {{x:number,y:number,zoom:number}} */
+  let camera = { x: 0, y: 0, zoom: 1 };
+  /** 相机是否已经从文件初始化过（之后的 render 不能覆盖用户的视角） */
+  let cameraReady = false;
+
+  let boardName = '';
+  let noteCount = 0;
+  let warningCount = 0;
+
+  /** @type {number | null} */
+  let animation = null;
+  /** @type {{pointerId:number, kind:'pan'|'note', lastX:number, lastY:number, moved:number, noteEl:HTMLElement|null} | null} */
+  let drag = null;
+  /** 指针在屏幕上的位置，边缘位移需要它在没有 pointermove 时也持续可用 */
+  let pointer = { x: 0, y: 0 };
+
+  /** @type {number} */
+  let edgeFrame = 0;
+  let edgeLast = 0;
+
+  // ---------- 相机 ----------
+
+  function applyCamera() {
+    worldEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     // 网格跟着相机走，否则便签会在"背景不动"的错觉里漂移
-    viewportEl.style.backgroundSize = `${GRID * zoom}px ${GRID * zoom}px`;
+    viewportEl.style.backgroundSize = `${GRID * camera.zoom}px ${GRID * camera.zoom}px`;
     viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px`;
   }
 
+  function updateHud() {
+    const zoom = Math.round(camera.zoom * 100);
+    hudEl.textContent =
+      `${boardName} · ${noteCount} 条便签 · ${zoom}%` + (warningCount ? ` · ${warningCount} 个警告` : '');
+  }
+
+  function cancelAnimation() {
+    if (animation !== null) {
+      cancelAnimationFrame(animation);
+      animation = null;
+    }
+  }
+
+  /** 平滑地把相机移到目标位置 */
+  function animateCamera(target, duration = 260) {
+    cancelAnimation();
+    const from = { ...camera };
+    const start = performance.now();
+
+    const step = (now) => {
+      const t = Math.min((now - start) / duration, 1);
+      const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
+      camera = {
+        x: from.x + (target.x - from.x) * k,
+        y: from.y + (target.y - from.y) * k,
+        zoom: from.zoom + (target.zoom - from.zoom) * k,
+      };
+      applyCamera();
+      animation = t < 1 ? requestAnimationFrame(step) : null;
+    };
+
+    animation = requestAnimationFrame(step);
+  }
+
+  // ---------- 渲染 ----------
+
   /**
-   * 把便签逐个建出来。用 DocumentFragment 攒好再一次性挂上，
-   * 避免逐个 append 引起的多次重排。
    * @param {Array<{x:number,y:number,w:number,color:string,text:string}>} notes
-   * @param {string[]} decoration 扩展侧算好的装饰 class（图钉、阴影、倾斜、卷边、压痕）
+   * @param {string[]} decoration 扩展侧算好的装饰 class
    */
   function renderNotes(notes, decoration) {
     const fragment = document.createDocumentFragment();
@@ -57,25 +119,204 @@
 
   /** @param {{ name: string, board?: any, decoration: string[], error?: string, warnings?: string[] }} payload */
   function render(payload) {
+    boardName = payload.name;
     const board = payload.board;
 
     if (!board) {
       worldEl.replaceChildren();
       errorEl.hidden = false;
       errorEl.textContent = `无法解析 ${payload.name}\n\n${payload.error ?? '未知错误'}`;
-      hudEl.textContent = payload.name;
+      noteCount = 0;
+      warningCount = 0;
+      updateHud();
       return;
     }
 
     errorEl.hidden = true;
-    applyCamera(board.camera);
+    // 只有第一次渲染用文件里的视角；之后文档/设置再变也不该把用户拽回去
+    if (!cameraReady) {
+      camera = { ...board.camera };
+      cameraReady = true;
+    }
+    applyCamera();
     renderNotes(board.notes, payload.decoration ?? []);
 
-    const warnings = payload.warnings ?? [];
-    hudEl.textContent =
-      `${payload.name} · ${board.notes.length} 条便签` + (warnings.length ? ` · ${warnings.length} 个警告` : '');
-    hudEl.title = warnings.join('\n');
+    noteCount = board.notes.length;
+    warningCount = (payload.warnings ?? []).length;
+    updateHud();
   }
+
+  // ---------- 交互：平移 ----------
+
+  function startEdgeLoop() {
+    if (edgeFrame) {
+      return;
+    }
+    edgeLast = 0;
+    edgeFrame = requestAnimationFrame(edgeTick);
+  }
+
+  function stopEdgeLoop() {
+    if (edgeFrame) {
+      cancelAnimationFrame(edgeFrame);
+      edgeFrame = 0;
+    }
+    edgeLast = 0;
+  }
+
+  /** 指针贴边时持续位移；靠 requestAnimationFrame 驱动，不依赖 pointermove */
+  function edgeTick(now) {
+    if (!drag) {
+      edgeFrame = 0;
+      return;
+    }
+
+    const dt = edgeLast ? Math.min((now - edgeLast) / 1000, 0.05) : 0;
+    edgeLast = now;
+
+    const rect = viewportEl.getBoundingClientRect();
+    const px = pointer.x - rect.left;
+    const py = pointer.y - rect.top;
+    const width = viewportEl.clientWidth;
+    const height = viewportEl.clientHeight;
+
+    const vx = edgeSpeed(px, width);
+    const vy = edgeSpeed(py, height);
+
+    if (vx || vy) {
+      // vx > 0（靠右）意味着要看到右边的内容，于是世界向左移 → pan 减小
+      camera.x -= vx * EDGE_SPEED * dt;
+      camera.y -= vy * EDGE_SPEED * dt;
+      applyCamera();
+    }
+
+    edgeFrame = requestAnimationFrame(edgeTick);
+  }
+
+  /** 返回 -1..1 的强度：0 表示不在边缘，±1 表示贴得最近 */
+  function edgeSpeed(value, size) {
+    if (value < EDGE) {
+      return -(1 - value / EDGE);
+    }
+    if (value > size - EDGE) {
+      return 1 - (size - value) / EDGE;
+    }
+    return 0;
+  }
+
+  // ---------- 交互：聚焦 ----------
+
+  /** 单击便签：把它移到视口正中间 */
+  function focusNote(el) {
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    const worldX = parseFloat(el.style.left) + width / 2;
+    const worldY = parseFloat(el.style.top) + height / 2;
+
+    animateCamera({
+      x: viewportEl.clientWidth / 2 - worldX * camera.zoom,
+      y: viewportEl.clientHeight / 2 - worldY * camera.zoom,
+      zoom: camera.zoom,
+    });
+  }
+
+  // ---------- 交互：指针 ----------
+
+  viewportEl.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+
+    cancelAnimation();
+    pointer = { x: event.clientX, y: event.clientY };
+
+    const noteEl = /** @type {HTMLElement} */ (event.target).closest('.note');
+    drag = {
+      pointerId: event.pointerId,
+      kind: noteEl ? 'note' : 'pan',
+      lastX: event.clientX,
+      lastY: event.clientY,
+      moved: 0,
+      noteEl,
+    };
+
+    viewportEl.setPointerCapture(event.pointerId);
+    if (!noteEl) {
+      viewportEl.classList.add('is-panning');
+    }
+    startEdgeLoop();
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    pointer = { x: event.clientX, y: event.clientY };
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const dx = event.clientX - drag.lastX;
+    const dy = event.clientY - drag.lastY;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    drag.moved += Math.hypot(dx, dy);
+
+    if (drag.kind === 'pan') {
+      camera.x += dx;
+      camera.y += dy;
+      applyCamera();
+    }
+  });
+
+  function endDrag(event) {
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const { kind, moved, noteEl } = drag;
+    drag = null;
+    stopEdgeLoop();
+    viewportEl.classList.remove('is-panning');
+
+    // 在便签上按下且几乎没移动 → 视为单击，聚焦过去
+    if (kind === 'note' && noteEl && moved < CLICK_SLOP && noteEl.isConnected) {
+      focusNote(noteEl);
+    }
+  }
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  // ---------- 交互：滚轮缩放 ----------
+
+  viewportEl.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      cancelAnimation();
+
+      const rect = viewportEl.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+
+      // 指数缩放：不论滚轮设备一次给多少 delta，手感都线性
+      const factor = Math.exp(-event.deltaY * 0.0015);
+      const nextZoom = Math.min(Math.max(camera.zoom * factor, MIN_ZOOM), MAX_ZOOM);
+      if (nextZoom === camera.zoom) {
+        return;
+      }
+
+      // 让光标下的那个世界点保持不动
+      const k = nextZoom / camera.zoom;
+      camera.x = px - (px - camera.x) * k;
+      camera.y = py - (py - camera.y) * k;
+      camera.zoom = nextZoom;
+
+      applyCamera();
+      updateHud();
+    },
+    { passive: false },
+  );
+
+  // ---------- 消息 ----------
 
   window.addEventListener('message', (event) => {
     const payload = event.data;
@@ -87,7 +328,6 @@
     vscode.setState(payload);
   });
 
-  // 先画缓存（如果有），再通知扩展侧可以发数据了
   const cached = vscode.getState();
   if (cached) {
     render(cached);

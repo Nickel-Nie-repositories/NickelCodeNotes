@@ -22,9 +22,21 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  cursor: grab;
+  /* 关掉浏览器自带的触摸手势/拖拽，pointer 事件才干净 */
+  touch-action: none;
   background-image: radial-gradient(circle, rgba(128, 128, 128, 0.3) 1px, transparent 1px);
   background-repeat: repeat;
   background-size: 24px 24px;
+}
+
+#viewport.is-panning {
+  cursor: grabbing;
+}
+
+/* 平移过程中指针被视口捕获，便签不该再显示可点击光标 */
+#viewport.is-panning .note {
+  cursor: grabbing;
 }
 
 /* 世界容器：所有便签的父节点，只由相机决定它的 transform */
@@ -47,6 +59,7 @@ body {
   line-height: 1.55;
   color: #1f2328;
   user-select: none;
+  cursor: pointer;
   /* 投影、倾斜、卷边、压痕都由 note--* 装饰类决定 */
 }
 

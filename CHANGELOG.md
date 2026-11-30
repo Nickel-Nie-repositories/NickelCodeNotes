@@ -15,4 +15,5 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。
+- 相机：空白处拖动平移、滚轮以光标为中心缩放（0.1×~8×）、单击便签平滑聚焦到视口中心、拖动时贴边自动位移（速度随距离衰减），状态条显示当前缩放比例。
 - 单测覆盖解析逻辑（12 项），以及激活、命令、清单、外观常量的检查。
