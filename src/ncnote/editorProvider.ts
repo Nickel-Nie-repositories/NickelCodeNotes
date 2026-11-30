@@ -43,11 +43,22 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       styles: ['ncnote.css'],
       title: 'NickelCodeNotes',
       body: /* html */ `
-  <div id="viewport">
+  <div id="viewport" tabindex="-1">
     <div id="world"></div>
   </div>
   <div id="hud"></div>
-  <div id="error" hidden></div>`,
+  <div id="error" hidden></div>
+  <div id="dialog" class="dialog" hidden>
+    <div id="dialog-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <h2 id="dialog-title" class="dialog__title">编辑便签</h2>
+      <textarea id="dialog-text" class="dialog__text" spellcheck="false"></textarea>
+      <div class="dialog__actions">
+        <button id="dialog-reset" class="dialog__button" type="button">重置</button>
+        <button id="dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
+      </div>
+    </div>
+  </div>`,
     });
 
     // 把当前文档内容解析后推给页面。解析放在扩展侧，
@@ -95,15 +106,21 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
     // 页面脚本加载完成前的消息会丢，所以由页面发 ready 再推数据
     const messageListener = panel.webview.onDidReceiveMessage(
-      (message: { type?: string; id?: unknown; x?: unknown; y?: unknown }) => {
+      (message: { type?: string; id?: unknown; x?: unknown; y?: unknown; text?: unknown }) => {
         if (message?.type === 'ready') {
           push();
           return;
         }
 
-        // 拖动便签松手时提交一次坐标
+        // 拖动便签松手：提交一次坐标
         if (message?.type === 'moveNote') {
-          void moveNote(document, message);
+          void updateNote(document, message.id, { x: message.x, y: message.y });
+          return;
+        }
+
+        // 弹窗提交：改写一条便签的文本（允许空字符串）
+        if (message?.type === 'setText') {
+          void updateNote(document, message.id, { text: message.text });
         }
       },
     );
@@ -134,16 +151,17 @@ async function seed(document: vscode.TextDocument): Promise<void> {
 }
 
 /**
- * 拖动便签结束：把新坐标写回文档。
+ * 改写文档里某一条便签的字段，然后整份替换一次。
  *
  * 刻意直接改原始 JSON（而不是 parseBoard 的结构），这样不会顺手把用户手写的
- * 缺省字段补全、也不会重排内容。整份文档替换一次 = 一个撤销步。
+ * 缺省字段补全、也不会重排内容。整份替换一次 = 一个撤销步。
  */
-async function moveNote(
+async function updateNote(
   document: vscode.TextDocument,
-  message: { id?: unknown; x?: unknown; y?: unknown },
+  id: unknown,
+  patch: { x?: unknown; y?: unknown; text?: unknown },
 ): Promise<void> {
-  if (typeof message.id !== 'string' || typeof message.x !== 'number' || typeof message.y !== 'number') {
+  if (typeof id !== 'string') {
     return;
   }
 
@@ -159,19 +177,31 @@ async function moveNote(
   }
 
   const notes = (raw as { notes: Array<Record<string, unknown>> }).notes;
-  const target = notes.find((note) => note !== null && typeof note === 'object' && note.id === message.id);
+  const target = notes.find((note) => note !== null && typeof note === 'object' && note.id === id);
   if (!target) {
     return;
   }
 
-  const x = round1(message.x);
-  const y = round1(message.y);
-  if (target.x === x && target.y === y) {
-    return;
+  let changed = false;
+
+  if (typeof patch.x === 'number' && typeof patch.y === 'number') {
+    const x = round1(patch.x);
+    const y = round1(patch.y);
+    if (target.x !== x || target.y !== y) {
+      target.x = x;
+      target.y = y;
+      changed = true;
+    }
   }
 
-  target.x = x;
-  target.y = y;
+  if (typeof patch.text === 'string' && target.text !== patch.text) {
+    target.text = patch.text;
+    changed = true;
+  }
+
+  if (!changed) {
+    return;
+  }
 
   const edit = new vscode.WorkspaceEdit();
   edit.replace(

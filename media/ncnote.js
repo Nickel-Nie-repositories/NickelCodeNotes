@@ -17,6 +17,11 @@
   const worldEl = /** @type {HTMLElement} */ (document.getElementById('world'));
   const hudEl = /** @type {HTMLElement} */ (document.getElementById('hud'));
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
+  const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
+  const backdropEl = /** @type {HTMLElement} */ (document.getElementById('dialog-backdrop'));
+  const dialogTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-text'));
+  const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
+  const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
 
   /** 网格间距（世界单位） */
   const GRID = 24;
@@ -31,6 +36,11 @@
   const CLICK_SLOP = 5;
   /** 拖拽提交门槛：小于它视为手抖，不写文件 */
   const MOVE_SLOP = 2;
+  /** 单击后延迟聚焦：把这段时间留给可能到来的第二击，避免双击时画面先滑一下 */
+  const FOCUS_DELAY = 240;
+  /** 双击判定窗口：两次点击的间隔与位移 */
+  const DOUBLE_MS = 350;
+  const DOUBLE_SLOP = 6;
 
   /** @type {{x:number,y:number,zoom:number}} */
   let camera = { x: 0, y: 0, zoom: 1 };
@@ -51,6 +61,21 @@
   /** @type {number} */
   let edgeFrame = 0;
   let edgeLast = 0;
+
+  /** 延迟聚焦的定时器 */
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let focusTimer = null;
+  /** 上一次「单击」：用于自己维护的双击判定 */
+  /** @type {{el: HTMLElement, at: number, x: number, y: number} | null} */
+  let lastClick = null;
+
+  /** 弹窗状态 */
+  let dialogOpen = false;
+  /** @type {HTMLElement | null} */
+  let dialogNoteEl = null;
+  let dialogOriginal = '';
+  /** 元素 → 原始文本；元素每次重渲染会换新，所以随渲染重建 */
+  const noteTexts = new WeakMap();
 
   // ---------- 相机 ----------
 
@@ -124,6 +149,7 @@
 
       el.appendChild(grip);
       el.appendChild(text);
+      noteTexts.set(el, note.text);
       fragment.appendChild(el);
     }
 
@@ -259,14 +285,115 @@
     vscode.postMessage({ type: 'moveNote', id, x, y });
   }
 
+  // ---------- 交互：单击 / 双击 ----------
+
+  function cancelFocusTimer() {
+    if (focusTimer !== null) {
+      clearTimeout(focusTimer);
+      focusTimer = null;
+    }
+  }
+
+  /**
+   * 便签上的一次「点击」（没有拖动）。
+   * 单击延迟聚焦；两次点击落在同一元素的时间/位移窗口内，就算双击并打开编辑弹窗。
+   * 双击判定完全由这里维护，不依赖浏览器派发的 dblclick（指针捕获会改变它的目标）。
+   */
+  function handleNoteClick(el, clientX, clientY) {
+    if (dialogOpen) {
+      return;
+    }
+
+    const now = performance.now();
+    if (
+      lastClick &&
+      lastClick.el === el &&
+      now - lastClick.at < DOUBLE_MS &&
+      Math.hypot(clientX - lastClick.x, clientY - lastClick.y) < DOUBLE_SLOP
+    ) {
+      lastClick = null;
+      cancelFocusTimer();
+      openEditor(el);
+      return;
+    }
+
+    lastClick = { el, at: now, x: clientX, y: clientY };
+    cancelFocusTimer();
+    focusTimer = setTimeout(() => {
+      focusTimer = null;
+      lastClick = null;
+      if (!dialogOpen && el.isConnected) {
+        focusNote(el);
+      }
+    }, FOCUS_DELAY);
+  }
+
+  // ---------- 编辑弹窗 ----------
+
+  /** 打开弹窗：文本取自渲染时记下的原文，不依赖元素当前的 DOM 结构 */
+  function openEditor(el) {
+    const id = el.dataset.id;
+    if (!id) {
+      return; // 没有 id 就无法写回，干脆不打开
+    }
+
+    dialogOpen = true;
+    dialogNoteEl = el;
+    dialogOriginal = noteTexts.get(el) ?? '';
+    dialogTextEl.value = dialogOriginal;
+    dialogEl.hidden = false;
+    cancelAnimation();
+    dialogTextEl.focus();
+    dialogTextEl.select();
+  }
+
+  function closeEditor() {
+    dialogEl.hidden = true;
+    dialogOpen = false;
+    dialogNoteEl = null;
+    dialogOriginal = '';
+    // 焦点还给画布，键盘操作才继续有效
+    viewportEl.focus();
+  }
+
+  /** 提交：允许空文本（空便签是有意义的） */
+  function saveEditor() {
+    const el = dialogNoteEl;
+    const text = dialogTextEl.value;
+    closeEditor();
+
+    const id = el?.dataset.id;
+    if (id) {
+      vscode.postMessage({ type: 'setText', id, text });
+    }
+  }
+
+  /** 重置：把输入框恢复成打开时的内容（不关闭、不写文件） */
+  function resetEditor() {
+    dialogTextEl.value = dialogOriginal;
+    dialogTextEl.focus();
+  }
+
+  backdropEl.addEventListener('click', () => closeEditor());
+  dialogSaveEl.addEventListener('click', () => saveEditor());
+  dialogResetEl.addEventListener('click', () => resetEditor());
+
+  window.addEventListener('keydown', (event) => {
+    if (dialogOpen && event.key === 'Escape') {
+      event.preventDefault();
+      closeEditor();
+    }
+  });
+
   // ---------- 交互：指针 ----------
 
   viewportEl.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) {
+    if (event.button !== 0 || dialogOpen) {
       return;
     }
 
     cancelAnimation();
+    cancelFocusTimer();
     pointer = { x: event.clientX, y: event.clientY };
 
     const target = /** @type {HTMLElement} */ (event.target);
@@ -285,8 +412,7 @@
       grabY: 0,
     };
 
-    if (drag.kind === 'drag' && noteEl) {
-      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
+    if (drag.kind === 'drag' && noteEl) {      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
       const rect = viewportEl.getBoundingClientRect();
       const worldX = (event.clientX - rect.left - camera.x) / camera.zoom;
       const worldY = (event.clientY - rect.top - camera.y) / camera.zoom;
@@ -299,6 +425,8 @@
     viewportEl.setPointerCapture(event.pointerId);
     if (drag.kind === 'pan') {
       viewportEl.classList.add('is-panning');
+      // 平移会移动画面，之前的单击序列不再成立
+      lastClick = null;
     }
     startEdgeLoop();
   });
@@ -344,15 +472,18 @@
     }
 
     if (kind === 'note' && moved < CLICK_SLOP) {
-      focusNote(noteEl);
+      handleNoteClick(noteEl, event.clientX, event.clientY);
       return;
     }
 
     if (kind === 'drag') {
-      // 抓着钉子点一下（没挪动）也当单击，聚焦过去
+      // 抓着钉子点一下（没挪动）也走单击/双击判定
       if (moved < MOVE_SLOP) {
-        focusNote(noteEl);
+        handleNoteClick(noteEl, event.clientX, event.clientY);
       } else {
+        // 真的拖动过，之前的单击序列不再成立，避免之后误判成双击
+        lastClick = null;
+        cancelFocusTimer();
         commitNotePosition(noteEl);
       }
     }
@@ -366,8 +497,14 @@
   viewportEl.addEventListener(
     'wheel',
     (event) => {
+      if (dialogOpen) {
+        return;
+      }
+
       event.preventDefault();
       cancelAnimation();
+      cancelFocusTimer();
+      lastClick = null;
 
       const rect = viewportEl.getBoundingClientRect();
       const px = event.clientX - rect.left;
