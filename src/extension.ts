@@ -1,17 +1,22 @@
 import * as vscode from 'vscode';
+import { AppearancePanel } from './ncnote/appearancePanel';
 import { BOARD_VIEW_TYPE, BoardEditorProvider } from './ncnote/editorProvider';
 
 /**
  * 插件入口。
  *
- * 阶段 1 只做两件事：
+ * 阶段 1 做三件事：
  * 1. 把 `.ncnote` 文件接管成「画板」自定义编辑器；
- * 2. 提供一个「新建画板」命令，方便从零开始试。
+ * 2. 提供「新建画板」命令；
+ * 3. 提供「画板外观」面板（图钉风格 / 图钉位置）。
  */
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     BoardEditorProvider.register(context),
     vscode.commands.registerCommand('nickelCodeNotes.newBoard', () => newBoard()),
+    vscode.commands.registerCommand('nickelCodeNotes.openAppearancePanel', () =>
+      AppearancePanel.show(context),
+    ),
   );
 }
 

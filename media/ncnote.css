@@ -1,3 +1,8 @@
+/*
+ * 画板页面：视口布局 + 便签纸片。
+ * 与外观面板完全独立，面板有自己的样式文件（appearance.css）。
+ */
+
 html,
 body {
   height: 100%;
@@ -30,6 +35,8 @@ body {
   transform-origin: 0 0;
 }
 
+/* ---------- 便签 ---------- */
+
 .note {
   position: absolute;
   box-sizing: border-box;
@@ -39,47 +46,144 @@ body {
   overflow-wrap: anywhere;
   line-height: 1.55;
   color: #1f2328;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.28),
-    0 6px 16px rgba(0, 0, 0, 0.14);
   user-select: none;
-}
-
-/* 便签底部一层很淡的阴影，模拟纸张的立体感 */
-.note::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 -14px 18px -16px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
+  /* 投影、倾斜、卷边、压痕都由 note--* 装饰类决定 */
 }
 
 .note--yellow {
-  background: #ffe9a8;
+  background-color: #ffe9a8;
 }
 
 .note--pink {
-  background: #ffc9d8;
+  background-color: #ffc9d8;
 }
 
 .note--blue {
-  background: #c6e0ff;
+  background-color: #c6e0ff;
 }
 
 .note--green {
-  background: #c9edc5;
+  background-color: #c9edc5;
 }
 
 .note--purple {
-  background: #ded1ff;
+  background-color: #ded1ff;
 }
 
 .note--gray {
-  background: #e3e5e9;
+  background-color: #e3e5e9;
 }
 
-/* 左下角的状态条 */
+/* 顶部装饰：只是装饰，不参与点击 */
+.note::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.note--pin-none::before {
+  content: none;
+}
+
+/* 图钉：圆头 + 球面高光 + 投影 */
+.note--pin-pin::before {
+  width: 16px;
+  height: 16px;
+  top: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #ffb3b3 0%, #e03b3b 45%, #8f1b1b 100%);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* 活页环：金属圆环 */
+.note--pin-ring::before {
+  width: 15px;
+  height: 19px;
+  top: -12px;
+  border-radius: 50%;
+  border: 3px solid #b7bfc9;
+  background: transparent;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+.note--pos-left::before {
+  left: 16px;
+}
+
+.note--pos-right::before {
+  right: 16px;
+}
+
+.note--pos-center::before {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* ---------- 阴影 ---------- */
+
+.note--shadow-single {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.note--shadow-double {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.28),
+    0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+/* .note--shadow-off 不需要规则：没有 box-shadow 就是平贴 */
+
+/* ---------- 倾斜 ---------- */
+
+.note--rotate-slight {
+  transform: rotate(-0.7deg);
+}
+
+.note--rotate-strong {
+  transform: rotate(-2deg);
+}
+
+/* ---------- 底部压痕 ---------- */
+
+.note--press-on {
+  /* 画在背景色之上、文字之下 */
+  background-image: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
+}
+
+/* ---------- 卷边 ---------- */
+
+.note--fold-right::after,
+.note--fold-left::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.2));
+  box-shadow: -1px -1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.note--fold-right::after {
+  right: 0;
+  border-bottom-right-radius: 3px;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.note--fold-left::after {
+  left: 0;
+  border-bottom-left-radius: 3px;
+  background: linear-gradient(225deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.2));
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+/* ---------- 状态条与错误提示 ---------- */
+
 #hud {
   position: fixed;
   left: 12px;
@@ -90,7 +194,6 @@ body {
   user-select: none;
 }
 
-/* 解析失败时的提示 */
 #error {
   position: fixed;
   left: 50%;

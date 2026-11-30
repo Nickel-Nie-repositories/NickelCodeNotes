@@ -37,8 +37,112 @@
         "command": "nickelCodeNotes.newBoard",
         "title": "新建画板",
         "category": "NickelCodeNotes"
+      },
+      {
+        "command": "nickelCodeNotes.openAppearancePanel",
+        "title": "打开画板外观面板",
+        "category": "NickelCodeNotes"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "NickelCodeNotes",
+      "properties": {
+        "nickelCodeNotes.pin.style": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pin",
+            "ring"
+          ],
+          "enumDescriptions": [
+            "不显示装饰，一张干净的纸",
+            "红色圆头图钉",
+            "金属活页环"
+          ],
+          "default": "pin",
+          "scope": "application",
+          "markdownDescription": "便签顶部的装饰样式。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)，那里能一边调一边看示例。"
+        },
+        "nickelCodeNotes.pin.position": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "center"
+          ],
+          "enumDescriptions": [
+            "贴在便签上沿的左侧",
+            "贴在便签上沿的右侧",
+            "贴在便签上沿的中间"
+          ],
+          "default": "center",
+          "scope": "application",
+          "markdownDescription": "装饰的位置。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)。"
+        },
+        "nickelCodeNotes.note.shadow": {
+          "type": "string",
+          "enum": [
+            "off",
+            "single",
+            "double"
+          ],
+          "enumDescriptions": [
+            "没有投影，纸完全平贴",
+            "一层柔和投影",
+            "近处小阴影 + 远处大阴影，有翘起的层次"
+          ],
+          "default": "double",
+          "scope": "application",
+          "description": "便签的投影方式。"
+        },
+        "nickelCodeNotes.note.rotation": {
+          "type": "string",
+          "enum": [
+            "none",
+            "slight",
+            "strong"
+          ],
+          "enumDescriptions": [
+            "端正，不旋转",
+            "轻微倾斜（约 -0.7°）",
+            "明显倾斜（约 -2°）"
+          ],
+          "default": "slight",
+          "scope": "application",
+          "description": "便签的倾斜程度，让纸片更像手贴上去的。"
+        },
+        "nickelCodeNotes.note.fold": {
+          "type": "string",
+          "enum": [
+            "none",
+            "right",
+            "left"
+          ],
+          "enumDescriptions": [
+            "四角平整",
+            "右下角卷起",
+            "左下角卷起"
+          ],
+          "default": "none",
+          "scope": "application",
+          "description": "便签卷边的位置。"
+        },
+        "nickelCodeNotes.note.press": {
+          "type": "string",
+          "enum": [
+            "off",
+            "on"
+          ],
+          "enumDescriptions": [
+            "纸面颜色均匀",
+            "底部压暗，模拟被按住的地方"
+          ],
+          "default": "on",
+          "scope": "application",
+          "description": "是否在便签底部加一层压痕。"
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",

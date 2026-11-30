@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
+import { noteClasses, readAppearance } from './appearance';
 import { parseBoard, serializeBoard } from './format';
 import { sampleBoard } from './sample';
+import { buildWebviewHtml } from './webview';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
 export const BOARD_VIEW_TYPE = 'nickelCodeNotes.board';
@@ -36,17 +38,31 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')],
     };
-    panel.webview.html = this.getHtml(panel.webview);
+    panel.webview.html = buildWebviewHtml(this.context, panel.webview, {
+      script: 'ncnote.js',
+      styles: ['ncnote.css'],
+      title: 'NickelCodeNotes',
+      body: /* html */ `
+  <div id="viewport">
+    <div id="world"></div>
+  </div>
+  <div id="hud"></div>
+  <div id="error" hidden></div>`,
+    });
 
     // 把当前文档内容解析后推给页面。解析放在扩展侧，
     // 好处是页面永远收到「已经校验过、补全过默认值」的数据。
     const push = (): void => {
       const name = vscode.workspace.asRelativePath(document.uri, false);
       const result = parseBoard(document.getText());
+      // 装饰 class 由扩展侧算好，页面只负责贴到元素上
+      const decoration = noteClasses(readAppearance());
+
       if (result.ok) {
         void panel.webview.postMessage({
           type: 'render',
           name,
+          decoration,
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -55,6 +71,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         void panel.webview.postMessage({
           type: 'render',
           name,
+          decoration,
           board: undefined,
           warnings: [],
           error: result.error,
@@ -69,6 +86,13 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       }
     });
 
+    // 外观设置变化时，已打开的画板立刻跟着变，不用重开
+    const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('nickelCodeNotes.pin')) {
+        push();
+      }
+    });
+
     // 页面脚本加载完成前的消息会丢，所以由页面发 ready 再推数据
     const messageListener = panel.webview.onDidReceiveMessage((message: { type?: string }) => {
       if (message?.type === 'ready') {
@@ -78,6 +102,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
     panel.onDidDispose(() => {
       documentListener.dispose();
+      configListener.dispose();
       messageListener.dispose();
     });
 
@@ -86,32 +111,6 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     if (document.uri.scheme === 'untitled' && document.getText().trim() === '') {
       await seed(document);
     }
-  }
-
-  private getHtml(webview: vscode.Webview): string {
-    const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'ncnote.js'));
-    const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'ncnote.css'));
-    const nonce = createNonce();
-
-    return /* html */ `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="stylesheet" href="${styleUri}" />
-  <title>NickelCodeNotes</title>
-</head>
-<body>
-  <div id="viewport">
-    <div id="world"></div>
-  </div>
-  <div id="hud"></div>
-  <div id="error" hidden></div>
-  <script nonce="${nonce}" src="${scriptUri}"></script>
-</body>
-</html>`;
   }
 }
 
@@ -124,13 +123,4 @@ async function seed(document: vscode.TextDocument): Promise<void> {
     serializeBoard(sampleBoard()),
   );
   await vscode.workspace.applyEdit(edit);
-}
-
-function createNonce(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let text = '';
-  for (let i = 0; i < 32; i++) {
-    text += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return text;
 }

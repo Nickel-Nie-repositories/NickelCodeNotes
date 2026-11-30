@@ -35,13 +35,15 @@
    * 把便签逐个建出来。用 DocumentFragment 攒好再一次性挂上，
    * 避免逐个 append 引起的多次重排。
    * @param {Array<{x:number,y:number,w:number,color:string,text:string}>} notes
+   * @param {string[]} decoration 扩展侧算好的装饰 class（图钉、阴影、倾斜、卷边、压痕）
    */
-  function renderNotes(notes) {
+  function renderNotes(notes, decoration) {
     const fragment = document.createDocumentFragment();
+    const extra = decoration.join(' ');
 
     for (const note of notes) {
       const el = document.createElement('div');
-      el.className = `note note--${note.color}`;
+      el.className = `note note--${note.color} ${extra}`;
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
       el.style.width = `${note.w}px`;
@@ -53,7 +55,7 @@
     worldEl.replaceChildren(fragment);
   }
 
-  /** @param {{ name: string, board?: any, error?: string, warnings?: string[] }} payload */
+  /** @param {{ name: string, board?: any, decoration: string[], error?: string, warnings?: string[] }} payload */
   function render(payload) {
     const board = payload.board;
 
@@ -67,7 +69,7 @@
 
     errorEl.hidden = true;
     applyCamera(board.camera);
-    renderNotes(board.notes);
+    renderNotes(board.notes, payload.decoration ?? []);
 
     const warnings = payload.warnings ?? [];
     hudEl.textContent =
