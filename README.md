@@ -21,6 +21,7 @@
 | 拖动时指针贴近视口边缘 | 朝那个方向持续平移，越靠边越快 |
 | 空白处右键 | 菜单：**聚焦原点** / **新建便签**（新建后自动打开编辑弹窗） |
 | 便签上右键 | 菜单：**编辑** / **删除** |
+| 标题栏上右键 | 菜单：**编辑**（改标题与简介）/ **全局设置**（跳到 VS Code 设置里本扩展那一页） |
 | 菜单打开时 | 点菜单外或按 `Esc` 关闭；第一次点击只关菜单，不会顺带平移 |
 
 相机状态（`x` / `y` / `zoom`）只活在这个页面里：平移缩放是纯视图操作，不往扩展侧回传，
@@ -59,7 +60,7 @@
 
 | 设置项 | 可选值 | 默认 |
 | --- | --- | --- |
-| `nickelCodeNotes.pin.style` | `none` 无 / `tape` 胶带 / `pin` 图钉 / `ring` 活页环 | `pin` |
+| `nickelCodeNotes.pin.style` | `none` 无 / `tape` 胶带 / `magnet` 白板磁铁 / `pin` 圆头图钉 / `thumbtack` 平头图钉 / `ring` 活页环 | `pin` |
 | `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
 | `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
 | `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |

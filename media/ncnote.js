@@ -739,7 +739,10 @@
 
     const target = /** @type {HTMLElement} */ (event.target);
     if (target.closest('.title')) {
-      hideMenu();
+      showMenu(event.clientX, event.clientY, [
+        { label: '编辑', run: () => openTitleEditor() },
+        { label: '全局设置', run: () => vscode.postMessage({ type: 'openSettings' }) },
+      ]);
       return;
     }
 

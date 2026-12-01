@@ -100,7 +100,9 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     options: [
       { value: 'none', label: '无', hint: '不凸出任何东西，只在上沿压一条暗痕' },
       { value: 'tape', label: '胶带', hint: '半透明胶条压在纸的上沿' },
-      { value: 'pin', label: '图钉', hint: '红色圆头钉' },
+      { value: 'magnet', label: '白板磁铁', hint: '扁平的圆片，几乎贴在纸面上' },
+      { value: 'pin', label: '圆头图钉', hint: '有体积的球头，斜着钉进纸里，带落影' },
+      { value: 'thumbtack', label: '平头图钉', hint: '平顶盖 + 柱身 + 帽沿，整体斜钉' },
       { value: 'ring', label: '活页环', hint: '金属圆环，环孔透过纸面看到背景' },
     ],
   },

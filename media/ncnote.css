@@ -430,16 +430,38 @@ body {
   --grip-tx: -50%;
 }
 
-/* 图钉：圆头 + 球面高光 + 投影；比上沿略往下，更贴住纸 */
-.note--pin-pin .note__grip {
+/* 白板磁铁：扁平圆片，几乎贴在纸面上（原来的圆头图钉观感） */
+.note--pin-magnet .note__grip {
   width: 16px;
   height: 16px;
-  top: -5px;
+  top: -8px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 28%, #ffb3b3 0%, #e03b3b 45%, #8f1b1b 100%);
   box-shadow:
     0 2px 3px rgba(0, 0, 0, 0.45),
     inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.note--pin-pin .note__grip {
+  width: 22px;
+  height: 28px;
+  top: -16px;
+  transform-origin: 50% 40%;
+  --grip-rotate: -12deg;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2028'%3E%3Cdefs%3E%3CradialGradient%20id%3D'h'%20cx%3D'38%25'%20cy%3D'32%25'%20r%3D'68%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ffd6cf'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23e0483a'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%237a1414'%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D's'%20cx%3D'50%25'%20cy%3D'50%25'%20r%3D'50%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23000'%20stop-opacity%3D'.42'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23000'%20stop-opacity%3D'0'%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M10.4%2014.5L14.6%2014.5L15.8%2027.5Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'15'%20cy%3D'15'%20rx%3D'6.6'%20ry%3D'3.6'%20fill%3D'url(%23s)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'11'%20r%3D'8'%20fill%3D'url(%23h)'%2F%3E%3Cellipse%20cx%3D'9.2'%20cy%3D'7.6'%20rx%3D'3.2'%20ry%3D'2'%20fill%3D'%23fff'%20opacity%3D'.45'%2F%3E%3C%2Fsvg%3E") no-repeat center / contain;
+}
+
+/*
+ * 平头图钉：SVG 背景图（平顶盖 + 柱身 + 帽沿 + 细针），整体斜着钉。
+ * 轮廓有曲线和层叠，用 CSS 堆要四五层，SVG 一条 data URI 更省事，缩放也不糊。
+ */
+.note--pin-thumbtack .note__grip {
+  width: 20px;
+  height: 32px;
+  top: -24px;
+  transform-origin: 50% 32%;
+  --grip-rotate: -22deg;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2020%2032'%3E%3Cdefs%3E%3ClinearGradient%20id%3D't'%20x1%3D'0'%20y1%3D'0'%20x2%3D'0'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ff9a86'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23d63a2f'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%238f1b1b'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'c'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'0'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%237d1414'%2F%3E%3Cstop%20offset%3D'.35'%20stop-color%3D'%23cf3a2c'%2F%3E%3Cstop%20offset%3D'.7'%20stop-color%3D'%23a02118'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%236d1212'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M8.2%2022.2L11.8%2022.2L11.4%2031.6Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'22.6'%20rx%3D'8.2'%20ry%3D'2.6'%20fill%3D'%236d1212'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'21.6'%20rx%3D'8.2'%20ry%3D'2.4'%20fill%3D'%23a8231c'%2F%3E%3Crect%20x%3D'6.4'%20y%3D'13'%20width%3D'7.2'%20height%3D'9'%20fill%3D'url(%23c)'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'13'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'%238f1b1b'%2F%3E%3Crect%20x%3D'2'%20y%3D'8.5'%20width%3D'16'%20height%3D'4.5'%20fill%3D'%23b3271f'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'8.5'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'url(%23t)'%2F%3E%3Cellipse%20cx%3D'7'%20cy%3D'7.2'%20rx%3D'3'%20ry%3D'1.2'%20fill%3D'%23fff'%20opacity%3D'.5'%2F%3E%3C%2Fsvg%3E") no-repeat center / contain;
 }
 
 /* 活页环：金属圆环；纸面层在环孔处被遮罩挖穿，能看到背景 */

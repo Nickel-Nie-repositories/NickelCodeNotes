@@ -176,6 +176,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 便签右键：删除
         if (message?.type === 'deleteNote') {
           void deleteNote(document, message.id);
+          return;
+        }
+
+        // 标题栏右键：跳到 VS Code 里本扩展的设置页
+        if (message?.type === 'openSettings') {
+          void openSettings(this.context.extension.id);
         }
       },
     );
@@ -272,8 +278,20 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */
-async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
+/**
+ * 打开 VS Code 设置里的「本扩展」那一页。
+ * 用 `@ext:<publisher.name>` 当搜索词，设置页会自动过滤到本扩展；
+ * 万一该命令不可用，退回自己的外观面板。
+ */
+async function openSettings(extensionId: string): Promise<void> {
+  try {
+    await vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionId}`);
+  } catch {
+    await vscode.commands.executeCommand('nickelCodeNotes.openAppearancePanel');
+  }
+}
+
+/** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(
     document.uri,

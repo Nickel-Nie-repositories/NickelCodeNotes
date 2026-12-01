@@ -22,6 +22,10 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 外观面板改为「按小节分卡片」：便签 / 背景 / 标题各自带一张示意图和自己的控件；卡片用响应式网格排布，宽窗口时并排显示。
 - 画布新增右键菜单：空白处「聚焦原点 / 新建便签」，便签上「编辑 / 删除」；菜单按屏幕边缘自动内收，点外面或按 `Esc` 关闭，新建的便签会自动打开编辑弹窗。
 - 便签新增 hover 与选中光圈：悬停为中性白光圈，选中为琥珀色更亮光圈并浮到最上层；选中状态按 id 保存，重渲染后自动恢复，点空白处取消。
+- 图钉风格新增「平头图钉」（thumbtack）：平顶盖 + 帽沿 + 锥身 + 细针，用一张 SVG data URI 做背景，缩放不糊。
+- 图钉风格重构：原「圆头图钉」改名为「白板磁铁」（`magnet`）；新的「圆头图钉」（`pin`）改为有体积的球头 + 斜出的针 + 落影（SVG）；平头图钉改为「平顶盖 + 柱身 + 帽沿 + 针」并整体斜钉。
+- 两种图钉的针改为加粗的锥形（拟物夸张风格，不追求真实比例），并加深色描边 + 金属渐变，浅色便签上也看得清。
+- 标题栏右键菜单：编辑（改标题与简介）、全局设置（用 `@ext:<id>` 跳到 VS Code 设置里本扩展那一页，失败则退回外观面板）。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。
