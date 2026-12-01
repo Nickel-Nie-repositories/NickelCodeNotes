@@ -145,15 +145,17 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         y?: unknown;
         text?: unknown;
         description?: unknown;
+        notes?: unknown;
+        ids?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
           return;
         }
 
-        // 拖动便签松手：提交一次坐标
-        if (message?.type === 'moveNote') {
-          void updateNote(document, message.id, { x: message.x, y: message.y });
+        // 拖动便签松手：整组坐标一起提交（一次编辑 = 一个撤销步）
+        if (message?.type === 'moveNotes') {
+          void moveNotes(document, message.notes);
           return;
         }
 
@@ -175,9 +177,9 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
 
-        // 便签右键：删除
-        if (message?.type === 'deleteNote') {
-          void deleteNote(document, message.id);
+        // 便签右键：删除（支持多选，一次删完算一步撤销）
+        if (message?.type === 'deleteNotes') {
+          void deleteNotes(document, message.ids);
           return;
         }
 
@@ -293,7 +295,8 @@ async function openSettings(extensionId: string): Promise<void> {
   }
 }
 
-/** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
+/** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */
+async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(
     document.uri,
@@ -345,9 +348,73 @@ async function addNote(
   await replaceRaw(document, record);
 }
 
-/** 便签右键删除 */
-async function deleteNote(document: vscode.TextDocument, id: unknown): Promise<void> {
-  if (typeof id !== 'string') {
+/**
+ * 整组提交便签坐标：只改动传入的那几张，其余字段保持原样。
+ * 一次 replaceRaw = 一个撤销步，所以整组拖动和单张拖动一样只占一步。
+ */
+async function moveNotes(document: vscode.TextDocument, moves: unknown): Promise<void> {
+  if (!Array.isArray(moves)) {
+    return;
+  }
+
+  const wanted = new Map<string, { x: number; y: number }>();
+  for (const item of moves) {
+    if (item === null || typeof item !== 'object') {
+      continue;
+    }
+    const { id, x, y } = item as { id?: unknown; x?: unknown; y?: unknown };
+    if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+      continue;
+    }
+    wanted.set(id, { x: round1(x), y: round1(y) });
+  }
+
+  if (wanted.size === 0) {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { notes?: unknown }).notes)) {
+    return;
+  }
+
+  const notes = (raw as { notes: Array<Record<string, unknown>> }).notes;
+  let changed = false;
+
+  for (const note of notes) {
+    if (note === null || typeof note !== 'object') {
+      continue;
+    }
+    const target = wanted.get(String(note.id));
+    if (!target) {
+      continue;
+    }
+    if (note.x !== target.x || note.y !== target.y) {
+      note.x = target.x;
+      note.y = target.y;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await replaceRaw(document, raw);
+  }
+}
+
+/** 批量删除便签（右键「全部删除」） */
+async function deleteNotes(document: vscode.TextDocument, ids: unknown): Promise<void> {
+  if (!Array.isArray(ids)) {
+    return;
+  }
+
+  const wanted = new Set(ids.filter((id): id is string => typeof id === 'string'));
+  if (wanted.size === 0) {
     return;
   }
 
@@ -363,7 +430,9 @@ async function deleteNote(document: vscode.TextDocument, id: unknown): Promise<v
   }
 
   const record = raw as { notes: Array<Record<string, unknown>> };
-  const kept = record.notes.filter((note) => !(note !== null && typeof note === 'object' && note.id === id));
+  const kept = record.notes.filter(
+    (note) => !(note !== null && typeof note === 'object' && wanted.has(String(note.id))),
+  );
   if (kept.length === record.notes.length) {
     return;
   }

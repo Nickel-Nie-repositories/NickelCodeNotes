@@ -450,29 +450,80 @@
     });
   }
 
-  /** 拖拽中：让便签跟着指针走。相机也可能在动（边缘位移/缩放），所以单独成函数 */
+  /** 拖拽中：整组便签跟着指针走。相机也可能在动（边缘位移/缩放），所以单独成函数 */
   function updateDragGeometry() {
-    if (!drag || drag.kind !== 'drag' || !drag.noteEl) {
+    if (!drag || drag.kind !== 'drag' || !drag.group) {
       return;
     }
 
     const rect = viewportEl.getBoundingClientRect();
     const worldX = (pointer.x - rect.left - camera.x) / camera.zoom;
     const worldY = (pointer.y - rect.top - camera.y) / camera.zoom;
-    drag.noteEl.style.left = `${worldX - drag.grabX}px`;
-    drag.noteEl.style.top = `${worldY - drag.grabY}px`;
+
+    // 以「被按住的那张」为基准算位移，再整组平移
+    const dx = worldX - drag.grabX - drag.noteLeft;
+    const dy = worldY - drag.grabY - drag.noteTop;
+
+    for (const member of drag.group) {
+      member.el.style.left = `${member.left + dx}px`;
+      member.el.style.top = `${member.top + dy}px`;
+    }
   }
 
-  /** 松手时提交一次编辑：只把「这条便签挪到哪了」告诉扩展侧 */
-  function commitNotePosition(el) {
-    const id = el.dataset.id;
-    if (!id) {
-      return;
+  /** 收集这次拖动要一起移动的便签：按住的这张 + 选择集里其他便签 */
+  function collectDragGroup(pressed) {
+    const members = [];
+    const pressedId = pressed.dataset.id ?? '';
+
+    for (const el of Array.from(notesLayerEl.children)) {
+      const noteEl = /** @type {HTMLElement} */ (el);
+      const id = noteEl.dataset.id ?? '';
+      if (!id) {
+        continue;
+      }
+      if (noteEl !== pressed && !selectedIds.has(id)) {
+        continue;
+      }
+
+      const left = parseFloat(noteEl.style.left);
+      const top = parseFloat(noteEl.style.top);
+      if (!Number.isFinite(left) || !Number.isFinite(top)) {
+        continue;
+      }
+      members.push({ el: noteEl, left, top });
     }
 
-    const x = Math.round(parseFloat(el.style.left) * 10) / 10;
-    const y = Math.round(parseFloat(el.style.top) * 10) / 10;
-    vscode.postMessage({ type: 'moveNote', id, x, y });
+    // 兜底：至少要把按住的那张放进去
+    if (!members.some((member) => member.el === pressed) && pressedId) {
+      members.push({
+        el: pressed,
+        left: parseFloat(pressed.style.left),
+        top: parseFloat(pressed.style.top),
+      });
+    }
+
+    return members;
+  }
+
+  /** 松手时提交一次编辑：整组坐标一起写，仍然是一个撤销步 */
+  function commitMove(group) {
+    const moves = [];
+
+    for (const member of group ?? []) {
+      const id = member.el.dataset.id;
+      if (!id) {
+        continue;
+      }
+      moves.push({
+        id,
+        x: Math.round(parseFloat(member.el.style.left) * 10) / 10,
+        y: Math.round(parseFloat(member.el.style.top) * 10) / 10,
+      });
+    }
+
+    if (moves.length > 0) {
+      vscode.postMessage({ type: 'moveNotes', notes: moves });
+    }
   }
 
   // ---------- 选中 ----------
@@ -837,11 +888,13 @@
     vscode.postMessage({ type: 'addNote', id, x: world.x, y: world.y });
   }
 
-  function removeNote(el) {
-    const id = el.dataset.id;
-    if (id) {
-      vscode.postMessage({ type: 'deleteNote', id });
+  /** 删除一组便签（一次消息、一次编辑） */
+  function removeNotes(ids) {
+    const list = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id !== '')));
+    if (list.length === 0) {
+      return;
     }
+    vscode.postMessage({ type: 'deleteNotes', ids: list });
   }
 
   viewportEl.addEventListener('contextmenu', (event) => {
@@ -867,10 +920,19 @@
       if (id && !selectedIds.has(id)) {
         selectOnly(id);
       }
-      showMenu(event.clientX, event.clientY, [
+
+      const items = [
         { label: '编辑', run: () => openEditor(noteEl) },
-        { label: '删除', run: () => removeNote(noteEl) },
-      ]);
+        { label: '删除', run: () => removeNotes([id]) },
+      ];
+      if (selectedIds.size > 1) {
+        items.push({
+          label: `全部删除（${selectedIds.size} 张）`,
+          run: () => removeNotes(Array.from(selectedIds)),
+        });
+      }
+
+      showMenu(event.clientX, event.clientY, items);
       return;
     }
 
@@ -997,7 +1059,13 @@
       const worldY = (event.clientY - rect.top - camera.y) / camera.zoom;
       drag.grabX = worldX - parseFloat(noteEl.style.left);
       drag.grabY = worldY - parseFloat(noteEl.style.top);
-      noteEl.classList.add('is-dragging');
+      drag.noteLeft = parseFloat(noteEl.style.left);
+      drag.noteTop = parseFloat(noteEl.style.top);
+      // 多选时整组一起动
+      drag.group = collectDragGroup(noteEl);
+      for (const member of drag.group) {
+        member.el.classList.add('is-dragging');
+      }
       document.body.classList.add('is-dragging');
     }
 
@@ -1033,12 +1101,15 @@
       return;
     }
 
-    const { kind, moved, noteEl, titleEl, additive } = drag;
+    const { kind, moved, noteEl, titleEl, additive, group } = drag;
     drag = null;
     stopEdgeLoop();
     viewportEl.classList.remove('is-panning');
     document.body.classList.remove('is-dragging');
     hideMarquee();
+    for (const member of group ?? []) {
+      member.el.classList.remove('is-dragging');
+    }
     if (noteEl) {
       noteEl.classList.remove('is-dragging');
     }
@@ -1075,7 +1146,7 @@
         // 真的拖动过，之前的单击序列不再成立，避免之后误判成双击
         lastClick = null;
         cancelFocusTimer();
-        commitNotePosition(noteEl);
+        commitMove(group);
       }
     }
   }
