@@ -685,3 +685,18 @@ main {
   width: 100%;
   height: 150px;
 }
+
+/* ---------- 示意图：条带 ---------- */
+
+.card__preview--ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+}
+
+.preview-ribbon {
+  display: block;
+  width: 100%;
+  height: 150px;
+}

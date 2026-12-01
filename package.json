@@ -310,6 +310,38 @@
           "scope": "application",
           "description": "编织麻绳的毛糙度：feTurbulence 位移强度，0 为光滑。"
         },
+        "nickelCodeNotes.ribbon.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "条带中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.ribbon.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "条带的下垂程度，0 表示绷直。"
+        },
+        "nickelCodeNotes.ribbon.gloss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "条带的高光强度，越大越亮。"
+        },
         "nickelCodeNotes.title.width": {
           "type": "number",
           "minimum": 120,

@@ -28,7 +28,10 @@ export type AppearanceKey =
   | 'ropeWidth'
   | 'ropeCurve'
   | 'ropeSag'
-  | 'ropeRough';
+  | 'ropeRough'
+  | 'ribbonCurve'
+  | 'ribbonSag'
+  | 'ribbonGloss';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -464,6 +467,46 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 5,
     unit: '%',
     default: 35,
+  },
+  {
+    kind: 'select',
+    section: '条带',
+    key: 'ribbonCurve',
+    prefix: 'ribbon',
+    config: 'ribbon.curve',
+    title: '下垂曲线',
+    description: '条带中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '条带',
+    key: 'ribbonSag',
+    config: 'ribbon.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '条带',
+    key: 'ribbonGloss',
+    config: 'ribbon.gloss',
+    title: '光泽度',
+    description: '沿条带边缘打多少高光；越大越亮、扭转感越明显。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
   },
 ];
 

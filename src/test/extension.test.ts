@@ -76,6 +76,9 @@ suite('外观设置', () => {
         'ropeCurve',
         'ropeSag',
         'ropeRough',
+        'ribbonCurve',
+        'ribbonSag',
+        'ribbonGloss',
       ],
     );
   });

@@ -1,7 +1,22 @@
+# 依赖
 node_modules/
+
+# 构建产物（esbuild 的 dist/、tsc 的 out/，都能重新生成）
 dist/
 out/
+*.tsbuildinfo
+
+# 打包与测试产物
 *.vsix
 .vscode-test/
+coverage/
+
+# 临时文件：脚本、草稿、验证用的桩
 .tmp/
+.tmp-*
 *.log
+
+# 系统 / 编辑器杂项
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -118,6 +118,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             sag: appearance.ropeSag,
             rough: appearance.ropeRough,
           },
+          ribbon: {
+            curve: appearance.ribbonCurve,
+            sag: appearance.ribbonSag,
+            gloss: appearance.ribbonGloss,
+          },
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -141,6 +146,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             curve: appearance.ropeCurve,
             sag: appearance.ropeSag,
             rough: appearance.ropeRough,
+          },
+          ribbon: {
+            curve: appearance.ribbonCurve,
+            sag: appearance.ribbonSag,
+            gloss: appearance.ribbonGloss,
           },
           board: undefined,
           warnings: [],

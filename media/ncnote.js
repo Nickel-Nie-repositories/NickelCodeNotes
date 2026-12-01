@@ -124,6 +124,8 @@
   let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5 };
   /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
   let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
+  /** 条带的形状与光泽（来自「条带」这组设置） */
+  let ribbonSettings = { curve: 'catenary', sag: 45, gloss: 45 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
   let ropeMode = null;
   /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
@@ -435,9 +437,14 @@
     return { x, y: top + 3 };
   }
 
+  /** 每种绳子用自己的形状设置；锁链暂时跟麻绳共用 */
+  function curveConfigFor(style) {
+    return style === 'ribbon' ? ribbonSettings : braidSettings;
+  }
+
   /** 归一化的下垂形状：s ∈ [0,1]，中点 1、两端 0 */
-  function sagShape(s) {
-    if (braidSettings.curve === 'parabola') {
+  function sagShape(s, curve) {
+    if (curve === 'parabola') {
       return 4 * s * (1 - s);
     }
 
@@ -448,7 +455,8 @@
   }
 
   /** 中心线采样：沿两点连线走，再按设置的下垂形状朝重力方向偏移 */
-  function ropeCurve(from, to) {
+  function ropeCurve(from, to, config) {
+    const settings = config ?? braidSettings;
     const dist = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     const ux = (to.x - from.x) / dist;
     const uy = (to.y - from.y) / dist;
@@ -462,13 +470,13 @@
     }
 
     const maxSag = Math.min(140, dist * 0.22);
-    const sag = maxSag * ((Number(braidSettings.sag) || 0) / 100);
+    const sag = maxSag * ((Number(settings.sag) || 0) / 100);
     const steps = Math.max(24, Math.round(dist / 6));
     const points = [];
 
     for (let i = 0; i <= steps; i += 1) {
       const s = i / steps;
-      const offset = sag * sagShape(s);
+      const offset = sag * sagShape(s, settings.curve);
       points.push({
         x: from.x + ux * dist * s + nx * offset,
         y: from.y + uy * dist * s + ny * offset,
@@ -532,7 +540,7 @@
   function ropeChildren(rope, from, to) {
     const width = Math.max(1, Number(rope.width) || 5);
     const parts = [];
-    const center = ropeCurve(from, to);
+    const center = ropeCurve(from, to, curveConfigFor(rope.style));
     const centerPath = polylinePath(center);
 
     // 影子：同一根线偏移一点、画得粗一点
@@ -575,26 +583,7 @@
     }
 
     if (rope.style === 'ribbon') {
-      parts.push(
-        svgNode('path', {
-          d: centerPath,
-          fill: 'none',
-          stroke: rope.color,
-          'stroke-width': width,
-          'stroke-linecap': 'round',
-        }),
-      );
-      parts.push(
-        svgNode('path', {
-          d: centerPath,
-          fill: 'none',
-          stroke: rope.accent,
-          'stroke-width': Math.max(1, width * 0.22),
-          'stroke-linecap': 'round',
-          transform: 'translate(0 1)',
-        }),
-      );
-      return parts;
+      return parts.concat(ribbonParts(rope, center, width));
     }
 
     // 编织麻绳：之字形折线，奇偶段交替用主色 / 辅色
@@ -683,11 +672,116 @@
     return parts;
   }
 
-  /** 一条绳子的包围盒（含描边和投影的余量） */
-  function ropeBox(rope, from, to) {
+  /**
+   * 条带：一层光滑的薄带 + 两条窄边（辅色）+ 随扭转摆动的高光。
+   * 带的宽度沿长度轻微变化，看起来像被拧过一个角度。
+   */
+  function ribbonParts(rope, center, width) {
+    const parts = [];
+    const count = center.length;
+    if (count < 2) {
+      return parts;
+    }
+
+    const gloss = Math.max(0, Math.min(100, Number(ribbonSettings.gloss) || 0)) / 100;
+
+    let total = 0;
+    for (let i = 1; i < count; i += 1) {
+      total += Math.hypot(center[i].x - center[i - 1].x, center[i].y - center[i - 1].y);
+    }
+    // 扭转次数跟着长度走：太长会糊，太短看不出
+    const turns = Math.max(1, Math.round(total / 200));
+
+    const left = [];
+    const right = [];
+    const glint = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const prev = center[Math.max(0, i - 1)];
+      const next = center[Math.min(count - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+
+      const s = i / (count - 1);
+      const phase = s * Math.PI * 2 * turns;
+      // 扭转：这个位置带子收窄或放回，两侧边缘因此有宽窄变化
+      const half = (width / 2) * (0.72 + 0.28 * Math.cos(phase));
+
+      left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
+      right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
+      // 高光跟着扭转在两侧之间摆动
+      const offset = half * 0.55 * Math.cos(phase);
+      glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
+    }
+
+    // 带身：上下两条边缘围成的封闭多边形
+    const bodyPath =
+      polylinePath(left) +
+      polylinePath(right.slice().reverse()).replace(/^M/, 'L') +
+      'Z';
+
+    parts.push(
+      svgNode('path', {
+        d: bodyPath,
+        fill: rope.color,
+        stroke: rope.color,
+        'stroke-width': 1,
+        'stroke-linejoin': 'round',
+      }),
+    );
+
+    // 两端收圆，避免出现齐口的硬边
+    for (const point of [center[0], center[count - 1]]) {
+      parts.push(
+        svgNode('circle', {
+          cx: num(point.x),
+          cy: num(point.y),
+          r: num(width * 0.36),
+          fill: rope.color,
+        }),
+      );
+    }
+
+    // 两侧窄边：条带的双色就体现在这里，辅色只占边缘一窄条
+    const edgeWidth = Math.max(1, width * 0.2);
+    for (const edge of [left, right]) {
+      parts.push(
+        svgNode('path', {
+          d: polylinePath(edge),
+          fill: 'none',
+          stroke: rope.accent,
+          'stroke-width': edgeWidth,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }),
+      );
+    }
+
+    // 光泽度：贴着一侧打的高光
+    if (gloss > 0) {
+      parts.push(
+        svgNode('path', {
+          d: polylinePath(glint),
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-width': Math.max(1, width * 0.16),
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          opacity: num(gloss * 0.55),
+        }),
+      );
+    }
+
+    return parts;
+  }
+
+  /** 一条绳子的包围盒（含描边和投影的余量） */  function ropeBox(rope, from, to) {
     const width = Math.max(1, Number(rope.width) || 5);
     const pad = width * 1.8 + 10;
-    const center = ropeCurve(from, to);
+    const center = ropeCurve(from, to, curveConfigFor(rope.style));
 
     let minX = Infinity;
     let minY = Infinity;
@@ -1249,6 +1343,13 @@
         curve: payload.braid.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.braid.sag) ? payload.braid.sag : braidSettings.sag,
         rough: Number.isFinite(payload.braid.rough) ? payload.braid.rough : braidSettings.rough,
+      };
+    }
+    if (payload.ribbon) {
+      ribbonSettings = {
+        curve: payload.ribbon.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.ribbon.sag) ? payload.ribbon.sag : ribbonSettings.sag,
+        gloss: Number.isFinite(payload.ribbon.gloss) ? payload.ribbon.gloss : ribbonSettings.gloss,
       };
     }
     renderNotes(board.notes, payload.decoration ?? []);

@@ -30,6 +30,7 @@
   let barePinPreview = null;
   let ropePreview = null;
   let braidPreview = null;
+  let ribbonPreview = null;
 
   // ---------- 构建 ----------
 
@@ -92,6 +93,9 @@
     if (name === '编织麻绳') {
       return 'braid';
     }
+    if (name === '条带') {
+      return 'ribbon';
+    }
     return 'title';
   }
 
@@ -134,6 +138,11 @@
 
     if (name === '编织麻绳') {
       container.appendChild(buildBraidPreview());
+      return;
+    }
+
+    if (name === '条带') {
+      container.appendChild(buildRibbonPreview());
       return;
     }
 
@@ -229,6 +238,74 @@
     }
 
     return parts.join('');
+  }
+
+  /** 条带示意图：薄带 + 两侧窄边 + 会摆动的高光 */
+  function buildRibbonPreview() {
+    const svg = svgEl('svg', { class: 'preview-ribbon', viewBox: '0 0 220 96' });
+
+    const body = svgEl('path', { fill: '#b98b5e', stroke: '#b98b5e', 'stroke-width': '1', 'stroke-linejoin': 'round' });
+    const edgeLeft = svgEl('path', { fill: 'none', stroke: '#7a5232', 'stroke-width': '2.6', 'stroke-linecap': 'round' });
+    const edgeRight = svgEl('path', { fill: 'none', stroke: '#7a5232', 'stroke-width': '2.6', 'stroke-linecap': 'round' });
+    const glint = svgEl('path', { fill: 'none', stroke: '#ffffff', 'stroke-width': '2.2', 'stroke-linecap': 'round' });
+
+    svg.appendChild(body);
+    svg.appendChild(edgeLeft);
+    svg.appendChild(edgeRight);
+    svg.appendChild(glint);
+
+    ribbonPreview = { body, edgeLeft, edgeRight, glint };
+    return svg;
+  }
+
+  /** 和画板同一套扭转几何：中心线 → 两条边缘 → 高光 */
+  function ribbonPreviewPaths(sagPercent, curve) {
+    const x0 = 16;
+    const x1 = 204;
+    const y = 40;
+    const width = 13;
+    const sag = (Math.max(0, Math.min(100, Number(sagPercent) || 0)) / 100) * 30;
+
+    const center = [];
+    for (let i = 0; i <= 24; i += 1) {
+      const s = i / 24;
+      const f =
+        curve === 'parabola'
+          ? 4 * s * (1 - s)
+          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
+      center.push({ x: x0 + (x1 - x0) * s, y: y + sag * f });
+    }
+
+    const turns = 2;
+    const left = [];
+    const right = [];
+    const glint = [];
+
+    for (let i = 0; i < center.length; i += 1) {
+      const prev = center[Math.max(0, i - 1)];
+      const next = center[Math.min(center.length - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+
+      const s = i / (center.length - 1);
+      const phase = s * Math.PI * 2 * turns;
+      const half = (width / 2) * (0.72 + 0.28 * Math.cos(phase));
+
+      left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
+      right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
+
+      const offset = half * 0.55 * Math.cos(phase);
+      glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
+    }
+
+    const toPath = (points) =>
+      points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+
+    const body = `${toPath(left)}${toPath(right.slice().reverse()).replace(/^M/, 'L')}Z`;
+    return { body, left: toPath(left), right: toPath(right), glint: toPath(glint) };
   }
 
   /** 一个控件 = 一行「标签 + 控件」，不建里层网格 */
@@ -421,6 +498,28 @@
     ropePreview.style.setProperty('--rope-width', `${values.ropeWidth}px`);
   }
 
+  function applyRibbonPreview(values) {
+    if (!ribbonPreview) {
+      return;
+    }
+
+    const paths = ribbonPreviewPaths(values.ribbonSag, values.ribbonCurve);
+    ribbonPreview.body.setAttribute('d', paths.body);
+    ribbonPreview.edgeLeft.setAttribute('d', paths.left);
+    ribbonPreview.edgeRight.setAttribute('d', paths.right);
+    ribbonPreview.glint.setAttribute('d', paths.glint);
+
+    const color = String(values.ropeColor ?? '#b98b5e');
+    const accent = String(values.ropeAccent ?? '#7a5232');
+    ribbonPreview.body.setAttribute('fill', color);
+    ribbonPreview.body.setAttribute('stroke', color);
+    ribbonPreview.edgeLeft.setAttribute('stroke', accent);
+    ribbonPreview.edgeRight.setAttribute('stroke', accent);
+
+    const gloss = Math.max(0, Math.min(100, Number(values.ribbonGloss) || 0)) / 100;
+    ribbonPreview.glint.setAttribute('opacity', String(Math.round(gloss * 55) / 100));
+  }
+
   function applyBraidPreview(values) {
     if (!braidPreview) {
       return;
@@ -449,6 +548,7 @@
     applyBarePinPreview(state.values);
     applyRopePreview(state.values);
     applyBraidPreview(state.values);
+    applyRibbonPreview(state.values);
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];
