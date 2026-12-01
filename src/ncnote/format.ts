@@ -37,6 +37,8 @@ export interface Board {
   camera: BoardCamera;
   /** 整个笔记页的标题；空字符串表示不显示标题栏 */
   title: string;
+  /** 标题的简介，悬停在标题栏上时显示；空字符串表示不显示 */
+  description: string;
   notes: BoardNote[];
 }
 
@@ -55,10 +57,16 @@ export type ParseResult =
 
 /** 空板：没有标题、没有便签，视角在原点 */
 export function emptyBoard(): Board {
-  return { version: FORMAT_VERSION, camera: { ...DEFAULT_CAMERA }, title: '', notes: [] };
+  return {
+    version: FORMAT_VERSION,
+    camera: { ...DEFAULT_CAMERA },
+    title: '',
+    description: '',
+    notes: [],
+  };
 }
 
-/** 序列化回文件文本（保存时用）。空标题不写进文件，保持干净。 */
+/** 序列化回文件文本（保存时用）。空标题、空简介不写进文件，保持干净。 */
 export function serializeBoard(board: Board): string {
   const output: Record<string, unknown> = {
     version: board.version,
@@ -66,6 +74,9 @@ export function serializeBoard(board: Board): string {
   };
   if (board.title) {
     output.title = board.title;
+  }
+  if (board.description) {
+    output.description = board.description;
   }
   output.notes = board.notes;
   return `${JSON.stringify(output, null, 2)}\n`;
@@ -100,6 +111,7 @@ export function parseBoard(text: string): ParseResult {
 
   const camera = parseCamera(raw.camera, warnings);
   const title = typeof raw.title === 'string' ? raw.title : '';
+  const description = typeof raw.description === 'string' ? raw.description : '';
 
   if (raw.notes !== undefined && !Array.isArray(raw.notes)) {
     return { ok: false, error: '"notes" 必须是数组' };
@@ -118,7 +130,7 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
-  return { ok: true, board: { version, camera, title, notes }, warnings };
+  return { ok: true, board: { version, camera, title, description, notes }, warnings };
 }
 
 function parseCamera(value: unknown, warnings: string[]): BoardCamera {

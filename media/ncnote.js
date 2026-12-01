@@ -26,9 +26,16 @@
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
   const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
   const backdropEl = /** @type {HTMLElement} */ (document.getElementById('dialog-backdrop'));
+  const dialogHeadingEl = /** @type {HTMLElement} */ (document.getElementById('dialog-title'));
+  const dialogNameField = /** @type {HTMLElement} */ (document.getElementById('dialog-name-field'));
+  const dialogNameEl = /** @type {HTMLInputElement} */ (document.getElementById('dialog-name'));
+  const dialogTextField = /** @type {HTMLElement} */ (document.getElementById('dialog-text-field'));
   const dialogTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-text'));
+  const dialogDescField = /** @type {HTMLElement} */ (document.getElementById('dialog-desc-field'));
+  const dialogDescEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-desc'));
   const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
+  const tipEl = /** @type {HTMLElement} */ (document.getElementById('title-tip'));
 
   /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
   const DEFAULT_GRID_CELL = 24;
@@ -49,6 +56,8 @@
   /** 双击判定窗口：两次点击的间隔与位移 */
   const DOUBLE_MS = 350;
   const DOUBLE_SLOP = 6;
+  /** 悬停多久后冒出标题简介 */
+  const TIP_DELAY = 260;
 
   /** @type {{x:number,y:number,zoom:number}} */
   let camera = { x: 0, y: 0, zoom: 1 };
@@ -61,6 +70,7 @@
   /** @type {any} 标题栏样式（不含文字） */
   let titleStyle = null;
   let titleText = '';
+  let titleDescription = '';
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
   let background = null;
 
@@ -191,6 +201,8 @@
 
   /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
   function renderTitle() {
+    hideTip();
+
     if (!titleText) {
       titleLayerEl.replaceChildren();
       return;
@@ -220,7 +232,42 @@
     text.textContent = titleText;
     el.appendChild(text);
 
+    // 悬停看简介：标题位置固定，所以提示气泡的位置也是固定的
+    el.addEventListener('pointerenter', () => scheduleTip(el));
+    el.addEventListener('pointerleave', hideTip);
+
     titleLayerEl.replaceChildren(el);
+  }
+
+  // ---------- 标题简介气泡 ----------
+
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let tipTimer = null;
+
+  function scheduleTip(el) {
+    if (!titleDescription) {
+      return;
+    }
+
+    hideTip();
+    tipTimer = setTimeout(() => {
+      tipTimer = null;
+      if (!el.isConnected) {
+        return;
+      }
+      tipEl.textContent = titleDescription;
+      tipEl.style.left = '0';
+      tipEl.style.top = `${el.offsetHeight + 6}px`;
+      tipEl.hidden = false;
+    }, TIP_DELAY);
+  }
+
+  function hideTip() {
+    if (tipTimer !== null) {
+      clearTimeout(tipTimer);
+      tipTimer = null;
+    }
+    tipEl.hidden = true;
   }
 
   /** @param {{ name: string, board?: any, decoration: string[], vars?: Record<string,string>, title?: any, error?: string, warnings?: string[] }} payload */
@@ -252,6 +299,7 @@
     }
 
     titleText = board.title ?? '';
+    titleDescription = board.description ?? '';
     renderTitle();
 
     errorEl.hidden = true;
@@ -417,15 +465,28 @@
 
   // ---------- 编辑弹窗 ----------
 
-  function showDialog(original, target) {
+  /** 打开时记下的原值，用于「重置」 */
+  let dialogOriginalTitle = '';
+  let dialogOriginalText = '';
+
+  /** 便签模式只显示内容框；标题模式显示「标题 + 简介」两个框 */
+  function showDialog(target) {
+    const isTitle = target.kind === 'title';
+
     dialogOpen = true;
     dialogTarget = target;
-    dialogOriginal = original;
-    dialogTextEl.value = original;
     dialogEl.hidden = false;
+    hideTip();
+
+    dialogHeadingEl.textContent = isTitle ? '编辑标题栏' : '编辑便签';
+    dialogNameField.hidden = !isTitle;
+    dialogTextField.hidden = isTitle;
+    dialogDescField.hidden = !isTitle;
+
     cancelAnimation();
-    dialogTextEl.focus();
-    dialogTextEl.select();
+    const focusEl = isTitle ? dialogNameEl : dialogTextEl;
+    focusEl.focus();
+    focusEl.select();
   }
 
   /** 编辑便签：文本取自渲染时记下的原文，不依赖元素当前的 DOM 结构 */
@@ -434,27 +495,42 @@
     if (!id) {
       return; // 没有 id 就无法写回，干脆不打开
     }
-    showDialog(noteTexts.get(el) ?? '', { kind: 'note', el });
+
+    dialogOriginalText = noteTexts.get(el) ?? '';
+    dialogOriginalTitle = '';
+    dialogTextEl.value = dialogOriginalText;
+    dialogNameEl.value = '';
+    dialogDescEl.value = '';
+
+    showDialog({ kind: 'note', el });
   }
 
-  /** 编辑整页标题 */
+  /** 编辑整页标题与简介 */
   function openTitleEditor() {
-    showDialog(titleText, { kind: 'title' });
+    dialogOriginalTitle = titleText;
+    dialogOriginalText = titleDescription;
+    dialogNameEl.value = titleText;
+    dialogDescEl.value = titleDescription;
+
+    showDialog({ kind: 'title' });
   }
 
   function closeEditor() {
     dialogEl.hidden = true;
     dialogOpen = false;
     dialogTarget = null;
-    dialogOriginal = '';
+    dialogOriginalTitle = '';
+    dialogOriginalText = '';
     // 焦点还给画布，键盘操作才继续有效
     viewportEl.focus();
   }
 
-  /** 提交：允许空文本（空便签有意义；空标题 = 隐藏标题栏） */
+  /** 提交：允许空文本（空便签有意义；空标题 = 隐藏标题栏，空简介 = 不显示气泡） */
   function saveEditor() {
     const target = dialogTarget;
+    const title = dialogNameEl.value;
     const text = dialogTextEl.value;
+    const description = dialogDescEl.value;
     closeEditor();
 
     if (!target) {
@@ -462,7 +538,7 @@
     }
 
     if (target.kind === 'title') {
-      vscode.postMessage({ type: 'setTitle', text });
+      vscode.postMessage({ type: 'setTitle', text: title, description });
       return;
     }
 
@@ -474,7 +550,14 @@
 
   /** 重置：把输入框恢复成打开时的内容（不关闭、不写文件） */
   function resetEditor() {
-    dialogTextEl.value = dialogOriginal;
+    if (dialogTarget?.kind === 'title') {
+      dialogNameEl.value = dialogOriginalTitle;
+      dialogDescEl.value = dialogOriginalText;
+      dialogNameEl.focus();
+      return;
+    }
+
+    dialogTextEl.value = dialogOriginalText;
     dialogTextEl.focus();
   }
 

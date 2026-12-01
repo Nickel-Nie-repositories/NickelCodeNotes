@@ -9,6 +9,7 @@ export function sampleBoard(): Board {
     version: FORMAT_VERSION,
     camera: { x: 0, y: 0, zoom: 1 },
     title: 'NickelCodeNotes 示例板',
+    description: '一个 .ncnote 就是一份 JSON：便签、连线和视角都记在里面。\n把鼠标移到标题栏上就能看到这段简介。',
     notes: [
       createNote({
         x: 60,

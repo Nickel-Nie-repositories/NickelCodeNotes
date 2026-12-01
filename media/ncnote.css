@@ -68,24 +68,40 @@ body {
 
 .title {
   position: absolute;
-  top: 24px;
-  left: 24px;
+  top: 0;
+  left: 0;
   width: var(--title-width, 320px);
   box-sizing: border-box;
   font-size: var(--title-size, 16px);
-  line-height: 1.4;
+  line-height: 1.45;
   color: #f5f6f8;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
   user-select: none;
   cursor: pointer;
 }
 
+/*
+ * 玻璃文字板：左右收进 12px、上下被 14px 厚的边框压住 4px，
+ * 看起来像嵌在两条框之间，而不是和边框齐平。
+ */
 .title__text {
   display: block;
-  padding: 10px 16px;
-  background: rgb(128 132 138 / var(--title-alpha, 0.45));
+  position: relative;
+  z-index: 0;
+  margin: 10px 12px;
+  padding: 8px 14px;
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 48%),
+    rgb(128 132 138 / var(--title-alpha, 0.45));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  /* break-word 而不是 anywhere：英文单词只在整词放不下时才断，不在词中间硬切 */
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: auto;
 }
 
 .title--align-center .title__text {
@@ -99,6 +115,7 @@ body {
 /* 四段边框：默认都不显示，由形态 class 打开 */
 .title__bar {
   position: absolute;
+  z-index: 1;
   display: none;
   background-color: var(--title-border, #9aa0a6);
   background-image: var(--bar-grad-h, none);
@@ -114,21 +131,21 @@ body {
   left: 0;
   right: 0;
   top: 0;
-  height: 6px;
+  height: 14px;
 }
 
 .title__bar--bottom {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 6px;
+  height: 14px;
 }
 
 .title__bar--left,
 .title__bar--right {
   top: 0;
   bottom: 0;
-  width: 6px;
+  width: 14px;
   background-image: var(--bar-grad-v, none);
 }
 
@@ -194,6 +211,30 @@ body {
     rgba(0, 0, 0, 0.1) 72%,
     rgba(255, 255, 255, 0.45) 100%
   );
+}
+
+/* ---------- 标题简介气泡 ---------- */
+
+.title-tip {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  max-width: 380px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: rgba(20, 22, 26, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: #e8eaed;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.title-tip[hidden] {
+  display: none;
 }
 
 /* ---------- 便签 ---------- */
@@ -506,6 +547,39 @@ body.is-dragging * {
   color: var(--vscode-foreground, #eeeeee);
 }
 
+/* 弹窗里的字段：标签在上、控件在下 */
+.dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dialog__field[hidden] {
+  display: none;
+}
+
+.dialog__label {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+.dialog__input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
+  border-radius: 2px;
+  background: var(--vscode-input-background, #3c3c3c);
+  color: var(--vscode-input-foreground, #eeeeee);
+  font: inherit;
+  font-size: 13px;
+}
+
+.dialog__input:focus {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
 .dialog__text {
   box-sizing: border-box;
   width: 100%;
@@ -524,6 +598,10 @@ body.is-dragging * {
 .dialog__text:focus {
   outline: 1px solid var(--vscode-focusBorder, #007fd4);
   outline-offset: -1px;
+}
+
+.dialog__text--short {
+  min-height: 84px;
 }
 
 .dialog__actions {

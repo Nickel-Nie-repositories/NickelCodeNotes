@@ -48,6 +48,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       <div id="notes-layer"></div>
     </div>
     <div id="title-layer"></div>
+    <div id="title-tip" class="title-tip" hidden></div>
   </div>
   <div id="hud"></div>
   <div id="error" hidden></div>
@@ -55,7 +56,22 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     <div id="dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
       <h2 id="dialog-title" class="dialog__title">编辑便签</h2>
-      <textarea id="dialog-text" class="dialog__text" spellcheck="false"></textarea>
+
+      <label class="dialog__field" id="dialog-name-field" hidden>
+        <span class="dialog__label">标题</span>
+        <input id="dialog-name" class="dialog__input" type="text" spellcheck="false" />
+      </label>
+
+      <label class="dialog__field" id="dialog-text-field">
+        <span class="dialog__label">内容</span>
+        <textarea id="dialog-text" class="dialog__text" spellcheck="false"></textarea>
+      </label>
+
+      <label class="dialog__field" id="dialog-desc-field" hidden>
+        <span class="dialog__label">简介</span>
+        <textarea id="dialog-desc" class="dialog__text dialog__text--short" spellcheck="false"></textarea>
+      </label>
+
       <div class="dialog__actions">
         <button id="dialog-reset" class="dialog__button" type="button">重置</button>
         <button id="dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
@@ -119,7 +135,14 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
     // 页面脚本加载完成前的消息会丢，所以由页面发 ready 再推数据
     const messageListener = panel.webview.onDidReceiveMessage(
-      (message: { type?: string; id?: unknown; x?: unknown; y?: unknown; text?: unknown }) => {
+      (message: {
+        type?: string;
+        id?: unknown;
+        x?: unknown;
+        y?: unknown;
+        text?: unknown;
+        description?: unknown;
+      }) => {
         if (message?.type === 'ready') {
           push();
           return;
@@ -137,9 +160,9 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
 
-        // 弹窗提交：改写整页标题（允许空字符串 = 隐藏标题栏）
+        // 弹窗提交：改写整页标题与简介（允许空字符串）
         if (message?.type === 'setTitle') {
-          void updateTitle(document, message.text);
+          void updateTitle(document, message.text, message.description);
         }
       },
     );
@@ -236,9 +259,13 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/** 改写整页标题；空字符串表示删掉 title 字段（标题栏不显示） */
-async function updateTitle(document: vscode.TextDocument, text: unknown): Promise<void> {
-  if (typeof text !== 'string') {
+/** 改写整页标题与简介；空字符串表示删掉对应字段 */
+async function updateTitle(
+  document: vscode.TextDocument,
+  text: unknown,
+  description: unknown,
+): Promise<void> {
+  if (typeof text !== 'string' || typeof description !== 'string') {
     return;
   }
 
@@ -254,8 +281,9 @@ async function updateTitle(document: vscode.TextDocument, text: unknown): Promis
   }
 
   const record = raw as Record<string, unknown>;
-  const current = typeof record.title === 'string' ? record.title : '';
-  if (current === text) {
+  const currentTitle = typeof record.title === 'string' ? record.title : '';
+  const currentDescription = typeof record.description === 'string' ? record.description : '';
+  if (currentTitle === text && currentDescription === description) {
     return;
   }
 
@@ -263,6 +291,12 @@ async function updateTitle(document: vscode.TextDocument, text: unknown): Promis
     delete record.title;
   } else {
     record.title = text;
+  }
+
+  if (description === '') {
+    delete record.description;
+  } else {
+    record.description = description;
   }
 
   const edit = new vscode.WorkspaceEdit();

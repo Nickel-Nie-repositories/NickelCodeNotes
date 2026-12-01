@@ -140,11 +140,30 @@ suite('parseBoard', () => {
       return;
     }
     assert.equal(withoutTitle.board.title, '');
+    assert.equal(withoutTitle.board.description, '');
   });
 
-  test('空标题不写进序列化结果', () => {
+  test('简介会被解析并随标题一起往返', () => {
+    const text = JSON.stringify({ title: 'T', description: '一段简介', notes: [] });
+    const parsed = parseBoard(text);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) {
+      return;
+    }
+    assert.equal(parsed.board.description, '一段简介');
+
+    const round = parseBoard(serializeBoard(parsed.board));
+    assert.equal(round.ok, true);
+    if (!round.ok) {
+      return;
+    }
+    assert.deepEqual(round.board, parsed.board);
+  });
+
+  test('空标题与空简介不写进序列化结果', () => {
     const text = serializeBoard(emptyBoard());
     assert.equal(text.includes('title'), false);
+    assert.equal(text.includes('description'), false);
   });
 
   test('emptyBoard 是合法的空板', () => {
