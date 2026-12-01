@@ -44,6 +44,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 文件格式新增 `ropes` 数组（两端只能挂在图钉上，样式/主辅色/粗细随文件走），并实现绳子渲染：麻绳用「之字形折线 + 奇偶段双色描边」做出波浪边缘与绳股，条带和锁链是简版；画布新增一层世界坐标 SVG。
 - 绳子可选中：点击（带透明粗命中区）、`Ctrl` 切换、框选都能选中，选中时用琥珀色投影描出光晕；右键可删除，多选时「全部删除」也会一起删掉选中的绳子；拖动便签/图钉时不带动绳子（绳子随两端走）。
 - 绳子随端点实时更新：渲染时建立「对象 → 绳子」索引，拖动便签或图钉时只重算受影响的那几条，不再等提交后整板重绘。
+- 拖动重绘做 rAF 合并：`pointermove` 只记录位置，一帧算一次；松手前补最后一帧，提交的坐标不会落后于指针。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

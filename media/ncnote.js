@@ -845,6 +845,8 @@
         // 画面在动、框没动，相交关系要重算
         updateMarquee(pointer.x, pointer.y);
       } else {
+        // 已经在帧循环里了，顺手取消排队的重绘，避免同一帧算两次
+        cancelDragFrame();
         updateDragGeometry();
       }
     }
@@ -911,6 +913,30 @@
 
     // 绳子立刻跟着动，而不是等提交后的整板重绘
     refreshRopesFor(moved);
+  }
+
+  /** 待执行的拖动重绘（合并到下一帧） */
+  let dragFrame = 0;
+
+  /**
+   * pointermove 的触发频率可能远高于刷新率（游戏鼠标能到 1000Hz），
+   * 所以只记「有新位置」，真正的重绘合并到下一帧做一次。
+   */
+  function scheduleDragUpdate() {
+    if (dragFrame) {
+      return;
+    }
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = 0;
+      updateDragGeometry();
+    });
+  }
+
+  function cancelDragFrame() {
+    if (dragFrame) {
+      cancelAnimationFrame(dragFrame);
+      dragFrame = 0;
+    }
   }
 
   /** 收集这次拖动要一起移动的便签：按住的这张 + 选择集里其他便签 */
@@ -1614,7 +1640,7 @@
       camera.y += dy;
       applyCamera();
     } else if (drag.kind === 'drag' || drag.kind === 'pin') {
-      updateDragGeometry();
+      scheduleDragUpdate();
     } else if (drag.kind === 'marquee') {
       updateMarquee(event.clientX, event.clientY);
     }
@@ -1625,8 +1651,15 @@
       return;
     }
 
+    // 松手前把最后一帧的位置补上，避免提交的坐标落后于指针
+    if (dragFrame) {
+      cancelDragFrame();
+      updateDragGeometry();
+    }
+
     const { kind, moved, noteEl, titleEl, additive, group } = drag;
     drag = null;
+    cancelDragFrame();
     stopEdgeLoop();
     viewportEl.classList.remove('is-panning');
     document.body.classList.remove('is-dragging');
