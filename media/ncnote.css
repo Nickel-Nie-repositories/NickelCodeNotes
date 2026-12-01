@@ -905,32 +905,6 @@ body.is-dragging * {
 
 /* ---------- 绳子模式 ---------- */
 
-/* 图钉候选点：大小按屏幕像素恒定，用 1/zoom 抵消画布缩放 */
-#anchor-layer {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  pointer-events: none;
-}
-
-.anchor-dot {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 214, 102, 0.95);
-  background: rgba(255, 214, 102, 0.16);
-  box-shadow: 0 0 8px rgba(255, 214, 102, 0.55);
-  transform: translate(-50%, -50%) scale(calc(1 / var(--cam-zoom, 1)));
-}
-
-.anchor-dot--picked {
-  background: rgba(255, 214, 102, 0.8);
-  box-shadow: 0 0 14px rgba(255, 214, 102, 0.95);
-}
-
 .rope-hint {
   position: fixed;
   left: 50%;

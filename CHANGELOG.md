@@ -56,6 +56,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 修复：`chain` / `ribbon` 两种样式里残留了旧的 `return group;`，导致渲染时抛 `ReferenceError`，进而整块绳子层不更新（连样例里的麻绳也一起消失）并误报「绳子没有写进文件」。现在三种样式都能正常渲染。
 - 绳子创建改为「拽着走」：点第一个图钉后会出现一条半透明预览绳子跟着鼠标，点第二个图钉固定；`Esc` / 右键 / 点空白取消。
 - 修复：绳子模式下鼠标移到便签的图钉上会冒出小手光标（`.note__grip` 自带 `grab`），改为隐藏 `#viewport.is-rope-mode *` 的所有后代光标。
+- 绳子模式去掉候选图钉的黄色圆点（光标变化本身已经足够提示）；两端是同一图钉或两个图钉坐标重合的退化绳子不再创建；同一对图钉之间只保留一条绳子，新的覆盖旧的（正反方向都算），规则实现在 `format.ts` 的 `upsertRope()` 里并有单测。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

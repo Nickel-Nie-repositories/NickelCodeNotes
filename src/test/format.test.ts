@@ -7,6 +7,7 @@ import {
   emptyBoard,
   parseBoard,
   serializeBoard,
+  upsertRope,
 } from '../ncnote/format';
 import { sampleBoard } from '../ncnote/sample';
 
@@ -218,5 +219,62 @@ suite('parseBoard', () => {
     }
     assert.deepEqual(result.board.pins, []);
     assert.deepEqual(result.board.ropes, []);
+  });
+});
+
+suite('upsertRope', () => {
+  const rope = (id: string, from: [string, string], to: [string, string]) => ({
+    id,
+    from: { kind: from[0], id: from[1] },
+    to: { kind: to[0], id: to[1] },
+    style: 'braid',
+    color: '#b98b5e',
+    accent: '#7a5232',
+    width: 5,
+  });
+
+  test('往空板里加一条绳子', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    assert.equal(upsertRope(raw, rope('r1', ['note', 'n1'], ['pin', 'p1'])), true);
+    assert.equal((raw.ropes as unknown[]).length, 1);
+  });
+
+  test('同一对图钉再连一次会覆盖旧的（同方向）', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    upsertRope(raw, rope('r1', ['note', 'n1'], ['pin', 'p1']));
+    upsertRope(raw, rope('r2', ['note', 'n1'], ['pin', 'p1']));
+
+    const ropes = raw.ropes as Array<{ id: string }>;
+    assert.equal(ropes.length, 1);
+    assert.equal(ropes[0].id, 'r2');
+  });
+
+  test('反向的同一对图钉也会覆盖', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    upsertRope(raw, rope('r1', ['note', 'n1'], ['pin', 'p1']));
+    upsertRope(raw, rope('r2', ['pin', 'p1'], ['note', 'n1']));
+
+    const ropes = raw.ropes as Array<{ id: string }>;
+    assert.equal(ropes.length, 1);
+    assert.equal(ropes[0].id, 'r2');
+  });
+
+  test('不同端点各自保留', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    upsertRope(raw, rope('r1', ['note', 'n1'], ['pin', 'p1']));
+    upsertRope(raw, rope('r2', ['note', 'n1'], ['pin', 'p2']));
+    assert.equal((raw.ropes as unknown[]).length, 2);
+  });
+
+  test('两端是同一个图钉时拒绝', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    assert.equal(upsertRope(raw, rope('r1', ['pin', 'p1'], ['pin', 'p1'])), false);
+    assert.equal(raw.ropes, undefined);
+  });
+
+  test('端点格式不合法时拒绝', () => {
+    const raw: Record<string, unknown> = { notes: [] };
+    assert.equal(upsertRope(raw, { id: 'r1', from: { kind: 'x', id: 'a' }, to: { kind: 'pin', id: 'b' } }), false);
+    assert.equal(upsertRope(raw, { id: 'r1', from: { kind: 'pin', id: '' }, to: { kind: 'pin', id: 'b' } }), false);
   });
 });

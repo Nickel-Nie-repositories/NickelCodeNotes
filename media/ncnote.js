@@ -40,16 +40,6 @@
       return div;
     })()
   );
-  // 绳子模式下显示候选图钉的圆点
-  const anchorLayerEl = /** @type {HTMLElement} */ (
-    document.getElementById('anchor-layer') ??
-      (() => {
-        const div = document.createElement('div');
-        div.id = 'anchor-layer';
-        worldEl.appendChild(div);
-        return div;
-      })()
-  );
   const ropeHintEl = /** @type {HTMLElement} */ (
     document.getElementById('rope-hint') ??
       (() => {
@@ -804,25 +794,6 @@
     return targets;
   }
 
-  function renderAnchorDots() {
-    if (!anchorLayerEl || !ropeMode) {
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    for (const target of ropeMode.targets) {
-      const dot = document.createElement('div');
-      dot.className = 'anchor-dot';
-      if (ropeMode.from && ropeMode.from.kind === target.kind && ropeMode.from.id === target.id) {
-        dot.classList.add('anchor-dot--picked');
-      }
-      dot.style.left = `${target.x}px`;
-      dot.style.top = `${target.y}px`;
-      fragment.appendChild(dot);
-    }
-    anchorLayerEl.replaceChildren(fragment);
-  }
-
   function updateRopeHint() {
     if (!ropeHintEl) {
       return;
@@ -863,7 +834,6 @@
     hideMenu();
     ropeMode = { from: null, targets: collectAnchors(), draft: null };
     viewportEl.classList.add('is-rope-mode');
-    renderAnchorDots();
     updateRopeHint();
     showRopeCursor(pointer.x, pointer.y);
   }
@@ -875,7 +845,6 @@
     hideDraft();
     ropeMode = null;
     viewportEl.classList.remove('is-rope-mode');
-    anchorLayerEl?.replaceChildren();
     updateRopeHint();
     hideRopeCursor();
   }
@@ -972,13 +941,19 @@
       ropeMode.from = target;
       // 起点定了：拉一条预览绳子，跟着鼠标走
       showDraft(target);
-      renderAnchorDots();
       updateRopeHint();
       return;
     }
 
-    // 同一个点再点一次：忽略
+    // 同一个图钉点两次：忽略
     if (ropeMode.from.kind === target.kind && ropeMode.from.id === target.id) {
+      return;
+    }
+
+    // 两个不同的图钉也可能重合（例如叠在一起），这种退化绳子不接受
+    const startPoint = anchorPoint(ropeMode.from);
+    const endPoint = anchorPoint(target);
+    if (startPoint && endPoint && Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y) < 2) {
       return;
     }
 
@@ -1230,10 +1205,9 @@
     console.log(
       `[ncnote] render：便签 ${board.notes.length} / 图钉 ${(board.pins ?? []).length} / 绳子 ${(board.ropes ?? []).length}`,
     );
-    // 绳子模式下，重渲染后候选点要跟着更新位置
+    // 绳子模式下，重渲染后候选点坐标要更新
     if (ropeMode) {
       ropeMode.targets = collectAnchors();
-      renderAnchorDots();
       // 预览绳子被重渲染冲掉了：重新挂一条
       if (ropeMode.from) {
         showDraft(ropeMode.from);

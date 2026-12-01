@@ -310,7 +310,7 @@ export function createPin(input: { x: number; y: number }): BoardPin {
   };
 }
 
-function parseAnchor(value: unknown): RopeAnchor | undefined {
+function toAnchor(value: unknown): RopeAnchor | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -323,14 +323,92 @@ function parseAnchor(value: unknown): RopeAnchor | undefined {
   return { kind: value.kind, id: value.id };
 }
 
+/**
+ * 往原始 JSON 里加一条绳子。
+ *
+ * 规则：**同一对图钉之间只保留一条**——新绳子会覆盖旧绳子（正反方向都算），
+ * 所以反复从 A 拉向 B 不会越积越多。两端重合的退化绳子直接拒绝。
+ *
+ * 直接改传入的对象；结构不合法时返回 false（调用方据此决定要不要写回）。
+ */
+export function upsertRope(
+  raw: unknown,
+  input: {
+    id?: unknown;
+    from?: unknown;
+    to?: unknown;
+    style?: unknown;
+    color?: unknown;
+    accent?: unknown;
+    width?: unknown;
+  },
+): boolean {
+  if (!isRecord(raw)) {
+    return false;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (record.ropes !== undefined && !Array.isArray(record.ropes)) {
+    return false;
+  }
+
+  const id = input.id;
+  if (typeof id !== 'string' || id === '') {
+    return false;
+  }
+
+  const from = toAnchor(input.from);
+  const to = toAnchor(input.to);
+  if (!from || !to) {
+    return false;
+  }
+  // 两端是同一个图钉：没有意义
+  if (from.kind === to.kind && from.id === to.id) {
+    return false;
+  }
+
+  const sameAnchor = (candidate: unknown, anchor: RopeAnchor): boolean => {
+    if (!isRecord(candidate)) {
+      return false;
+    }
+    return candidate.kind === anchor.kind && candidate.id === anchor.id;
+  };
+
+  const list = Array.isArray(record.ropes) ? (record.ropes as Array<Record<string, unknown>>) : [];
+  const kept = list.filter((item) => {
+    if (!isRecord(item)) {
+      return true;
+    }
+    const existingFrom = item.from;
+    const existingTo = item.to;
+    const samePair =
+      (sameAnchor(existingFrom, from) && sameAnchor(existingTo, to)) ||
+      (sameAnchor(existingFrom, to) && sameAnchor(existingTo, from));
+    return !samePair;
+  });
+
+  kept.push({
+    id,
+    from,
+    to,
+    style: typeof input.style === 'string' ? input.style : DEFAULT_ROPE_STYLE,
+    color: typeof input.color === 'string' ? input.color : DEFAULT_ROPE_COLOR,
+    accent: typeof input.accent === 'string' ? input.accent : DEFAULT_ROPE_ACCENT,
+    width: typeof input.width === 'number' ? input.width : DEFAULT_ROPE_WIDTH,
+  });
+
+  record.ropes = kept;
+  return true;
+}
+
 function parseRope(value: unknown, index: number, warnings: string[]): BoardRope | undefined {
   if (!isRecord(value)) {
     warnings.push(`ropes[${index}] 不是对象，已跳过。`);
     return undefined;
   }
 
-  const from = parseAnchor(value.from);
-  const to = parseAnchor(value.to);
+  const from = toAnchor(value.from);
+  const to = toAnchor(value.to);
   if (!from || !to) {
     warnings.push(`ropes[${index}] 的 from/to 必须是 { kind: "pin"|"note", id }，已跳过。`);
     return undefined;

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { boardBackground, noteClasses, noteVars, readAppearance, titleStyle } from './appearance';
-import { parseBoard, serializeBoard } from './format';
+import { parseBoard, serializeBoard, upsertRope } from './format';
 import { sampleBoard } from './sample';
 import { buildWebviewHtml } from './webview';
 
@@ -48,7 +48,6 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       <div id="ropes-layer"></div>
       <div id="notes-layer"></div>
       <div id="pins-layer"></div>
-      <div id="anchor-layer"></div>
     </div>
     <div id="rope-hint" class="rope-hint" hidden></div>
     <div id="rope-cursor" class="rope-cursor" hidden></div>
@@ -509,36 +508,10 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
 /**
  * 新建一条绳子。两端都必须是图钉：`pin` 是裸图钉，`note` 是便签顶部那颗（伪图钉）。
  * 样式等字段由页面按「绳子（默认）」设置填好带过来。
+ * 同一对图钉之间只保留一条——新的覆盖旧的。
  */
 async function addRope(document: vscode.TextDocument, value: unknown): Promise<void> {
   if (value === null || typeof value !== 'object') {
-    return;
-  }
-
-  const rope = value as {
-    id?: unknown;
-    from?: unknown;
-    to?: unknown;
-    style?: unknown;
-    color?: unknown;
-    accent?: unknown;
-    width?: unknown;
-  };
-
-  const anchor = (candidate: unknown): { kind: string; id: string } | undefined => {
-    if (candidate === null || typeof candidate !== 'object') {
-      return undefined;
-    }
-    const { kind, id } = candidate as { kind?: unknown; id?: unknown };
-    if ((kind !== 'pin' && kind !== 'note') || typeof id !== 'string' || id === '') {
-      return undefined;
-    }
-    return { kind, id };
-  };
-
-  const from = anchor(rope.from);
-  const to = anchor(rope.to);
-  if (typeof rope.id !== 'string' || !from || !to) {
     return;
   }
 
@@ -549,33 +522,12 @@ async function addRope(document: vscode.TextDocument, value: unknown): Promise<v
     return;
   }
 
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  const rope = value as Record<string, unknown>;
+  if (!upsertRope(raw, rope)) {
     return;
   }
 
-  const record = raw as Record<string, unknown>;
-  if (record.ropes !== undefined && !Array.isArray(record.ropes)) {
-    return;
-  }
-  if (!Array.isArray(record.ropes)) {
-    record.ropes = [];
-  }
-
-  const ropes = record.ropes as Array<Record<string, unknown>>;
-  if (ropes.some((item) => item !== null && typeof item === 'object' && item.id === rope.id)) {
-    return;
-  }
-
-  ropes.push({
-    id: rope.id,
-    from,
-    to,
-    style: typeof rope.style === 'string' ? rope.style : 'braid',
-    color: typeof rope.color === 'string' ? rope.color : '#b98b5e',
-    accent: typeof rope.accent === 'string' ? rope.accent : '#7a5232',
-    width: typeof rope.width === 'number' ? rope.width : 5,
-  });
-  await replaceRaw(document, record);
+  await replaceRaw(document, raw as object);
 }
 
 /** 画布右键新建裸图钉（用来挂绳子） */
