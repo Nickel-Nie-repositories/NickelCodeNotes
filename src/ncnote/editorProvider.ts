@@ -45,10 +45,13 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
-      <svg id="ropes-layer" class="ropes" aria-hidden="true"></svg>
+      <div id="ropes-layer"></div>
       <div id="notes-layer"></div>
       <div id="pins-layer"></div>
+      <div id="anchor-layer"></div>
     </div>
+    <div id="rope-hint" class="rope-hint" hidden></div>
+    <div id="rope-cursor" class="rope-cursor" hidden></div>
     <div id="title-layer"></div>
     <div id="title-tip" class="title-tip" hidden></div>
     <div id="marquee" class="marquee" hidden></div>
@@ -105,6 +108,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           background,
           title,
           barePin: appearance.barePinStyle,
+          rope: {
+            style: appearance.ropeStyle,
+            color: appearance.ropeColor,
+            accent: appearance.ropeAccent,
+            width: appearance.ropeWidth,
+          },
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -118,6 +127,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           background,
           title,
           barePin: appearance.barePinStyle,
+          rope: {
+            style: appearance.ropeStyle,
+            color: appearance.ropeColor,
+            accent: appearance.ropeAccent,
+            width: appearance.ropeWidth,
+          },
           board: undefined,
           warnings: [],
           error: result.error,
@@ -152,6 +167,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         notes?: unknown;
         ids?: unknown;
         items?: unknown;
+        rope?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -185,6 +201,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 画布右键：新建一颗裸图钉
         if (message?.type === 'addPin') {
           void addPin(document, message.id, message.x, message.y);
+          return;
+        }
+
+        // 画布右键：依次点两个图钉后创建绳子
+        if (message?.type === 'addRope') {
+          void addRope(document, message.rope);
           return;
         }
 
@@ -481,6 +503,78 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
   if (ropes) {
     record.ropes = ropes;
   }
+  await replaceRaw(document, record);
+}
+
+/**
+ * 新建一条绳子。两端都必须是图钉：`pin` 是裸图钉，`note` 是便签顶部那颗（伪图钉）。
+ * 样式等字段由页面按「绳子（默认）」设置填好带过来。
+ */
+async function addRope(document: vscode.TextDocument, value: unknown): Promise<void> {
+  if (value === null || typeof value !== 'object') {
+    return;
+  }
+
+  const rope = value as {
+    id?: unknown;
+    from?: unknown;
+    to?: unknown;
+    style?: unknown;
+    color?: unknown;
+    accent?: unknown;
+    width?: unknown;
+  };
+
+  const anchor = (candidate: unknown): { kind: string; id: string } | undefined => {
+    if (candidate === null || typeof candidate !== 'object') {
+      return undefined;
+    }
+    const { kind, id } = candidate as { kind?: unknown; id?: unknown };
+    if ((kind !== 'pin' && kind !== 'note') || typeof id !== 'string' || id === '') {
+      return undefined;
+    }
+    return { kind, id };
+  };
+
+  const from = anchor(rope.from);
+  const to = anchor(rope.to);
+  if (typeof rope.id !== 'string' || !from || !to) {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (record.ropes !== undefined && !Array.isArray(record.ropes)) {
+    return;
+  }
+  if (!Array.isArray(record.ropes)) {
+    record.ropes = [];
+  }
+
+  const ropes = record.ropes as Array<Record<string, unknown>>;
+  if (ropes.some((item) => item !== null && typeof item === 'object' && item.id === rope.id)) {
+    return;
+  }
+
+  ropes.push({
+    id: rope.id,
+    from,
+    to,
+    style: typeof rope.style === 'string' ? rope.style : 'braid',
+    color: typeof rope.color === 'string' ? rope.color : '#b98b5e',
+    accent: typeof rope.accent === 'string' ? rope.accent : '#7a5232',
+    width: typeof rope.width === 'number' ? rope.width : 5,
+  });
   await replaceRaw(document, record);
 }
 

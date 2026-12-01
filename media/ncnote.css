@@ -35,6 +35,8 @@ body {
 :root {
   --pin-img-round: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2028'%3E%3Cdefs%3E%3CradialGradient%20id%3D'h'%20cx%3D'38%25'%20cy%3D'32%25'%20r%3D'68%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ffd6cf'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23e0483a'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%237a1414'%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D's'%20cx%3D'50%25'%20cy%3D'50%25'%20r%3D'50%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23000'%20stop-opacity%3D'.42'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23000'%20stop-opacity%3D'0'%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M10.4%2014.5L14.6%2014.5L15.8%2027.5Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'15'%20cy%3D'15'%20rx%3D'6.6'%20ry%3D'3.6'%20fill%3D'url(%23s)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'11'%20r%3D'8'%20fill%3D'url(%23h)'%2F%3E%3Cellipse%20cx%3D'9.2'%20cy%3D'7.6'%20rx%3D'3.2'%20ry%3D'2'%20fill%3D'%23fff'%20opacity%3D'.45'%2F%3E%3C%2Fsvg%3E");
   --pin-img-thumbtack: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2020%2032'%3E%3Cdefs%3E%3ClinearGradient%20id%3D't'%20x1%3D'0'%20y1%3D'0'%20x2%3D'0'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ff9a86'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23d63a2f'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%238f1b1b'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'c'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'0'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%237d1414'%2F%3E%3Cstop%20offset%3D'.35'%20stop-color%3D'%23cf3a2c'%2F%3E%3Cstop%20offset%3D'.7'%20stop-color%3D'%23a02118'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%236d1212'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M8.2%2022.2L11.8%2022.2L11.4%2031.6Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'22.6'%20rx%3D'8.2'%20ry%3D'2.6'%20fill%3D'%236d1212'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'21.6'%20rx%3D'8.2'%20ry%3D'2.4'%20fill%3D'%23a8231c'%2F%3E%3Crect%20x%3D'6.4'%20y%3D'13'%20width%3D'7.2'%20height%3D'9'%20fill%3D'url(%23c)'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'13'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'%238f1b1b'%2F%3E%3Crect%20x%3D'2'%20y%3D'8.5'%20width%3D'16'%20height%3D'4.5'%20fill%3D'%23b3271f'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'8.5'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'url(%23t)'%2F%3E%3Cellipse%20cx%3D'7'%20cy%3D'7.2'%20rx%3D'3'%20ry%3D'1.2'%20fill%3D'%23fff'%20opacity%3D'.5'%2F%3E%3C%2Fsvg%3E");
+  /* 绳子模式的光标：一条绳结（热点 12,12） */
+  --cursor-rope-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'24'%20height%3D'24'%20viewBox%3D'0%200%2024%2024'%3E%3Cg%20fill%3D'none'%20stroke-linecap%3D'round'%3E%3Cpath%20d%3D'M5%208c3.5%200%203.5%204%207%204s3.5-4%207-4'%20stroke%3D'%23241a10'%20stroke-width%3D'4.6'%2F%3E%3Cpath%20d%3D'M5%208c3.5%200%203.5%204%207%204s3.5-4%207-4'%20stroke%3D'%23c8a97a'%20stroke-width%3D'2.6'%2F%3E%3Cpath%20d%3D'M5%2016c3.5%200%203.5-4%207-4s3.5%204%207%204'%20stroke%3D'%23241a10'%20stroke-width%3D'4.6'%2F%3E%3Cpath%20d%3D'M5%2016c3.5%200%203.5-4%207-4s3.5%204%207%204'%20stroke%3D'%23a87c4f'%20stroke-width%3D'2.6'%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
 }
 
 /* 视口：裁剪 + 背景（底色/纹理/网格全部由页面按设置写入） */
@@ -861,13 +863,22 @@ body.is-dragging * {
 }
 
 
-/* 绳子层：画在世界坐标里；自身只有 1px 视口，靠 overflow 画出去 */
+/*
+ * 绳子层只是一个定位容器（0 尺寸，子元素各自绝对定位）。
+ * 每条绳子是它自己的一个 <svg>，尺寸等于该绳子的包围盒，
+ * 所以不存在「画到视口外面被裁掉」的问题。
+ */
 #ropes-layer {
   position: absolute;
   left: 0;
   top: 0;
-  width: 1px;
-  height: 1px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.rope {
+  position: absolute;
   overflow: visible;
   pointer-events: none;
 }
@@ -885,6 +896,79 @@ body.is-dragging * {
 .rope--selected {
   filter:
     drop-shadow(0 0 2px rgba(255, 214, 102, 0.95)) drop-shadow(0 0 7px rgba(255, 214, 102, 0.55));
+}
+
+/* ---------- 绳子模式 ---------- */
+
+/* 图钉候选点：大小按屏幕像素恒定，用 1/zoom 抵消画布缩放 */
+#anchor-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.anchor-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 214, 102, 0.95);
+  background: rgba(255, 214, 102, 0.16);
+  box-shadow: 0 0 8px rgba(255, 214, 102, 0.55);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--cam-zoom, 1)));
+}
+
+.anchor-dot--picked {
+  background: rgba(255, 214, 102, 0.8);
+  box-shadow: 0 0 14px rgba(255, 214, 102, 0.95);
+}
+
+.rope-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--vscode-editorWidget-background, rgba(30, 30, 30, 0.92));
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  color: var(--vscode-foreground, #ddd);
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.rope-hint[hidden] {
+  display: none;
+}
+
+/* 绳子模式下的光标：Chromium 不支持 SVG 光标（整条声明会失效），
+   所以这里把系统光标藏掉，用一个跟随指针的 DOM 元素画绳结。 */
+#viewport.is-rope-mode,
+#viewport.is-rope-mode .note,
+#viewport.is-rope-mode .pin,
+#viewport.is-rope-mode .rope__hit {
+  cursor: none;
+}
+
+.rope-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  pointer-events: none;
+  z-index: 20;
+  background: var(--cursor-rope-image) center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
+.rope-cursor[hidden] {
+  display: none;
 }
 
 /* ---------- 裸图钉 ---------- */

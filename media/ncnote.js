@@ -26,8 +26,50 @@
   const pinsLayerEl = /** @type {HTMLElement} */ (
     document.getElementById('pins-layer') ?? worldEl
   );
-  // 绳子层：SVG，画在世界坐标里
-  const ropesLayerEl = /** @type {SVGSVGElement} */ (document.getElementById('ropes-layer'));
+  // 绳子层：每条绳子各自一个正好包住它的 <svg>，避免 SVG 视口裁剪。旧外壳里是 <svg>，替换掉
+  const ropesLayerEl = /** @type {HTMLElement} */ (
+    (() => {
+      const existing = document.getElementById('ropes-layer');
+      if (existing && existing.tagName.toLowerCase() !== 'svg') {
+        return existing;
+      }
+      existing?.remove();
+      const div = document.createElement('div');
+      div.id = 'ropes-layer';
+      worldEl.appendChild(div);
+      return div;
+    })()
+  );
+  // 绳子模式下显示候选图钉的圆点
+  const anchorLayerEl = /** @type {HTMLElement} */ (
+    document.getElementById('anchor-layer') ??
+      (() => {
+        const div = document.createElement('div');
+        div.id = 'anchor-layer';
+        worldEl.appendChild(div);
+        return div;
+      })()
+  );
+  const ropeHintEl = /** @type {HTMLElement} */ (
+    document.getElementById('rope-hint') ??
+      (() => {
+        const div = document.createElement('div');
+        div.className = 'rope-hint';
+        div.hidden = true;
+        document.body.appendChild(div);
+        return div;
+      })()
+  );
+  const ropeCursorEl = /** @type {HTMLElement} */ (
+    document.getElementById('rope-cursor') ??
+      (() => {
+        const div = document.createElement('div');
+        div.className = 'rope-cursor';
+        div.hidden = true;
+        viewportEl.appendChild(div);
+        return div;
+      })()
+  );
   const hudEl = /** @type {HTMLElement} */ (document.getElementById('hud'));
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
   const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
@@ -88,6 +130,16 @@
   let selectedIds = new Set();
   /** 裸图钉当前样式：round / thumbtack */
   let barePinStyle = 'round';
+  /** 新建绳子时用的默认外观（来自「绳子（默认）」这组设置） */
+  let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5 };
+  /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
+  let ropeMode = null;
+  /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
+  let hostSupportsRope = null;
+  /** 刚发出去、等回执的绳子 id */
+  let pendingRopeId = null;
+  let pendingRopeTimer = null;
+  let toastTimer = null;
   /** 刚新建、等着渲染后选中的对象 id */
   let pendingSelectId = null;
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
@@ -137,6 +189,8 @@
     }
 
     worldEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+    // 供「候选点」之类的界面元素抵消缩放，保持屏幕尺寸恒定
+    worldEl.style.setProperty('--cam-zoom', String(camera.zoom));
     updateBackgroundGeometry();
   }
 
@@ -421,29 +475,33 @@
     const step = Math.max(3, width * 1.05);
     const verts = [{ x: points[0].x, y: points[0].y }];
     let sign = 1;
-    let carry = 0;
+    let total = 0;
+    let nextAt = step;
 
     for (let i = 1; i < points.length; i += 1) {
-      let ax = points[i - 1].x;
-      let ay = points[i - 1].y;
+      const ax = points[i - 1].x;
+      const ay = points[i - 1].y;
       const bx = points[i].x;
       const by = points[i].y;
+      const segLen = Math.hypot(bx - ax, by - ay);
+      if (segLen < 1e-6) {
+        continue;
+      }
 
-      let segLen = Math.hypot(bx - ax, by - ay);
-      while (carry + segLen >= step && segLen > 0.0001) {
-        const t = (step - carry) / segLen;
-        const px = ax + (bx - ax) * t;
-        const py = ay + (by - ay) * t;
-        const tx = (bx - ax) / segLen;
-        const ty = (by - ay) / segLen;
+      const tx = (bx - ax) / segLen;
+      const ty = (by - ay) / segLen;
+
+      // nextAt 每次严格 +step，所以循环一定收敛
+      while (nextAt <= total + segLen) {
+        const d = nextAt - total;
+        const px = ax + tx * d;
+        const py = ay + ty * d;
         verts.push({ x: px - ty * amp * sign, y: py + tx * amp * sign });
         sign = -sign;
-        carry = 0;
-        ax = px;
-        ay = py;
-        segLen = Math.hypot(bx - ax, by - ay);
+        nextAt += step;
       }
-      carry += segLen;
+
+      total += segLen;
     }
 
     const last = points[points.length - 1];
@@ -500,7 +558,7 @@
           'stroke-dasharray': `${width * 1.3} ${width * 0.8}`,
         }),
       );
-      return group;
+      return parts;
     }
 
     if (rope.style === 'ribbon') {
@@ -523,7 +581,7 @@
           transform: 'translate(0 1)',
         }),
       );
-      return group;
+      return parts;
     }
 
     // 编织麻绳：之字形折线，奇偶段交替用主色 / 辅色
@@ -572,13 +630,62 @@
     return parts;
   }
 
+  /** 一条绳子的包围盒（含描边和投影的余量） */
+  function ropeBox(rope, from, to) {
+    const width = Math.max(1, Number(rope.width) || 5);
+    const pad = width * 1.8 + 10;
+    const center = ropeCurve(from, to);
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const point of center) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
+
+    return {
+      x: minX - pad,
+      y: minY - pad,
+      w: Math.max(1, maxX - minX + pad * 2),
+      h: Math.max(1, maxY - minY + pad * 2),
+    };
+  }
+
+  /** 把几何（包围盒 + 图元）写进一个绳子元素；建和更新共用 */
+  function applyRopeGeometry(el, rope, from, to) {
+    const box = ropeBox(rope, from, to);
+    if (
+      !Number.isFinite(box.x) ||
+      !Number.isFinite(box.y) ||
+      !Number.isFinite(box.w) ||
+      !Number.isFinite(box.h)
+    ) {
+      // 无效的 viewBox 不会抛错，只会安静地什么都不画，所以这里显式拦一下
+      console.warn('[ncnote] 绳子包围盒无效，已跳过', rope.id, box, from, to);
+      return;
+    }
+    el.setAttribute('viewBox', `${num(box.x)} ${num(box.y)} ${num(box.w)} ${num(box.h)}`);
+    el.setAttribute('preserveAspectRatio', 'none');
+    el.setAttribute('width', String(num(box.w)));
+    el.setAttribute('height', String(num(box.h)));
+    el.style.left = `${num(box.x)}px`;
+    el.style.top = `${num(box.y)}px`;
+    el.style.width = `${num(box.w)}px`;
+    el.style.height = `${num(box.h)}px`;
+    el.replaceChildren(...ropeChildren(rope, from, to));
+  }
+
   function buildRope(rope, from, to) {
-    const group = svgNode('g', {
+    const el = svgNode('svg', {
       class: `rope rope--${rope.style}`,
       'data-id': rope.id,
     });
-    group.replaceChildren(...ropeChildren(rope, from, to));
-    return group;
+    applyRopeGeometry(el, rope, from, to);
+    return el;
   }
 
   /** 最近一次渲染的板数据：拖动中模型还没更新，用它兜底没有 DOM 的锚点 */
@@ -650,8 +757,267 @@
       if (!from || !to) {
         continue;
       }
-      group.replaceChildren(...ropeChildren(rope, from, to));
+      // 端点变了 → 包围盒和路径都要重算
+      applyRopeGeometry(group, rope, from, to);
     }
+  }
+
+  // ---------- 绳子模式：依次点两个图钉 ----------
+
+  /** 可以挂绳子的点：每张便签顶部的（伪）图钉 + 每颗裸图钉 */
+  function collectAnchors() {
+    const targets = [];
+
+    for (const el of Array.from(notesLayerEl.children)) {
+      const noteEl = /** @type {HTMLElement} */ (el);
+      const id = idOf(noteEl);
+      const left = parseFloat(noteEl.style.left);
+      const top = parseFloat(noteEl.style.top);
+      if (!id || !Number.isFinite(left) || !Number.isFinite(top)) {
+        continue;
+      }
+
+      const width = parseFloat(noteEl.style.width);
+      const boxWidth = Number.isFinite(width) ? width : 220;
+      const classes = classOf(noteEl).split(/\s+/);
+      let x = left + boxWidth / 2;
+      if (classes.includes('note--pos-left')) {
+        x = left + 26.5;
+      } else if (classes.includes('note--pos-right')) {
+        x = left + boxWidth - 26.5;
+      }
+
+      targets.push({ kind: 'note', id, x, y: top + 3 });
+    }
+
+    for (const el of Array.from(pinsLayerEl.children)) {
+      const pinEl = /** @type {HTMLElement} */ (el);
+      const id = idOf(pinEl);
+      const x = parseFloat(pinEl.style.left);
+      const y = parseFloat(pinEl.style.top);
+      if (!id || !Number.isFinite(x) || !Number.isFinite(y)) {
+        continue;
+      }
+      targets.push({ kind: 'pin', id, x, y });
+    }
+
+    return targets;
+  }
+
+  function renderAnchorDots() {
+    if (!anchorLayerEl || !ropeMode) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const target of ropeMode.targets) {
+      const dot = document.createElement('div');
+      dot.className = 'anchor-dot';
+      if (ropeMode.from && ropeMode.from.kind === target.kind && ropeMode.from.id === target.id) {
+        dot.classList.add('anchor-dot--picked');
+      }
+      dot.style.left = `${target.x}px`;
+      dot.style.top = `${target.y}px`;
+      fragment.appendChild(dot);
+    }
+    anchorLayerEl.replaceChildren(fragment);
+  }
+
+  function updateRopeHint() {
+    if (!ropeHintEl) {
+      return;
+    }
+    if (!ropeMode) {
+      ropeHintEl.hidden = true;
+      return;
+    }
+    ropeHintEl.hidden = false;
+    ropeHintEl.textContent = ropeMode.from
+      ? '再点一个图钉完成绳子（Esc 取消）'
+      : '点一个图钉作为起点（Esc 取消）';
+  }
+
+  function moveRopeCursor(x, y) {
+    if (!ropeCursorEl) {
+      return;
+    }
+    ropeCursorEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  }
+
+  function showRopeCursor(x, y) {
+    if (!ropeCursorEl) {
+      return;
+    }
+    moveRopeCursor(x, y);
+    ropeCursorEl.hidden = false;
+  }
+
+  function hideRopeCursor() {
+    if (!ropeCursorEl) {
+      return;
+    }
+    ropeCursorEl.hidden = true;
+  }
+
+  function enterRopeMode() {
+    hideMenu();
+    ropeMode = { from: null, targets: collectAnchors() };
+    viewportEl.classList.add('is-rope-mode');
+    renderAnchorDots();
+    updateRopeHint();
+    showRopeCursor(pointer.x, pointer.y);
+  }
+
+  function exitRopeMode() {
+    if (!ropeMode) {
+      return;
+    }
+    ropeMode = null;
+    viewportEl.classList.remove('is-rope-mode');
+    anchorLayerEl?.replaceChildren();
+    updateRopeHint();
+    hideRopeCursor();
+  }
+
+  /** 把一次点击解析成一个候选端点：先看点中了谁，再找最近的候选点 */
+  function findAnchorTarget(domTarget, world) {
+    const el = domTarget && typeof domTarget.closest === 'function' ? domTarget : null;
+
+    const pinEl = el ? el.closest('.pin') : null;
+    if (pinEl) {
+      const id = idOf(pinEl);
+      const found = ropeMode.targets.find((item) => item.kind === 'pin' && item.id === id);
+      if (found) {
+        return found;
+      }
+    }
+
+    const noteEl = el ? el.closest('.note') : null;
+    if (noteEl) {
+      const id = idOf(noteEl);
+      const found = ropeMode.targets.find((item) => item.kind === 'note' && item.id === id);
+      if (found) {
+        return found;
+      }
+    }
+
+    // 没点中对象：找最近的候选点（阈值按屏幕像素折算成世界单位）
+    let best = null;
+    let bestDistance = 16 / camera.zoom;
+    for (const target of ropeMode.targets) {
+      const distance = Math.hypot(target.x - world.x, target.y - world.y);
+      if (distance <= bestDistance) {
+        best = target;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  function pickAnchor(event) {
+    const world = screenToWorld(event.clientX, event.clientY);
+    const target = findAnchorTarget(event.target, world);
+
+    // 点在空白处 = 取消
+    if (!target) {
+      exitRopeMode();
+      return;
+    }
+
+    if (!ropeMode.from) {
+      ropeMode.from = target;
+      renderAnchorDots();
+      updateRopeHint();
+      return;
+    }
+
+    // 同一个点再点一次：忽略
+    if (ropeMode.from.kind === target.kind && ropeMode.from.id === target.id) {
+      return;
+    }
+
+    createRope(ropeMode.from, target);
+    const oldHost = hostSupportsRope === false;
+    exitRopeMode();
+
+    // 退出模式后再提示，否则会被模式提示覆盖
+    if (oldHost) {
+      showToast('扩展宿主还是旧版本，不认识「新建绳子」消息，请重启（Ctrl+Shift+F5）', 8000);
+    }
+  }
+
+  function showToast(text, ms) {
+    if (!ropeHintEl || ropeMode) {
+      return;
+    }
+    ropeHintEl.hidden = false;
+    ropeHintEl.textContent = text;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+    }
+    toastTimer = setTimeout(() => {
+      toastTimer = null;
+      if (!ropeMode) {
+        ropeHintEl.hidden = true;
+      }
+    }, ms);
+  }
+
+  function createRope(from, to) {
+    const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
+    const id =
+      cryptoApi && typeof crypto.randomUUID === 'function'
+        ? cryptoApi.randomUUID()
+        : `rope-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    // 宿主太旧时立刻提示，不用等回执
+    const oldHost = hostSupportsRope === false;
+    const seqAtPost = renderSeq;
+
+    vscode.postMessage({
+      type: 'addRope',
+      rope: {
+        id,
+        from: { kind: from.kind, id: from.id },
+        to: { kind: to.kind, id: to.id },
+        style: ropeDefaults.style,
+        color: ropeDefaults.color,
+        accent: ropeDefaults.accent,
+        width: ropeDefaults.width,
+      },
+    });
+    console.log('[ncnote] 已发送 addRope', id);
+
+    pendingRopeId = id;
+    if (pendingRopeTimer) {
+      clearTimeout(pendingRopeTimer);
+    }
+
+    const checkPending = (mayRetry) => {
+      if (pendingRopeId !== id) {
+        return; // 已收到回执并清掉
+      }
+
+      if (renderSeq > seqAtPost) {
+        // 有渲染回来，但里面没有这条绳子：只留日志
+        pendingRopeId = null;
+        console.warn('[ncnote] 绳子写回后没有出现在渲染结果里：', id);
+        return;
+      }
+
+      // 一条渲染都没回来：先主动请求一次，再给一次机会
+      if (mayRetry) {
+        console.log('[ncnote] 没收到渲染结果，重新请求一次');
+        vscode.postMessage({ type: 'ready' });
+        pendingRopeTimer = setTimeout(() => checkPending(false), 2000);
+        return;
+      }
+
+      pendingRopeId = null;
+      showToast('扩展没有回传渲染结果：扩展宿主可能还是旧版本，请重启（Ctrl+Shift+F5）', 9000);
+    };
+
+    pendingRopeTimer = setTimeout(() => checkPending(true), 1500);
   }
 
   /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
@@ -726,7 +1092,21 @@
   }
 
   /** @param {{ name: string, board?: any, decoration: string[], vars?: Record<string,string>, title?: any, error?: string, warnings?: string[] }} payload */
+  /** 每次渲染自增：用来判断「发出请求后有没有回传过渲染结果」 */
+  let renderSeq = 0;
+
   function render(payload) {
+    renderSeq += 1;
+    try {
+      renderInner(payload);
+    } catch (error) {
+      // 渲染异常绝不能悄悄吞掉：显示出来，否则页面上什么都看不到
+      console.error('[ncnote] 渲染失败', error);
+      showToast(`渲染出错：${(error && error.message) || error}`, 12000);
+    }
+  }
+
+  function renderInner(payload) {
     boardName = payload.name;
     const board = payload.board;
 
@@ -770,10 +1150,45 @@
     }
     applyCamera();
     barePinStyle = payload.barePin === 'thumbtack' ? 'thumbtack' : 'round';
+    // 新宿主会下发绳子的默认外观；没有就是旧版本
+    hostSupportsRope = Boolean(payload.rope);
+    if (payload.rope) {
+      ropeDefaults = {
+        style: payload.rope.style ?? ropeDefaults.style,
+        color: payload.rope.color ?? ropeDefaults.color,
+        accent: payload.rope.accent ?? ropeDefaults.accent,
+        width: payload.rope.width ?? ropeDefaults.width,
+      };
+    }
     renderNotes(board.notes, payload.decoration ?? []);
     renderPins(board.pins ?? []);
     // 绳子要在便签之后画：它需要读便签上的钉子位置
     renderRopes(board.ropes ?? [], board);
+
+    // 新建的绳子已经写回来了：清掉等待状态与提示
+    if (pendingRopeId && (board.ropes ?? []).some((item) => item.id === pendingRopeId)) {
+      pendingRopeId = null;
+      if (pendingRopeTimer) {
+        clearTimeout(pendingRopeTimer);
+        pendingRopeTimer = null;
+      }
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      if (!ropeMode) {
+        ropeHintEl.hidden = true;
+      }
+    }
+
+    console.log(
+      `[ncnote] render：便签 ${board.notes.length} / 图钉 ${(board.pins ?? []).length} / 绳子 ${(board.ropes ?? []).length}`,
+    );
+    // 绳子模式下，重渲染后候选点要跟着更新位置
+    if (ropeMode) {
+      ropeMode.targets = collectAnchors();
+      renderAnchorDots();
+    }
     // 元素是新造的，选中态要按 id 重新贴回去
     applySelection();
 
@@ -1282,6 +1697,13 @@
       return;
     }
 
+    // 绳子模式：Esc 退出
+    if (ropeMode) {
+      event.preventDefault();
+      exitRopeMode();
+      return;
+    }
+
     if (menuOpen) {
       event.preventDefault();
       hideMenu();
@@ -1391,6 +1813,12 @@
       return;
     }
 
+    // 绳子模式下右键 = 取消
+    if (ropeMode) {
+      exitRopeMode();
+      return;
+    }
+
     const target = /** @type {HTMLElement} */ (event.target);
     if (target.closest('.title')) {
       showMenu(event.clientX, event.clientY, [
@@ -1468,6 +1896,7 @@
       { label: '聚焦原点', run: () => focusOrigin() },
       { label: '新建便签', run: () => createNoteAt(world) },
       { label: '新建图钉', run: () => createPinAt(world) },
+      { label: '新建绳子', run: () => enterRopeMode() },
     ]);
   });
 
@@ -1504,6 +1933,17 @@
 
   viewportEl.addEventListener('pointerdown', (event) => {
     if (dialogOpen) {
+      return;
+    }
+
+    // 绳子模式：左键点端点，不进入其它交互
+    if (ropeMode) {
+      if (event.button !== 0) {
+        exitRopeMode();
+        return;
+      }
+      event.preventDefault();
+      pickAnchor(event);
       return;
     }
 
@@ -1625,6 +2065,9 @@
 
   window.addEventListener('pointermove', (event) => {
     pointer = { x: event.clientX, y: event.clientY };
+    if (ropeMode) {
+      moveRopeCursor(event.clientX, event.clientY);
+    }
     if (!drag || drag.pointerId !== event.pointerId) {
       return;
     }
