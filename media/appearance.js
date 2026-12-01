@@ -31,6 +31,7 @@
   let ropePreview = null;
   let braidPreview = null;
   let ribbonPreview = null;
+  let chainPreview = null;
 
   // ---------- 构建 ----------
 
@@ -96,6 +97,9 @@
     if (name === '条带') {
       return 'ribbon';
     }
+    if (name === '锁链') {
+      return 'chain';
+    }
     return 'title';
   }
 
@@ -143,6 +147,11 @@
 
     if (name === '条带') {
       container.appendChild(buildRibbonPreview());
+      return;
+    }
+
+    if (name === '锁链') {
+      container.appendChild(buildChainPreview());
       return;
     }
 
@@ -306,6 +315,15 @@
 
     const body = `${toPath(left)}${toPath(right.slice().reverse()).replace(/^M/, 'L')}Z`;
     return { body, left: toPath(left), right: toPath(right), glint: toPath(glint) };
+  }
+
+  /** 锁链示意图：一串交替主辅色的椭圆环 */
+  function buildChainPreview() {
+    const svg = svgEl('svg', { class: 'preview-chain', viewBox: '0 0 220 96' });
+    const group = svgEl('g', {});
+    svg.appendChild(group);
+    chainPreview = { group };
+    return svg;
   }
 
   /** 一个控件 = 一行「标签 + 控件」，不建里层网格 */
@@ -540,6 +558,61 @@
     }
   }
 
+  function applyChainPreview(values) {
+    if (!chainPreview) {
+      return;
+    }
+
+    const x0 = 18;
+    const x1 = 202;
+    const y = 44;
+    const sag = (Math.max(0, Math.min(100, Number(values.chainSag) || 0)) / 100) * 26;
+    const curve = values.chainCurve;
+
+    const center = [];
+    for (let i = 0; i <= 20; i += 1) {
+      const s = i / 20;
+      const f =
+        curve === 'parabola'
+          ? 4 * s * (1 - s)
+          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
+      center.push({ x: x0 + (x1 - x0) * s, y: y + sag * f });
+    }
+
+    const linkLength = 24;
+    const step = 15;
+    const links = Math.floor((x1 - x0) / step);
+
+    const nodes = [];
+    for (let i = 0; i <= links; i += 1) {
+      const s = i / links;
+      const t = s * (center.length - 1);
+      const index = Math.min(center.length - 2, Math.floor(t));
+      const frac = t - index;
+      const a = center[index];
+      const b = center[index + 1];
+      const cx = a.x + (b.x - a.x) * frac;
+      const cy = a.y + (b.y - a.y) * frac;
+      const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const even = i % 2 === 0;
+
+      nodes.push(
+        svgEl('ellipse', {
+          cx,
+          cy,
+          rx: (linkLength / 2) * (even ? 1 : 0.8),
+          ry: 8,
+          fill: 'none',
+          stroke: even ? String(values.ropeColor ?? '#b98b5e') : String(values.ropeAccent ?? '#7a5232'),
+          'stroke-width': 4.5,
+          transform: `rotate(${angle} ${cx} ${cy})`,
+        }),
+      );
+    }
+
+    chainPreview.group.replaceChildren(...nodes);
+  }
+
   function sync() {
     applyNotePreview(state.values);
     applyNoteVars(state.values);
@@ -549,6 +622,7 @@
     applyRopePreview(state.values);
     applyBraidPreview(state.values);
     applyRibbonPreview(state.values);
+    applyChainPreview(state.values);
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];

@@ -342,6 +342,29 @@
           "scope": "application",
           "description": "条带的高光强度，越大越亮。"
         },
+        "nickelCodeNotes.chain.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "锁链中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.chain.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "锁链的下垂程度，0 表示绷直。"
+        },
         "nickelCodeNotes.title.width": {
           "type": "number",
           "minimum": 120,

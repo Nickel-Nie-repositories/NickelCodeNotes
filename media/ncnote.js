@@ -126,6 +126,8 @@
   let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
   /** 条带的形状与光泽（来自「条带」这组设置） */
   let ribbonSettings = { curve: 'catenary', sag: 45, gloss: 45 };
+  /** 锁链的下垂形状（来自「锁链」这组设置） */
+  let chainSettings = { curve: 'catenary', sag: 45 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
   let ropeMode = null;
   /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
@@ -437,9 +439,15 @@
     return { x, y: top + 3 };
   }
 
-  /** 每种绳子用自己的形状设置；锁链暂时跟麻绳共用 */
+  /** 每种绳子用自己的形状设置 */
   function curveConfigFor(style) {
-    return style === 'ribbon' ? ribbonSettings : braidSettings;
+    if (style === 'ribbon') {
+      return ribbonSettings;
+    }
+    if (style === 'chain') {
+      return chainSettings;
+    }
+    return braidSettings;
   }
 
   /** 归一化的下垂形状：s ∈ [0,1]，中点 1、两端 0 */
@@ -454,22 +462,23 @@
     return (Math.cosh(k * (s - 0.5)) - Math.cosh(k / 2)) / denominator;
   }
 
-  /** 中心线采样：沿两点连线走，再按设置的下垂形状朝重力方向偏移 */
+  /**
+   * 中心线采样：沿两点连线走，再按设置的下垂形状**竖直向下**偏移。
+   *
+   * 为什么不用「垂直于连线的法线」：那样竖直的绳子会朝左/右鼓出去，
+   * 而且两端上下颠倒时法线会翻转，中间出现一次方向跳变。
+   * 重力方向永远是向下，所以统一朝下偏移，并按水平跨度缩放——
+   * 越接近竖直，水平跨度越小，下垂自然收敛到 0。
+   */
   function ropeCurve(from, to, config) {
     const settings = config ?? braidSettings;
     const dist = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     const ux = (to.x - from.x) / dist;
     const uy = (to.y - from.y) / dist;
 
-    // 法线取朝下的一侧：绳子总是往下垂
-    let nx = -uy;
-    let ny = ux;
-    if (ny < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-
-    const maxSag = Math.min(140, dist * 0.22);
+    // 水平跨度：绳子的「有效下垂长度」
+    const span = Math.abs(ux) * dist;
+    const maxSag = Math.min(140, span * 0.22);
     const sag = maxSag * ((Number(settings.sag) || 0) / 100);
     const steps = Math.max(24, Math.round(dist / 6));
     const points = [];
@@ -478,8 +487,8 @@
       const s = i / steps;
       const offset = sag * sagShape(s, settings.curve);
       points.push({
-        x: from.x + ux * dist * s + nx * offset,
-        y: from.y + uy * dist * s + ny * offset,
+        x: from.x + ux * dist * s,
+        y: from.y + uy * dist * s + offset,
       });
     }
 
@@ -543,17 +552,19 @@
     const center = ropeCurve(from, to, curveConfigFor(rope.style));
     const centerPath = polylinePath(center);
 
-    // 影子：同一根线偏移一点、画得粗一点
-    parts.push(
-      svgNode('path', {
-        d: centerPath,
-        fill: 'none',
-        stroke: 'rgba(0, 0, 0, 0.22)',
-        'stroke-width': width * 1.4,
-        'stroke-linecap': 'round',
-        transform: 'translate(2 3)',
-      }),
-    );
+    // 影子：同一根线偏移一点、画得粗一点。锁链的环之间有缝，垫一条实线会露出来
+    if (rope.style !== 'chain') {
+      parts.push(
+        svgNode('path', {
+          d: centerPath,
+          fill: 'none',
+          stroke: 'rgba(0, 0, 0, 0.22)',
+          'stroke-width': width * 1.4,
+          'stroke-linecap': 'round',
+          transform: 'translate(2 3)',
+        }),
+      );
+    }
 
     // 命中区：透明的粗描边，绳子里只有它会响应指针事件
     parts.push(
@@ -569,17 +580,7 @@
     );
 
     if (rope.style === 'chain') {
-      parts.push(
-        svgNode('path', {
-          d: centerPath,
-          fill: 'none',
-          stroke: rope.color,
-          'stroke-width': width,
-          'stroke-linecap': 'round',
-          'stroke-dasharray': `${width * 1.3} ${width * 0.8}`,
-        }),
-      );
-      return parts;
+      return parts.concat(chainParts(rope, center, width));
     }
 
     if (rope.style === 'ribbon') {
@@ -774,6 +775,89 @@
         }),
       );
     }
+
+    return parts;
+  }
+
+  /** 沿折线按弧长取点，附带切线角度（度） */
+  function pointAlong(points, distances, distance) {
+    const total = distances[distances.length - 1] || 0;
+    const d = Math.max(0, Math.min(total, distance));
+
+    let i = 1;
+    while (i < distances.length - 1 && distances[i] < d) {
+      i += 1;
+    }
+
+    const prev = points[i - 1];
+    const next = points[i];
+    const span = Math.max(1e-6, distances[i] - distances[i - 1]);
+    const t = (d - distances[i - 1]) / span;
+
+    return {
+      x: prev.x + (next.x - prev.x) * t,
+      y: prev.y + (next.y - prev.y) * t,
+      angle: (Math.atan2(next.y - prev.y, next.x - prev.x) * 180) / Math.PI,
+    };
+  }
+
+  /**
+   * 锁链：一串交替主色 / 辅色的椭圆环。
+   * 环之间略有重叠，相邻环一大一小，看起来才是环环相扣。
+   */
+  function chainParts(rope, center, width) {
+    const parts = [];
+    const count = center.length;
+    if (count < 2) {
+      return parts;
+    }
+
+    const distances = [0];
+    for (let i = 1; i < count; i += 1) {
+      distances.push(
+        distances[i - 1] + Math.hypot(center[i].x - center[i - 1].x, center[i].y - center[i - 1].y),
+      );
+    }
+
+    const total = distances[count - 1];
+    if (!(total > 0.5)) {
+      return parts;
+    }
+
+    const linkLength = Math.max(6, width * 2.2);
+    const step = Math.max(4, linkLength * 0.62);
+    const strokeWidth = Math.max(1, width * 0.3);
+
+    // 环心位置：两端各留半个环长，中间均分
+    const positions = [];
+    if (total <= linkLength) {
+      positions.push(total / 2);
+    } else {
+      const span = total - linkLength;
+      const links = Math.max(1, Math.round(span / step) + 1);
+      for (let i = 0; i < links; i += 1) {
+        positions.push(linkLength / 2 + (links === 1 ? 0 : (span * i) / (links - 1)));
+      }
+    }
+
+    positions.forEach((distance, index) => {
+      const at = pointAlong(center, distances, distance);
+      const even = index % 2 === 0;
+
+      parts.push(
+        svgNode('ellipse', {
+          cx: num(at.x),
+          cy: num(at.y),
+          rx: num((linkLength / 2) * (even ? 1 : 0.8)),
+          ry: num(width / 2),
+          fill: 'none',
+          stroke: even ? rope.color : rope.accent,
+          'stroke-width': num(strokeWidth),
+          // 环要顺着绳子方向躺下
+          transform: `rotate(${num(at.angle)} ${num(at.x)} ${num(at.y)})`,
+        }),
+      );
+    });
 
     return parts;
   }
@@ -1350,6 +1434,12 @@
         curve: payload.ribbon.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.ribbon.sag) ? payload.ribbon.sag : ribbonSettings.sag,
         gloss: Number.isFinite(payload.ribbon.gloss) ? payload.ribbon.gloss : ribbonSettings.gloss,
+      };
+    }
+    if (payload.chain) {
+      chainSettings = {
+        curve: payload.chain.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.chain.sag) ? payload.chain.sag : chainSettings.sag,
       };
     }
     renderNotes(board.notes, payload.decoration ?? []);

@@ -74,7 +74,9 @@
 两端必须挂在图钉上：`{ kind: "pin" }` 是裸图钉，`{ kind: "note" }` 是便签顶部那颗（胶带、活页环也当伪图钉用）。
 麻绳不是一根圆柱：中心线按弧长切成小段、左右交替偏移成之字形再描边，奇偶段交替用主色和辅色，所以**边缘是波浪的**，看起来才像绳子。
 下垂形状由「编织麻绳」这组设置决定：悬链线或抛物线、下垂程度（0 绷直）、以及用 `feTurbulence` + `feDisplacementMap` 做的毛边。
+下垂的偏移方向恒为**竖直向下**，幅度按水平跨度缩放——所以水平绳子正常下垂、竖直绳子完全不垂，也不会在竖直附近出现左右方向跳变。
 条带则是另一套：一层光滑薄带（主色）+ 两条窄边（**辅色**）+ 沿扭转摆动的高光；带宽沿长度轻微变化（0.72–1.28 倍），看起来像被拧过一个角度，光泽度控制高光强度。
+锁链是一串沿中心线排布的椭圆环，**主色与辅色交替**、相邻环一大一小并在环心处重叠，环会跟着绳子方向旋转，所以下垂看起来是环环相扣的。
 拖动便签或图钉时，绳子会**实时跟着端点走**：渲染时建了「对象 id → 挂在它上面的绳子」索引，拖动中只重算受影响的几条，其余绳子不动。
 重绘本身还做了 rAF 合并——`pointermove` 可能来自 1000Hz 的鼠标，但一帧只按最后的位置算一次；松手前会先把最后一次位置补上，保证提交的坐标不落后于指针。
 保存走 `setText` 消息，空文本也会被保存（空便签是有意义的状态）。
@@ -105,6 +107,8 @@
 | `nickelCodeNotes.ribbon.curve` | `catenary` 悬链线 / `parabola` 抛物线（条带下垂形状） | `catenary` |
 | `nickelCodeNotes.ribbon.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.ribbon.gloss` | 0–100%（边缘高光强度） | `45` |
+| `nickelCodeNotes.chain.curve` | `catenary` 悬链线 / `parabola` 抛物线（锁链下垂形状） | `catenary` |
+| `nickelCodeNotes.chain.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
 | `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
 | `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |

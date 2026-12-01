@@ -31,7 +31,9 @@ export type AppearanceKey =
   | 'ropeRough'
   | 'ribbonCurve'
   | 'ribbonSag'
-  | 'ribbonGloss';
+  | 'ribbonGloss'
+  | 'chainCurve'
+  | 'chainSag';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -502,6 +504,33 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     config: 'ribbon.gloss',
     title: '光泽度',
     description: '沿条带边缘打多少高光；越大越亮、扭转感越明显。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'select',
+    section: '锁链',
+    key: 'chainCurve',
+    prefix: 'chain',
+    config: 'chain.curve',
+    title: '下垂曲线',
+    description: '锁链中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '锁链',
+    key: 'chainSag',
+    config: 'chain.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
     min: 0,
     max: 100,
     step: 5,

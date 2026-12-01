@@ -700,3 +700,18 @@ main {
   width: 100%;
   height: 150px;
 }
+
+/* ---------- 示意图：锁链 ---------- */
+
+.card__preview--chain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+}
+
+.preview-chain {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
