@@ -37,6 +37,7 @@
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
   const tipEl = /** @type {HTMLElement} */ (document.getElementById('title-tip'));
   const menuEl = /** @type {HTMLElement} */ (document.getElementById('menu'));
+  const marqueeEl = /** @type {HTMLElement} */ (document.getElementById('marquee'));
 
   /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
   const DEFAULT_GRID_CELL = 32;
@@ -55,6 +56,8 @@
   const CLICK_SLOP = 5;
   /** 拖拽提交门槛：小于它视为手抖，不写文件 */
   const MOVE_SLOP = 2;
+  /** 框选矩形小于这个尺寸就当作没在框选（避免单击空白时闪一下） */
+  const MARQUEE_MIN = 4;
   /** 单击后延迟聚焦：把这段时间留给可能到来的第二击，避免双击时画面先滑一下 */
   const FOCUS_DELAY = 240;
   /** 双击判定窗口：两次点击的间隔与位移 */
@@ -75,8 +78,8 @@
   let titleStyle = null;
   let titleText = '';
   let titleDescription = '';
-  /** 当前选中的便签 id（纯视图状态，不写进文件） */
-  let selectedId = null;
+  /** 当前选中的便签 id 集合（纯视图状态，不写进文件） */
+  let selectedIds = new Set();
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
   let background = null;
 
@@ -403,7 +406,12 @@
       camera.x -= vx * EDGE_SPEED * dt;
       camera.y -= vy * EDGE_SPEED * dt;
       applyCamera();
-      updateDragGeometry();
+      if (drag.kind === 'marquee') {
+        // 画面在动、框没动，相交关系要重算
+        updateMarquee(pointer.x, pointer.y);
+      } else {
+        updateDragGeometry();
+      }
     }
 
     edgeFrame = requestAnimationFrame(edgeTick);
@@ -471,39 +479,120 @@
 
   /** 把选中态贴到当前 DOM 上（重渲染后调用一次即可恢复） */
   function applySelection() {
-    let found = false;
+    const alive = new Set();
 
     for (const el of Array.from(notesLayerEl.children)) {
       const noteEl = /** @type {HTMLElement} */ (el);
-      const isSelected = selectedId !== null && noteEl.dataset.id === selectedId;
+      const id = noteEl.dataset.id ?? '';
+      const isSelected = id !== '' && selectedIds.has(id);
       if (isSelected) {
-        found = true;
+        alive.add(id);
         noteEl.classList.add('note--selected');
       } else {
         noteEl.classList.remove('note--selected');
       }
     }
 
-    // 选中的便签被删掉了，清掉这个悬空 id
-    if (selectedId !== null && !found) {
-      selectedId = null;
+    // 被删掉的便签要退出选择集，否则会留下悬空 id
+    for (const id of Array.from(selectedIds)) {
+      if (!alive.has(id)) {
+        selectedIds.delete(id);
+      }
     }
   }
 
-  function selectNote(id) {
-    if (typeof id !== 'string' || !id || selectedId === id) {
+  /** 只选中这一张（空 id 等于清空） */
+  function selectOnly(id) {
+    const next = typeof id === 'string' && id ? new Set([id]) : new Set();
+    if (sameSelection(next, selectedIds)) {
       return;
     }
-    selectedId = id;
+    selectedIds = next;
+    applySelection();
+  }
+
+  /** Ctrl 点击：有就移除，没有就加入 */
+  function toggleSelected(id) {
+    if (typeof id !== 'string' || !id) {
+      return;
+    }
+    if (selectedIds.has(id)) {
+      selectedIds.delete(id);
+    } else {
+      selectedIds.add(id);
+    }
     applySelection();
   }
 
   function clearSelection() {
-    if (selectedId === null) {
+    if (selectedIds.size === 0) {
       return;
     }
-    selectedId = null;
+    selectedIds = new Set();
     applySelection();
+  }
+
+  function sameSelection(a, b) {
+    if (a.size !== b.size) {
+      return false;
+    }
+    for (const id of a) {
+      if (!b.has(id)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // ---------- 框选 ----------
+
+  function hideMarquee() {
+    marqueeEl.hidden = true;
+  }
+
+  /**
+   * 框选矩形按屏幕坐标算，和每张便签的屏幕包围盒求相交。
+   * 用屏幕坐标而不是世界坐标：便签有旋转和缩放，getBoundingClientRect 直接给出最终外框。
+   */
+  function updateMarquee(clientX, clientY) {
+    if (!drag || drag.kind !== 'marquee') {
+      return;
+    }
+
+    const left = Math.min(drag.startX, clientX);
+    const top = Math.min(drag.startY, clientY);
+    const width = Math.abs(clientX - drag.startX);
+    const height = Math.abs(clientY - drag.startY);
+
+    // 太小说明只是点了一下空白，不要闪一个 1px 的框
+    if (width < MARQUEE_MIN && height < MARQUEE_MIN) {
+      hideMarquee();
+      return;
+    }
+
+    const rect = viewportEl.getBoundingClientRect();
+    marqueeEl.hidden = false;
+    marqueeEl.style.left = `${left - rect.left}px`;
+    marqueeEl.style.top = `${top - rect.top}px`;
+    marqueeEl.style.width = `${width}px`;
+    marqueeEl.style.height = `${height}px`;
+
+    const next = new Set(drag.baseSelection);
+    for (const el of Array.from(notesLayerEl.children)) {
+      const noteEl = /** @type {HTMLElement} */ (el);
+      const box = noteEl.getBoundingClientRect();
+      if (box.right < left || box.left > left + width || box.bottom < top || box.top > top + height) {
+        continue;
+      }
+      if (noteEl.dataset.id) {
+        next.add(noteEl.dataset.id);
+      }
+    }
+
+    if (!sameSelection(next, selectedIds)) {
+      selectedIds = next;
+      applySelection();
+    }
   }
 
   // ---------- 交互：单击 / 双击 ----------
@@ -773,7 +862,11 @@
 
     const noteEl = target.closest('.note');
     if (noteEl) {
-      selectNote(noteEl.dataset.id ?? '');
+      // 右键未选中的便签：先只选它；右键已选中的，保持当前多选
+      const id = noteEl.dataset.id ?? '';
+      if (id && !selectedIds.has(id)) {
+        selectOnly(id);
+      }
       showMenu(event.clientX, event.clientY, [
         { label: '编辑', run: () => openEditor(noteEl) },
         { label: '删除', run: () => removeNote(noteEl) },
@@ -812,8 +905,48 @@
 
   // ---------- 交互：指针 ----------
 
+  // 中键默认会触发浏览器的「自动滚动」，先挡掉
+  viewportEl.addEventListener('mousedown', (event) => {
+    if (event.button === 1) {
+      event.preventDefault();
+    }
+  });
+
   viewportEl.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || dialogOpen) {
+    if (dialogOpen) {
+      return;
+    }
+
+    // 中键：平移镜头
+    if (event.button === 1) {
+      event.preventDefault();
+      cancelAnimation();
+      cancelFocusTimer();
+      lastClick = null;
+      hideMenu();
+      pointer = { x: event.clientX, y: event.clientY };
+      drag = {
+        pointerId: event.pointerId,
+        kind: 'pan',
+        lastX: event.clientX,
+        lastY: event.clientY,
+        moved: 0,
+        noteEl: null,
+        titleEl: null,
+        grabX: 0,
+        grabY: 0,
+        additive: false,
+        baseSelection: new Set(),
+        startX: event.clientX,
+        startY: event.clientY,
+      };
+      viewportEl.setPointerCapture(event.pointerId);
+      viewportEl.classList.add('is-panning');
+      startEdgeLoop();
+      return;
+    }
+
+    if (event.button !== 0) {
       return;
     }
 
@@ -825,11 +958,12 @@
     const noteEl = target.closest('.note');
     const gripEl = target.closest('.note__grip');
     const titleEl = target.closest('.title');
+    const additive = event.ctrlKey || event.metaKey;
 
     drag = {
       pointerId: event.pointerId,
-      // 抓取点（钉子/胶带）→ 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 平移
-      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'pan',
+      // 钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
+      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
@@ -837,12 +971,22 @@
       titleEl,
       grabX: 0,
       grabY: 0,
+      additive,
+      baseSelection: additive ? new Set(selectedIds) : new Set(),
+      startX: event.clientX,
+      startY: event.clientY,
     };
 
-    // 选中：按在便签上就选中它；按在空白处取消选中
     if (noteEl && (drag.kind === 'drag' || drag.kind === 'note')) {
-      selectNote(noteEl.dataset.id ?? '');
-    } else if (drag.kind === 'pan') {
+      const id = noteEl.dataset.id ?? '';
+      if (additive) {
+        // Ctrl 点击：切换这一张的选中状态
+        toggleSelected(id);
+      } else if (!selectedIds.has(id)) {
+        // 点在未选中的便签上：先只选它；点已选中的保持整组
+        selectOnly(id);
+      }
+    } else if (drag.kind === 'marquee' && !additive) {
       clearSelection();
     }
 
@@ -858,11 +1002,6 @@
     }
 
     viewportEl.setPointerCapture(event.pointerId);
-    if (drag.kind === 'pan') {
-      viewportEl.classList.add('is-panning');
-      // 平移会移动画面，之前的单击序列不再成立
-      lastClick = null;
-    }
     startEdgeLoop();
   });
 
@@ -884,6 +1023,8 @@
       applyCamera();
     } else if (drag.kind === 'drag') {
       updateDragGeometry();
+    } else if (drag.kind === 'marquee') {
+      updateMarquee(event.clientX, event.clientY);
     }
   });
 
@@ -892,13 +1033,19 @@
       return;
     }
 
-    const { kind, moved, noteEl, titleEl } = drag;
+    const { kind, moved, noteEl, titleEl, additive } = drag;
     drag = null;
     stopEdgeLoop();
     viewportEl.classList.remove('is-panning');
     document.body.classList.remove('is-dragging');
+    hideMarquee();
     if (noteEl) {
       noteEl.classList.remove('is-dragging');
+    }
+
+    // 框选：选中态在拖动过程中就实时更新了，抬手时不用再做别的
+    if (kind === 'marquee' || kind === 'pan') {
+      return;
     }
 
     // 标题：单击不做什么（避免误聚焦），双击编辑
@@ -912,7 +1059,8 @@
       return;
     }
 
-    if (kind === 'note' && moved < CLICK_SLOP) {
+    // Ctrl 点击只用来增删选择，不触发「单击聚焦」
+    if (kind === 'note' && moved < CLICK_SLOP && !additive) {
       handleClick(noteEl, event.clientX, event.clientY, () => openEditor(noteEl));
       return;
     }
@@ -920,7 +1068,9 @@
     if (kind === 'drag') {
       // 抓着钉子点一下（没挪动）也走单击/双击判定
       if (moved < MOVE_SLOP) {
-        handleClick(noteEl, event.clientX, event.clientY, () => openEditor(noteEl));
+        if (!additive) {
+          handleClick(noteEl, event.clientX, event.clientY, () => openEditor(noteEl));
+        }
       } else {
         // 真的拖动过，之前的单击序列不再成立，避免之后误判成双击
         lastClick = null;

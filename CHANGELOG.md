@@ -36,6 +36,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 背景纹理改为锚定世界坐标：尺寸随缩放、原点随平移，不再像贴在屏幕上的固定膜层。
 - 纹理提质感：颗粒改为三层不同频率的噪声叠加（粗/中/细），木纹加大色斑层；纹理在屏幕上的尺寸夹在 24–200px，避免极小缩放时的摩尔纹和极大缩放时的粗糙感。
 - 背景纹理新增「软木」（cork）：噪声亮度转 alpha 后做 `discrete` 量化，得到硬边碎粒；深色碎粒 + 浅色碎粒 + 低频大斑三层叠加，无方向性，配合暖黄底色就是侦探线索板。
+- 交互重构：左键拖空白改为**框选多选**（实时与矩形相交判定），`Ctrl`/`Cmd` 点击切换单项选中，**平移改到中键**；选择集从单个 id 改为 id 集合，框选矩形按屏幕坐标与便签包围盒求交。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

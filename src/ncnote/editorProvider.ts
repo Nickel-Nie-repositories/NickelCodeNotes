@@ -49,6 +49,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     </div>
     <div id="title-layer"></div>
     <div id="title-tip" class="title-tip" hidden></div>
+    <div id="marquee" class="marquee" hidden></div>
   </div>
   <div id="hud"></div>
   <div id="error" hidden></div>

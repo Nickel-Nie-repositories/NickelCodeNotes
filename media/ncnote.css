@@ -36,7 +36,8 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  cursor: grab;
+  /* 左键空白处是框选，所以用默认箭头；按住中键拖动时才变抓手 */
+  cursor: default;
   /* 关掉浏览器自带的触摸手势/拖拽，pointer 事件才干净 */
   touch-action: none;
   background-color: var(--vscode-editor-background, #1e1e1e);
@@ -306,6 +307,20 @@ body {
     rgba(255, 255, 255, 0.16) 40%,
     rgba(0, 0, 0, 0.1) 100%
   );
+}
+
+/* ---------- 框选 ---------- */
+
+.marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--vscode-focusBorder, #007fd4);
+  background: rgba(0, 127, 212, 0.12);
+  pointer-events: none;
+}
+
+.marquee[hidden] {
+  display: none;
 }
 
 /* ---------- 标题简介气泡 ---------- */
