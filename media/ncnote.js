@@ -345,35 +345,48 @@
   }
 
   /** 绳子端点 → 世界坐标；note 表示挂在便签顶部那颗（伪）图钉上 */
-  function anchorPoint(anchor, board, noteEls) {
+  function anchorPoint(anchor) {
     if (!anchor) {
       return null;
     }
 
+    // 优先读 DOM：拖动过程中模型还没更新，但元素已经动了
+    const el = findObject(anchor.id);
+
     if (anchor.kind === 'pin') {
-      const pin = (board.pins ?? []).find((item) => item.id === anchor.id);
+      const left = el ? parseFloat(el.style.left) : NaN;
+      const top = el ? parseFloat(el.style.top) : NaN;
+      if (Number.isFinite(left) && Number.isFinite(top)) {
+        return { x: left, y: top };
+      }
+      const pin = (lastBoard?.pins ?? []).find((item) => item.id === anchor.id);
       return pin ? { x: pin.x, y: pin.y } : null;
     }
 
-    const note = (board.notes ?? []).find((item) => item.id === anchor.id);
-    if (!note) {
+    const note = (lastBoard?.notes ?? []).find((item) => item.id === anchor.id);
+    const liveLeft = el ? parseFloat(el.style.left) : NaN;
+    const liveTop = el ? parseFloat(el.style.top) : NaN;
+    const liveWidth = el ? parseFloat(el.style.width) : NaN;
+
+    const left = Number.isFinite(liveLeft) ? liveLeft : note?.x;
+    const top = Number.isFinite(liveTop) ? liveTop : note?.y;
+    const width = Number.isFinite(liveWidth) ? liveWidth : note?.w ?? 220;
+    if (!Number.isFinite(left) || !Number.isFinite(top)) {
       return null;
     }
 
-    const width = note.w ?? 220;
-    const el = noteEls.get(anchor.id);
-    const classes = el ? String(el.className).split(/\s+/) : [];
+    const classes = el ? classOf(el).split(/\s+/) : [];
 
     // 与 CSS 里的钉子位置对齐：left/right 各内缩 16px，钉子宽约 21px
-    let x = note.x + width / 2;
+    let x = left + width / 2;
     if (classes.includes('note--pos-left')) {
-      x = note.x + 26.5;
+      x = left + 26.5;
     } else if (classes.includes('note--pos-right')) {
-      x = note.x + width - 26.5;
+      x = left + width - 26.5;
     }
 
     // 针尖大致压在便签上沿
-    return { x, y: note.y + 3 };
+    return { x, y: top + 3 };
   }
 
   /** 二次曲线采样：中点略微下垂，像挂着的绳子 */
@@ -444,17 +457,15 @@
       .join('');
   }
 
-  function buildRope(rope, from, to) {
+  /** 一条绳子的全部图元（不含外层 <g>）；拖动时整组替换即可 */
+  function ropeChildren(rope, from, to) {
     const width = Math.max(1, Number(rope.width) || 5);
-    const group = svgNode('g', {
-      class: `rope rope--${rope.style}`,
-      'data-id': rope.id,
-    });
+    const parts = [];
     const center = ropeCurve(from, to);
     const centerPath = polylinePath(center);
 
     // 影子：同一根线偏移一点、画得粗一点
-    group.appendChild(
+    parts.push(
       svgNode('path', {
         d: centerPath,
         fill: 'none',
@@ -466,7 +477,7 @@
     );
 
     // 命中区：透明的粗描边，绳子里只有它会响应指针事件
-    group.appendChild(
+    parts.push(
       svgNode('path', {
         d: centerPath,
         class: 'rope__hit',
@@ -479,7 +490,7 @@
     );
 
     if (rope.style === 'chain') {
-      group.appendChild(
+      parts.push(
         svgNode('path', {
           d: centerPath,
           fill: 'none',
@@ -493,7 +504,7 @@
     }
 
     if (rope.style === 'ribbon') {
-      group.appendChild(
+      parts.push(
         svgNode('path', {
           d: centerPath,
           fill: 'none',
@@ -502,7 +513,7 @@
           'stroke-linecap': 'round',
         }),
       );
-      group.appendChild(
+      parts.push(
         svgNode('path', {
           d: centerPath,
           fill: 'none',
@@ -525,7 +536,7 @@
     }
 
     const strokeWidth = Math.max(1, width * 0.66);
-    group.appendChild(
+    parts.push(
       svgNode('path', {
         d: odd.join(''),
         fill: 'none',
@@ -535,7 +546,7 @@
         'stroke-linejoin': 'round',
       }),
     );
-    group.appendChild(
+    parts.push(
       svgNode('path', {
         d: even.join(''),
         fill: 'none',
@@ -547,7 +558,7 @@
     );
 
     // 上沿高光：让绳股看起来是圆的而不是扁带
-    group.appendChild(
+    parts.push(
       svgNode('path', {
         d: centerPath,
         fill: 'none',
@@ -558,31 +569,89 @@
       }),
     );
 
+    return parts;
+  }
+
+  function buildRope(rope, from, to) {
+    const group = svgNode('g', {
+      class: `rope rope--${rope.style}`,
+      'data-id': rope.id,
+    });
+    group.replaceChildren(...ropeChildren(rope, from, to));
     return group;
   }
 
+  /** 最近一次渲染的板数据：拖动中模型还没更新，用它兜底没有 DOM 的锚点 */
+  let lastBoard = null;
+  /** rope.id → 绳子数据 */
+  const ropeData = new Map();
+  /** rope.id → 它对应的 <g> */
+  const ropeGroups = new Map();
+  /** 对象 id（便签 / 图钉）→ 挂在它上面的绳子 id */
+  const ropesByAnchor = new Map();
+
   function renderRopes(ropes, board) {
+    lastBoard = board;
+    ropeData.clear();
+    ropeGroups.clear();
+    ropesByAnchor.clear();
+
     if (!ropesLayerEl) {
       return;
     }
 
-    const noteEls = new Map();
-    for (const el of Array.from(notesLayerEl.children)) {
-      const noteEl = /** @type {HTMLElement} */ (el);
-      noteEls.set(noteEl.dataset.id, noteEl);
-    }
-
     const fragment = document.createDocumentFragment();
     for (const rope of ropes) {
-      const from = anchorPoint(rope.from, board, noteEls);
-      const to = anchorPoint(rope.to, board, noteEls);
+      const from = anchorPoint(rope.from);
+      const to = anchorPoint(rope.to);
       if (!from || !to) {
         continue;
       }
-      fragment.appendChild(buildRope(rope, from, to));
+
+      const group = buildRope(rope, from, to);
+      fragment.appendChild(group);
+      ropeData.set(rope.id, rope);
+      ropeGroups.set(rope.id, group);
+
+      for (const anchor of [rope.from, rope.to]) {
+        const list = ropesByAnchor.get(anchor.id) ?? [];
+        list.push(rope.id);
+        ropesByAnchor.set(anchor.id, list);
+      }
     }
 
     ropesLayerEl.replaceChildren(fragment);
+  }
+
+  /**
+   * 拖动中让绳子跟手：只重算挂在被拖对象上的那几条，其余绳子完全不碰。
+   * 开销和「被拖动的绳子数」成正比，不是全量重绘。
+   */
+  function refreshRopesFor(ids) {
+    if (!ropesLayerEl || ids.size === 0) {
+      return;
+    }
+
+    const affected = new Set();
+    for (const id of ids) {
+      for (const ropeId of ropesByAnchor.get(id) ?? []) {
+        affected.add(ropeId);
+      }
+    }
+
+    for (const ropeId of affected) {
+      const group = ropeGroups.get(ropeId);
+      const rope = ropeData.get(ropeId);
+      if (!group || !rope) {
+        continue;
+      }
+      const from = anchorPoint(rope.from);
+      const to = anchorPoint(rope.to);
+      if (!from || !to) {
+        continue;
+      }
+      group.replaceChildren(...ropeChildren(rope, from, to));
+    }
   }
 
   /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
@@ -830,10 +899,18 @@
     const dx = worldX - drag.grabX - drag.noteLeft;
     const dy = worldY - drag.grabY - drag.noteTop;
 
+    const moved = new Set();
     for (const member of drag.group) {
       member.el.style.left = `${member.left + dx}px`;
       member.el.style.top = `${member.top + dy}px`;
+      const id = idOf(member.el);
+      if (id) {
+        moved.add(id);
+      }
     }
+
+    // 绳子立刻跟着动，而不是等提交后的整板重绘
+    refreshRopesFor(moved);
   }
 
   /** 收集这次拖动要一起移动的便签：按住的这张 + 选择集里其他便签 */
