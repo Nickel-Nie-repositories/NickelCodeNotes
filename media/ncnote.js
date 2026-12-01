@@ -36,6 +36,7 @@
   const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
   const tipEl = /** @type {HTMLElement} */ (document.getElementById('title-tip'));
+  const menuEl = /** @type {HTMLElement} */ (document.getElementById('menu'));
 
   /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
   const DEFAULT_GRID_CELL = 24;
@@ -96,7 +97,10 @@
   let dialogOpen = false;
   /** @type {{kind:'note', el:HTMLElement} | {kind:'title'} | null} */
   let dialogTarget = null;
-  let dialogOriginal = '';
+  /** 右键菜单是否打开 */
+  let menuOpen = false;
+  /** 新建便签后等待下一次渲染出现的 id（用于自动打开编辑弹窗） */
+  let pendingEditId = null;
   /** 元素 → 原始文本；元素每次重渲染会换新，所以随渲染重建 */
   const noteTexts = new WeakMap();
 
@@ -275,6 +279,9 @@
     boardName = payload.name;
     const board = payload.board;
 
+    // 重渲染会换掉元素，菜单里可能正引用着旧元素，先收起
+    hideMenu();
+
     if (payload.title) {
       titleStyle = payload.title;
     }
@@ -310,6 +317,17 @@
     }
     applyCamera();
     renderNotes(board.notes, payload.decoration ?? []);
+
+    // 刚新建的便签：等它出现后自动打开编辑弹窗
+    if (pendingEditId) {
+      const fresh = Array.from(notesLayerEl.children).find(
+        (el) => /** @type {HTMLElement} */ (el).dataset?.id === pendingEditId,
+      );
+      pendingEditId = null;
+      if (fresh) {
+        openEditor(/** @type {HTMLElement} */ (fresh));
+      }
+    }
 
     noteCount = board.notes.length;
     warningCount = (payload.warnings ?? []).length;
@@ -566,11 +584,154 @@
   dialogResetEl.addEventListener('click', () => resetEditor());
 
   window.addEventListener('keydown', (event) => {
-    if (dialogOpen && event.key === 'Escape') {
+    if (event.key !== 'Escape') {
+      return;
+    }
+
+    if (dialogOpen) {
       event.preventDefault();
       closeEditor();
+      return;
+    }
+
+    if (menuOpen) {
+      event.preventDefault();
+      hideMenu();
     }
   });
+
+  // ---------- 右键菜单 ----------
+
+  function hideMenu() {
+    if (!menuOpen) {
+      return;
+    }
+    menuOpen = false;
+    menuEl.hidden = true;
+    menuEl.replaceChildren();
+  }
+
+  /**
+   * @param {number} clientX
+   * @param {number} clientY
+   * @param {Array<{label: string, run: () => void}>} items
+   */
+  function showMenu(clientX, clientY, items) {
+    menuEl.replaceChildren(
+      ...items.map((item) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'menu__item';
+        button.setAttribute('role', 'menuitem');
+        button.textContent = item.label;
+        button.addEventListener('click', () => {
+          hideMenu();
+          item.run();
+        });
+        return button;
+      }),
+    );
+
+    // 先显示再量尺寸：贴边时向内收，避免菜单被裁掉
+    menuEl.hidden = false;
+    menuOpen = true;
+    menuEl.style.left = '0px';
+    menuEl.style.top = '0px';
+
+    const rect = menuEl.getBoundingClientRect();
+    const maxX = window.innerWidth - rect.width - 8;
+    const maxY = window.innerHeight - rect.height - 8;
+    menuEl.style.left = `${Math.max(8, Math.min(clientX, maxX))}px`;
+    menuEl.style.top = `${Math.max(8, Math.min(clientY, maxY))}px`;
+  }
+
+  /** 屏幕坐标 → 世界坐标 */
+  function screenToWorld(clientX, clientY) {
+    const rect = viewportEl.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - camera.x) / camera.zoom,
+      y: (clientY - rect.top - camera.y) / camera.zoom,
+    };
+  }
+
+  /** 把世界原点移到视口正中 */
+  function focusOrigin() {
+    animateCamera({
+      x: viewportEl.clientWidth / 2,
+      y: viewportEl.clientHeight / 2,
+      zoom: camera.zoom,
+    });
+  }
+
+  /** 在点击的位置新建一张空便签，创建后自动打开编辑弹窗 */
+  function createNoteAt(world) {
+    const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
+    const id =
+      cryptoApi && typeof cryptoApi.randomUUID === 'function'
+        ? cryptoApi.randomUUID()
+        : `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    pendingEditId = id;
+    vscode.postMessage({ type: 'addNote', id, x: world.x, y: world.y });
+  }
+
+  function removeNote(el) {
+    const id = el.dataset.id;
+    if (id) {
+      vscode.postMessage({ type: 'deleteNote', id });
+    }
+  }
+
+  viewportEl.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+
+    if (dialogOpen) {
+      return;
+    }
+
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (target.closest('.title')) {
+      hideMenu();
+      return;
+    }
+
+    const noteEl = target.closest('.note');
+    if (noteEl) {
+      showMenu(event.clientX, event.clientY, [
+        { label: '编辑', run: () => openEditor(noteEl) },
+        { label: '删除', run: () => removeNote(noteEl) },
+      ]);
+      return;
+    }
+
+    const world = screenToWorld(event.clientX, event.clientY);
+    showMenu(event.clientX, event.clientY, [
+      { label: '聚焦原点', run: () => focusOrigin() },
+      { label: '新建便签', run: () => createNoteAt(world) },
+    ]);
+  });
+
+  // 点菜单外面：只关菜单，不把这一下顺带传给画布
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!menuOpen) {
+        return;
+      }
+
+      const target = /** @type {HTMLElement} */ (event.target);
+      if (target && typeof target.closest === 'function' && target.closest('#menu')) {
+        return;
+      }
+
+      hideMenu();
+      event.stopPropagation();
+    },
+    true,
+  );
+
+  window.addEventListener('blur', hideMenu);
+  window.addEventListener('resize', hideMenu);
 
   // ---------- 交互：指针 ----------
 
@@ -701,6 +862,7 @@
       cancelAnimation();
       cancelFocusTimer();
       lastClick = null;
+      hideMenu();
 
       const rect = viewportEl.getBoundingClientRect();
       const px = event.clientX - rect.left;

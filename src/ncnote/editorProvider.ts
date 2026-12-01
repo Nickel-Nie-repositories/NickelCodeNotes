@@ -52,6 +52,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
   </div>
   <div id="hud"></div>
   <div id="error" hidden></div>
+  <div id="menu" class="menu" role="menu" hidden></div>
   <div id="dialog" class="dialog" hidden>
     <div id="dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -163,6 +164,18 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 弹窗提交：改写整页标题与简介（允许空字符串）
         if (message?.type === 'setTitle') {
           void updateTitle(document, message.text, message.description);
+          return;
+        }
+
+        // 画布右键：新建一张空便签
+        if (message?.type === 'addNote') {
+          void addNote(document, message.id, message.x, message.y);
+          return;
+        }
+
+        // 便签右键：删除
+        if (message?.type === 'deleteNote') {
+          void deleteNote(document, message.id);
         }
       },
     );
@@ -257,6 +270,86 @@ async function updateNote(
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */
+async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(
+    document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0),
+    `${JSON.stringify(raw, null, 2)}\n`,
+  );
+  await vscode.workspace.applyEdit(edit);
+}
+
+/**
+ * 画布右键新建便签。id 由页面生成并随消息带过来，
+ * 这样页面能在下一次渲染后立刻定位到新元素（用于自动打开编辑弹窗）。
+ */
+async function addNote(
+  document: vscode.TextDocument,
+  id: unknown,
+  x: unknown,
+  y: unknown,
+): Promise<void> {
+  if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (record.notes !== undefined && !Array.isArray(record.notes)) {
+    return;
+  }
+  if (!Array.isArray(record.notes)) {
+    record.notes = [];
+  }
+
+  const notes = record.notes as Array<Record<string, unknown>>;
+  if (notes.some((note) => note !== null && typeof note === 'object' && note.id === id)) {
+    return;
+  }
+
+  notes.push({ id, x: round1(x), y: round1(y), w: 220, color: 'yellow', text: '' });
+  await replaceRaw(document, record);
+}
+
+/** 便签右键删除 */
+async function deleteNote(document: vscode.TextDocument, id: unknown): Promise<void> {
+  if (typeof id !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { notes?: unknown }).notes)) {
+    return;
+  }
+
+  const record = raw as { notes: Array<Record<string, unknown>> };
+  const kept = record.notes.filter((note) => !(note !== null && typeof note === 'object' && note.id === id));
+  if (kept.length === record.notes.length) {
+    return;
+  }
+
+  record.notes = kept;
+  await replaceRaw(document, record);
 }
 
 /** 改写整页标题与简介；空字符串表示删掉对应字段 */
