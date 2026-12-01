@@ -170,14 +170,16 @@
             "grain",
             "fiber",
             "speckle",
-            "wood"
+            "wood",
+            "cork"
           ],
           "enumDescriptions": [
             "只有纯色",
             "细密噪点，像纸张的纤维",
             "横向细纹，像牛皮纸",
             "几团很淡的明暗，像旧纸",
-            "顺纹的深浅条纹 + 细颗粒"
+            "顺纹的深浅条纹 + 细颗粒",
+            "碎粒压制的公告板，无方向性"
           ],
           "default": "none",
           "scope": "application",

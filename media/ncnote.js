@@ -41,6 +41,9 @@
   /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
   const DEFAULT_GRID_CELL = 32;
   const DEFAULT_TEXTURE_SIZE = 16;
+  /** 纹理在屏幕上的尺寸范围：太小会摩尔纹，太大就没有质感了 */
+  const TEXTURE_MIN = 24;
+  const TEXTURE_MAX = 200;
   /** 缩放范围 */
   const MIN_ZOOM = 0.1;
   const MAX_ZOOM = 8;
@@ -126,13 +129,14 @@
 
   /**
    * 背景是两层瓦片：网格与纹理。
-   * 两层都锚在世界坐标里——尺寸随缩放、原点随平移，
-   * 否则纹理会像"贴在屏幕上的一层膜"，平移缩放时和画面脱节。
+   * 两层都锚在世界坐标里（原点 = 相机位移），网格尺寸随缩放；
+   * 纹理的屏幕尺寸夹在 24–200px，缩得很小或放得很大时都不至于糊成一片。
    */
   function updateBackgroundGeometry() {
     const zoom = camera.zoom;
     const cell = (background?.gridCell ?? DEFAULT_GRID_CELL) * zoom;
-    const texture = (background?.textureSize ?? DEFAULT_TEXTURE_SIZE) * zoom;
+    const rawTexture = (background?.textureSize ?? DEFAULT_TEXTURE_SIZE) * zoom;
+    const texture = Math.min(Math.max(rawTexture, TEXTURE_MIN), TEXTURE_MAX);
 
     viewportEl.style.backgroundSize = `${cell}px ${cell}px, ${texture}px ${texture}px`;
     viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px, ${camera.x}px ${camera.y}px`;

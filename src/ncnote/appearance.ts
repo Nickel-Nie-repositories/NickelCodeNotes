@@ -218,6 +218,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'fiber', label: '纤维', hint: '横向细纹，像牛皮纸' },
       { value: 'speckle', label: '斑驳', hint: '几团很淡的明暗，像旧纸' },
       { value: 'wood', label: '木纹', hint: '顺纹的深浅条纹 + 细颗粒' },
+      { value: 'cork', label: '软木', hint: '碎粒压制的公告板，无方向性' },
     ],
   },
   {
@@ -530,20 +531,59 @@ function textureImage(style: string, size: number): string {
       );
     case 'wood':
       return 'url("data:image/svg+xml,' + encodeURIComponent(woodTile(size)) + '")';
+    case 'cork':
+      return 'url("data:image/svg+xml,' + encodeURIComponent(corkTile(size)) + '")';
     default:
       return 'none';
   }
 }
 
+/** 把噪声的亮度当 alpha，并把 RGB 固定成纯黑/纯白 */
+const CORK_BLACK =
+  '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.33 0.33 0.33 0 0';
+const CORK_WHITE =
+  '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.33 0.33 0.33 0 0';
+
 /**
- * 木纹瓦片：一组顺纹深浅带 + 一层灰噪声。
+ * 软木瓦片：三层。
+ *   1. 深色碎粒：噪声 → 亮度转 alpha → discrete 量化成硬边小块；
+ *   2. 浅色碎粒：换个种子和频率，让深浅交错；
+ *   3. 低频大斑：压制时密度不均。
+ * 软木是无方向的颗粒，所以这里完全不用条纹。
+ */
+function corkTile(size: number): string {
+  const s = Math.max(size, 8);
+
+  const speck = (id: string, frequency: number, seed: number, matrix: string, levels: string): string =>
+    `<filter id="${id}" x="0" y="0" width="100%" height="100%">` +
+    `<feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="2" seed="${seed}" stitchTiles="stitch"/>` +
+    `<feColorMatrix type="matrix" values="${matrix}"/>` +
+    `<feComponentTransfer><feFuncA type="discrete" tableValues="${levels}"/></feComponentTransfer>` +
+    `</filter>`;
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` +
+    `<defs>` +
+    speck('corkDark', 0.35, 7, CORK_BLACK, '0 0 0 0.07 0.13 0.19') +
+    speck('corkLight', 0.55, 21, CORK_WHITE, '0 0 0 0.04 0.08 0.12') +
+    `<filter id="corkMottle"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="1" seed="3" stitchTiles="stitch"/>` +
+    `<feColorMatrix type="matrix" values="${CORK_BLACK}"/></filter>` +
+    `</defs>` +
+    `<rect width="${s}" height="${s}" filter="url(#corkDark)"/>` +
+    `<rect width="${s}" height="${s}" filter="url(#corkLight)"/>` +
+    `<rect width="${s}" height="${s}" filter="url(#corkMottle)" opacity="0.3"/>` +
+    `</svg>`
+  );
+}
+
+/**
+ * 木纹瓦片：一组顺纹深浅带 + 两层灰度噪声（大色斑 + 纤维）。
  * 首尾的暗带透明度相同，横向拼接不会出现接缝。
  */
 function woodTile(size: number): string {
   const s = Math.max(size, 8);
 
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` +
+  const gradient =
     `<defs>` +
     `<linearGradient id="g" x1="0" y1="0" x2="1" y2="0">` +
     `<stop offset="0" stop-color="#000" stop-opacity="0.14"/>` +
@@ -552,26 +592,47 @@ function woodTile(size: number): string {
     `<stop offset="0.7" stop-color="#000" stop-opacity="0.1"/>` +
     `<stop offset="1" stop-color="#000" stop-opacity="0.14"/>` +
     `</linearGradient>` +
-    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>` +
-    `<feColorMatrix type="saturate" values="0"/></filter>` +
     `</defs>` +
-    `<rect width="${s}" height="${s}" fill="url(#g)"/>` +
-    `<rect width="${s}" height="${s}" filter="url(#n)" opacity="0.05"/>` +
+    `<rect width="${s}" height="${s}" fill="url(#g)"/>`;
+
+  const noise = noiseRects(s, [
+    [1.5 / s, 0.05], // 大色斑：打散顺纹的规律
+    [8 / s, 0.035], // 纤维
+  ]);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` + gradient + noise + `</svg>`;
+}
+
+/** 颗粒：多倍频叠加，单个瓦片里就有粗/中/细三层，不容易被看出重复 */
+function grainSvg(size: number): string {
+  const s = Math.max(size, 8);
+  const layers: Array<[number, number]> = [
+    [2 / s, 0.05], // 粗：大块的明暗
+    [7 / s, 0.04], // 中：纸纤维
+    [18 / s, 0.03], // 细：颗粒感
+  ];
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` +
+    noiseRects(s, layers) +
     `</svg>`
   );
 }
 
-/** 颗粒：瓦片边长决定颗粒粗细（每块瓦片约 6 个噪声单元） */
-function grainSvg(size: number): string {
-  const frequency = (6 / Math.max(size, 4)).toFixed(3);
-
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">` +
-    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="2" stitchTiles="stitch"/>` +
-    `<feColorMatrix type="saturate" values="0"/></filter>` +
-    `<rect width="${size}" height="${size}" filter="url(#n)" opacity="0.08"/>` +
-    `</svg>`
-  );
+/**
+ * 一组灰度噪声层：每层用不同频率（互不成倍数），叠在一起后
+ * 最小公倍数很大，肉眼很难认出「同一块瓦片又来了」。
+ */
+function noiseRects(size: number, layers: Array<[number, number]>): string {
+  return layers
+    .map(
+      ([frequency, opacity], index) =>
+        `<filter id="n${index}">` +
+        `<feTurbulence type="fractalNoise" baseFrequency="${frequency.toFixed(3)}" numOctaves="1" stitchTiles="stitch"/>` +
+        `<feColorMatrix type="saturate" values="0"/></filter>` +
+        `<rect width="${size}" height="${size}" filter="url(#n${index})" opacity="${opacity}"/>`,
+    )
+    .join('');
 }
 
 /** 网格线的颜色：底色偏暗就用浅线，反之用深线 */
