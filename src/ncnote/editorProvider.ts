@@ -449,7 +449,7 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
     return;
   }
 
-  const record = raw as { notes?: unknown; pins?: unknown };
+  const record = raw as { notes?: unknown; pins?: unknown; ropes?: unknown };
   let changed = false;
 
   const keep = (list: unknown): unknown[] | undefined => {
@@ -467,6 +467,7 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
 
   const notes = keep(record.notes);
   const pins = keep(record.pins);
+  const ropes = keep(record.ropes);
   if (!changed) {
     return;
   }
@@ -476,6 +477,9 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
   }
   if (pins) {
     record.pins = pins;
+  }
+  if (ropes) {
+    record.ropes = ropes;
   }
   await replaceRaw(document, record);
 }

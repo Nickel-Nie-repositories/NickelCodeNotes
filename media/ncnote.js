@@ -260,11 +260,50 @@
     pinsLayerEl.replaceChildren(fragment);
   }
 
-  /** 在所有物体里按 id 找元素（便签 + 图钉） */
+  /**
+   * 元素的 class 列表。SVG 元素的 className 是 SVGAnimatedString，
+   * 不能当字符串用，所以统一走 getAttribute。
+   */
+  function classOf(el) {
+    if (el && typeof el.getAttribute === 'function') {
+      const attr = el.getAttribute('class');
+      if (attr !== null && attr !== undefined) {
+        return String(attr);
+      }
+    }
+    return String(el?.className ?? '');
+  }
+
+  function hasClass(el, name) {
+    return classOf(el).split(/\s+/).includes(name);
+  }
+
+  function isRope(el) {
+    return hasClass(el, 'rope');
+  }
+
+  /** 统一取 id：HTML 用 dataset，SVG 用 data-id 属性 */
+  function idOf(el) {
+    if (!el) {
+      return '';
+    }
+    if (el.dataset && el.dataset.id) {
+      return el.dataset.id;
+    }
+    if (typeof el.getAttribute === 'function') {
+      return el.getAttribute('data-id') ?? '';
+    }
+    return '';
+  }
+
+  /** 在所有物体里按 id 找元素（便签 / 图钉 / 绳子） */
   function findObject(id) {
-    for (const layer of [notesLayerEl, pinsLayerEl]) {
+    for (const layer of [notesLayerEl, pinsLayerEl, ropesLayerEl]) {
+      if (!layer) {
+        continue;
+      }
       for (const el of Array.from(layer.children)) {
-        if (/** @type {HTMLElement} */ (el).dataset.id === id) {
+        if (idOf(/** @type {HTMLElement} */ (el)) === id) {
           return /** @type {HTMLElement} */ (el);
         }
       }
@@ -272,8 +311,17 @@
     return null;
   }
 
-  /** 遍历所有可选对象（便签 + 图钉） */
+  /** 遍历所有可选对象（便签 + 图钉 + 绳子） */
   function allObjects() {
+    return [
+      ...Array.from(notesLayerEl.children),
+      ...Array.from(pinsLayerEl.children),
+      ...(ropesLayerEl ? Array.from(ropesLayerEl.children) : []),
+    ].map((el) => /** @type {HTMLElement} */ (el));
+  }
+
+  /** 只有便签和图钉能被拖动；绳子随两端的钉子走，不自己移动 */
+  function draggableObjects() {
     return [
       ...Array.from(notesLayerEl.children),
       ...Array.from(pinsLayerEl.children),
@@ -398,7 +446,10 @@
 
   function buildRope(rope, from, to) {
     const width = Math.max(1, Number(rope.width) || 5);
-    const group = svgNode('g', { class: `rope rope--${rope.style}` });
+    const group = svgNode('g', {
+      class: `rope rope--${rope.style}`,
+      'data-id': rope.id,
+    });
     const center = ropeCurve(from, to);
     const centerPath = polylinePath(center);
 
@@ -411,6 +462,19 @@
         'stroke-width': width * 1.4,
         'stroke-linecap': 'round',
         transform: 'translate(2 3)',
+      }),
+    );
+
+    // 命中区：透明的粗描边，绳子里只有它会响应指针事件
+    group.appendChild(
+      svgNode('path', {
+        d: centerPath,
+        class: 'rope__hit',
+        fill: 'none',
+        stroke: 'transparent',
+        'stroke-width': width + 14,
+        'stroke-linecap': 'round',
+        'pointer-events': 'stroke',
       }),
     );
 
@@ -775,10 +839,11 @@
   /** 收集这次拖动要一起移动的便签：按住的这张 + 选择集里其他便签 */
   function collectDragGroup(pressed) {
     const members = [];
-    const pressedId = pressed.dataset.id ?? '';
+    const pressedId = idOf(pressed);
 
-    for (const noteEl of allObjects()) {
-      const id = noteEl.dataset.id ?? '';
+    // 只收集便签和图钉：绳子跟着两端走，不参与整组平移
+    for (const noteEl of draggableObjects()) {
+      const id = idOf(noteEl);
       if (!id) {
         continue;
       }
@@ -811,7 +876,7 @@
     const moves = [];
 
     for (const member of group ?? []) {
-      const id = member.el.dataset.id;
+      const id = idOf(member.el);
       if (!id) {
         continue;
       }
@@ -833,14 +898,17 @@
   function applySelection() {
     const alive = new Set();
 
-    for (const noteEl of allObjects()) {
-      const id = noteEl.dataset.id ?? '';
+    for (const objectEl of allObjects()) {
+      const id = idOf(objectEl);
       const isSelected = id !== '' && selectedIds.has(id);
       if (isSelected) {
         alive.add(id);
-        noteEl.classList.add('note--selected');
+        objectEl.classList.add('is-selected');
+        objectEl.classList.add(isRope(objectEl) ? 'rope--selected' : 'note--selected');
       } else {
-        noteEl.classList.remove('note--selected');
+        objectEl.classList.remove('is-selected');
+        objectEl.classList.remove('note--selected');
+        objectEl.classList.remove('rope--selected');
       }
     }
 
@@ -939,8 +1007,8 @@
       if (box.right < left || box.left > left + width || box.bottom < top || box.top > top + height) {
         continue;
       }
-      if (noteEl.dataset.id) {
-        next.add(noteEl.dataset.id);
+      if (idOf(noteEl)) {
+        next.add(idOf(noteEl));
       }
     }
 
@@ -1229,6 +1297,26 @@
       return;
     }
 
+    const ropeEl = /** @type {HTMLElement} */ (target.closest('.rope'));
+    if (ropeEl) {
+      // 右键未选中的绳子：先只选它；右键已选中的，保持当前多选
+      const id = idOf(ropeEl);
+      if (id && !selectedIds.has(id)) {
+        selectOnly(id);
+      }
+
+      const items = [{ label: '删除', run: () => removeItems([id]) }];
+      if (selectedIds.size > 1) {
+        items.push({
+          label: `全部删除（${selectedIds.size} 项）`,
+          run: () => removeItems(Array.from(selectedIds)),
+        });
+      }
+
+      showMenu(event.clientX, event.clientY, items);
+      return;
+    }
+
     const pinEl = target.closest('.pin');
     if (pinEl) {
       // 右键未选中的图钉：先只选它；右键已选中的，保持当前多选
@@ -1353,6 +1441,7 @@
     pointer = { x: event.clientX, y: event.clientY };
 
     const target = /** @type {HTMLElement} */ (event.target);
+    const ropeEl = target.closest('.rope');
     const pinEl = target.closest('.pin');
     const noteEl = target.closest('.note');
     const gripEl = target.closest('.note__grip');
@@ -1364,8 +1453,8 @@
 
     drag = {
       pointerId: event.pointerId,
-      // 图钉 → 直接拖动；钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
-      kind: pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
+      // 绳子 → 只负责点选；图钉 → 直接拖动；钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
+      kind: ropeEl ? 'rope' : pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
@@ -1381,7 +1470,14 @@
       },
     };
 
-    if (pinEl) {
+    if (ropeEl) {
+      const ropeId = idOf(ropeEl);
+      if (additive) {
+        toggleSelected(ropeId);
+      } else if (!selectedIds.has(ropeId)) {
+        selectOnly(ropeId);
+      }
+    } else if (pinEl) {
       const pinId = pinEl.dataset.id ?? '';
       if (additive) {
         toggleSelected(pinId);
@@ -1466,7 +1562,7 @@
     }
 
     // 框选：选中态在拖动过程中就实时更新了，抬手时不用再做别的
-    if (kind === 'marquee' || kind === 'pan') {
+    if (kind === 'marquee' || kind === 'pan' || kind === 'rope') {
       return;
     }
 

@@ -872,6 +872,21 @@ body.is-dragging * {
   pointer-events: none;
 }
 
+/* 只有透明的命中区收事件；SVG 的 pointer-events 会继承，所以这根线自己打开 */
+.rope__hit {
+  cursor: pointer;
+}
+
+/* 悬停与选中：用投影做光晕，不影响描边本身 */
+.rope:hover {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.55));
+}
+
+.rope--selected {
+  filter:
+    drop-shadow(0 0 2px rgba(255, 214, 102, 0.95)) drop-shadow(0 0 7px rgba(255, 214, 102, 0.55));
+}
+
 /* ---------- 裸图钉 ---------- */
 
 /*
