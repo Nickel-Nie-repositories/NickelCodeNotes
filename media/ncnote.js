@@ -602,18 +602,24 @@
   }
 
   /**
-   * 框选矩形按屏幕坐标算，和每张便签的屏幕包围盒求相交。
-   * 用屏幕坐标而不是世界坐标：便签有旋转和缩放，getBoundingClientRect 直接给出最终外框。
+   * 框选矩形：起点存世界坐标，终点是当前指针的屏幕坐标。
+   * 之所以起点存世界坐标——拖到边缘时画面会平移，起点必须跟着内容一起走，
+   * 否则「最早被框住的便签」会从固定不动的起点那一侧溜出选区。
    */
   function updateMarquee(clientX, clientY) {
-    if (!drag || drag.kind !== 'marquee') {
+    if (!drag || drag.kind !== 'marquee' || !drag.startWorld) {
       return;
     }
 
-    const left = Math.min(drag.startX, clientX);
-    const top = Math.min(drag.startY, clientY);
-    const width = Math.abs(clientX - drag.startX);
-    const height = Math.abs(clientY - drag.startY);
+    const rect = viewportEl.getBoundingClientRect();
+    // 世界起点 → 当前屏幕位置
+    const anchorX = drag.startWorld.x * camera.zoom + camera.x + rect.left;
+    const anchorY = drag.startWorld.y * camera.zoom + camera.y + rect.top;
+
+    const left = Math.min(anchorX, clientX);
+    const top = Math.min(anchorY, clientY);
+    const width = Math.abs(clientX - anchorX);
+    const height = Math.abs(clientY - anchorY);
 
     // 太小说明只是点了一下空白，不要闪一个 1px 的框
     if (width < MARQUEE_MIN && height < MARQUEE_MIN) {
@@ -621,7 +627,6 @@
       return;
     }
 
-    const rect = viewportEl.getBoundingClientRect();
     marqueeEl.hidden = false;
     marqueeEl.style.left = `${left - rect.left}px`;
     marqueeEl.style.top = `${top - rect.top}px`;
@@ -999,8 +1004,7 @@
         grabY: 0,
         additive: false,
         baseSelection: new Set(),
-        startX: event.clientX,
-        startY: event.clientY,
+        startWorld: null,
       };
       viewportEl.setPointerCapture(event.pointerId);
       viewportEl.classList.add('is-panning');
@@ -1022,6 +1026,9 @@
     const titleEl = target.closest('.title');
     const additive = event.ctrlKey || event.metaKey;
 
+    // 框选起点要存世界坐标：拖到边缘时画面会平移，起点必须跟着内容走
+    const viewRect = viewportEl.getBoundingClientRect();
+
     drag = {
       pointerId: event.pointerId,
       // 钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
@@ -1035,8 +1042,10 @@
       grabY: 0,
       additive,
       baseSelection: additive ? new Set(selectedIds) : new Set(),
-      startX: event.clientX,
-      startY: event.clientY,
+      startWorld: {
+        x: (event.clientX - viewRect.left - camera.x) / camera.zoom,
+        y: (event.clientY - viewRect.top - camera.y) / camera.zoom,
+      },
     };
 
     if (noteEl && (drag.kind === 'drag' || drag.kind === 'note')) {
