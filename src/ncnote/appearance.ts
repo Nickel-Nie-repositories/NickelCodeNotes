@@ -25,7 +25,10 @@ export type AppearanceKey =
   | 'ropeStyle'
   | 'ropeColor'
   | 'ropeAccent'
-  | 'ropeWidth';
+  | 'ropeWidth'
+  | 'ropeCurve'
+  | 'ropeSag'
+  | 'ropeRough';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -421,6 +424,46 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 1,
     unit: 'px',
     default: 5,
+  },
+  {
+    kind: 'select',
+    section: '编织麻绳',
+    key: 'ropeCurve',
+    prefix: 'curve',
+    config: 'braid.curve',
+    title: '下垂曲线',
+    description: '绳子在中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实绳子在重力下的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '编织麻绳',
+    key: 'ropeSag',
+    config: 'braid.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂，越大越松垮。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '编织麻绳',
+    key: 'ropeRough',
+    config: 'braid.rough',
+    title: '毛糙度',
+    description: '用 feTurbulence 位移做出麻纤维的毛边，0 为光滑。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 35,
   },
 ];
 

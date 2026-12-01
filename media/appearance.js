@@ -29,6 +29,7 @@
   let titlePreview = null;
   let barePinPreview = null;
   let ropePreview = null;
+  let braidPreview = null;
 
   // ---------- 构建 ----------
 
@@ -88,6 +89,9 @@
     if (name === '绳子（默认）') {
       return 'rope';
     }
+    if (name === '编织麻绳') {
+      return 'braid';
+    }
     return 'title';
   }
 
@@ -128,6 +132,11 @@
       return;
     }
 
+    if (name === '编织麻绳') {
+      container.appendChild(buildBraidPreview());
+      return;
+    }
+
     const note = document.createElement('div');
     note.className = 'preview-note';
     const grip = document.createElement('span');
@@ -136,6 +145,90 @@
     note.appendChild(document.createTextNode('这是一张示例便签'));
     container.appendChild(note);
     notePreview = note;
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const key of Object.keys(attrs ?? {})) {
+      el.setAttribute(key, String(attrs[key]));
+    }
+    return el;
+  }
+
+  /** 编织麻绳示意图：一条垂下来的双色绳，毛糙度用同样的 feTurbulence 位移 */
+  function buildBraidPreview() {
+    const svg = svgEl('svg', { class: 'preview-braid', viewBox: '0 0 220 96' });
+
+    const defs = svgEl('defs', {});
+    const filter = svgEl('filter', {
+      id: 'preview-braid-rough',
+      x: '-20%',
+      y: '-20%',
+      width: '140%',
+      height: '140%',
+    });
+    filter.appendChild(
+      svgEl('feTurbulence', {
+        type: 'fractalNoise',
+        baseFrequency: '0.9',
+        numOctaves: '2',
+        seed: '7',
+        result: 'noise',
+      }),
+    );
+    const displacement = svgEl('feDisplacementMap', {
+      in: 'SourceGraphic',
+      in2: 'noise',
+      scale: '0',
+      xChannelSelector: 'R',
+      yChannelSelector: 'G',
+    });
+    filter.appendChild(displacement);
+    defs.appendChild(filter);
+    svg.appendChild(defs);
+
+    const group = svgEl('g', {});
+    const primary = svgEl('path', {
+      fill: 'none',
+      stroke: '#b98b5e',
+      'stroke-width': '9',
+      'stroke-linecap': 'round',
+    });
+    const accent = svgEl('path', {
+      fill: 'none',
+      stroke: '#7a5232',
+      'stroke-width': '4',
+      'stroke-linecap': 'round',
+      'stroke-dasharray': '7 6',
+    });
+    group.appendChild(primary);
+    group.appendChild(accent);
+    svg.appendChild(group);
+
+    braidPreview = { group, primary, accent, displacement };
+    return svg;
+  }
+
+  /** 预览用的下垂路径：和画板里同一套归一化形状 */
+  function braidPreviewPath(sagPercent, curve) {
+    const x0 = 16;
+    const x1 = 204;
+    const y = 34;
+    const sag = (Math.max(0, Math.min(100, Number(sagPercent) || 0)) / 100) * 32;
+    const parts = [];
+
+    for (let i = 0; i <= 24; i += 1) {
+      const s = i / 24;
+      const f =
+        curve === 'parabola'
+          ? 4 * s * (1 - s)
+          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
+      parts.push(`${i === 0 ? 'M' : 'L'}${(x0 + (x1 - x0) * s).toFixed(1)} ${(y + sag * f).toFixed(1)}`);
+    }
+
+    return parts.join('');
   }
 
   /** 一个控件 = 一行「标签 + 控件」，不建里层网格 */
@@ -328,6 +421,26 @@
     ropePreview.style.setProperty('--rope-width', `${values.ropeWidth}px`);
   }
 
+  function applyBraidPreview(values) {
+    if (!braidPreview) {
+      return;
+    }
+
+    const d = braidPreviewPath(values.ropeSag, values.ropeCurve);
+    braidPreview.primary.setAttribute('d', d);
+    braidPreview.accent.setAttribute('d', d);
+    braidPreview.primary.setAttribute('stroke', String(values.ropeColor ?? '#b98b5e'));
+    braidPreview.accent.setAttribute('stroke', String(values.ropeAccent ?? '#7a5232'));
+
+    const rough = Math.max(0, Math.min(100, Number(values.ropeRough) || 0));
+    if (rough > 0) {
+      braidPreview.displacement.setAttribute('scale', String(Math.round(rough * 0.05 * 10) / 10));
+      braidPreview.group.setAttribute('filter', 'url(#preview-braid-rough)');
+    } else {
+      braidPreview.group.setAttribute('filter', 'none');
+    }
+  }
+
   function sync() {
     applyNotePreview(state.values);
     applyNoteVars(state.values);
@@ -335,6 +448,7 @@
     applyTitlePreview();
     applyBarePinPreview(state.values);
     applyRopePreview(state.values);
+    applyBraidPreview(state.values);
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];

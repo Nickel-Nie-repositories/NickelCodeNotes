@@ -122,6 +122,8 @@
   let barePinStyle = 'round';
   /** 新建绳子时用的默认外观（来自「绳子（默认）」这组设置） */
   let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5 };
+  /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
+  let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
   let ropeMode = null;
   /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
@@ -433,23 +435,43 @@
     return { x, y: top + 3 };
   }
 
-  /** 二次曲线采样：中点略微下垂，像挂着的绳子 */
+  /** 归一化的下垂形状：s ∈ [0,1]，中点 1、两端 0 */
+  function sagShape(s) {
+    if (braidSettings.curve === 'parabola') {
+      return 4 * s * (1 - s);
+    }
+
+    // 悬链线：把 cosh 曲线归一化到中点垂度为 1
+    const k = 4.5;
+    const denominator = 1 - Math.cosh(k / 2);
+    return (Math.cosh(k * (s - 0.5)) - Math.cosh(k / 2)) / denominator;
+  }
+
+  /** 中心线采样：沿两点连线走，再按设置的下垂形状朝重力方向偏移 */
   function ropeCurve(from, to) {
     const dist = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    const sag = Math.min(70, dist * 0.09);
-    const cx = (from.x + to.x) / 2;
-    const cy = (from.y + to.y) / 2 + sag;
+    const ux = (to.x - from.x) / dist;
+    const uy = (to.y - from.y) / dist;
+
+    // 法线取朝下的一侧：绳子总是往下垂
+    let nx = -uy;
+    let ny = ux;
+    if (ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+
+    const maxSag = Math.min(140, dist * 0.22);
+    const sag = maxSag * ((Number(braidSettings.sag) || 0) / 100);
     const steps = Math.max(24, Math.round(dist / 6));
     const points = [];
 
     for (let i = 0; i <= steps; i += 1) {
-      const t = i / steps;
-      const a = (1 - t) * (1 - t);
-      const b = 2 * (1 - t) * t;
-      const c = t * t;
+      const s = i / steps;
+      const offset = sag * sagShape(s);
       points.push({
-        x: a * from.x + b * cx + c * to.x,
-        y: a * from.y + b * cy + c * to.y,
+        x: from.x + ux * dist * s + nx * offset,
+        y: from.y + uy * dist * s + ny * offset,
       });
     }
 
@@ -461,8 +483,9 @@
    * 描边后边缘是波浪的，而不是一根直筒——这是麻绳质感的关键。
    */
   function ropeZigzag(points, width) {
-    const amp = width * 0.3;
-    const step = Math.max(3, width * 1.05);
+    // 腿长 > 绳宽：每段斜边足够宽，叠起来才是圆柱而不是一条细 Z
+    const amp = width * 0.15;
+    const step = Math.max(4, width * 1.5);
     const verts = [{ x: points[0].x, y: points[0].y }];
     let sign = 1;
     let total = 0;
@@ -583,8 +606,47 @@
       (i % 2 === 0 ? even : odd).push(seg);
     }
 
-    const strokeWidth = Math.max(1, width * 0.66);
-    parts.push(
+    // 描边比振幅宽很多：整体是一根圆柱，边缘只留两股绳交替的轻微起伏
+    const strokeWidth = Math.max(1, width * 0.8);
+
+    // 毛糙度：用 feTurbulence 位移把两股绳的边揉毛（只在编织麻绳上）
+    const rough = Math.max(0, Math.min(100, Number(braidSettings.rough) || 0));
+    const strands = svgNode('g', {});
+
+    if (rough > 0) {
+      const filterId = `rope-rough-${String(rope.id).replace(/[^\w-]/g, '')}`;
+      const defs = svgNode('defs', {});
+      const filter = svgNode('filter', {
+        id: filterId,
+        x: '-20%',
+        y: '-20%',
+        width: '140%',
+        height: '140%',
+      });
+      filter.appendChild(
+        svgNode('feTurbulence', {
+          type: 'fractalNoise',
+          baseFrequency: '0.9',
+          numOctaves: '2',
+          seed: '7',
+          result: 'noise',
+        }),
+      );
+      filter.appendChild(
+        svgNode('feDisplacementMap', {
+          in: 'SourceGraphic',
+          in2: 'noise',
+          scale: String(Math.round((rough / 100) * width * 1.4 * 100) / 100),
+          xChannelSelector: 'R',
+          yChannelSelector: 'G',
+        }),
+      );
+      defs.appendChild(filter);
+      parts.push(defs);
+      strands.setAttribute('filter', `url(#${filterId})`);
+    }
+
+    strands.appendChild(
       svgNode('path', {
         d: odd.join(''),
         fill: 'none',
@@ -594,7 +656,7 @@
         'stroke-linejoin': 'round',
       }),
     );
-    parts.push(
+    strands.appendChild(
       svgNode('path', {
         d: even.join(''),
         fill: 'none',
@@ -604,6 +666,7 @@
         'stroke-linejoin': 'round',
       }),
     );
+    parts.push(strands);
 
     // 上沿高光：让绳股看起来是圆的而不是扁带
     parts.push(
@@ -1179,6 +1242,13 @@
         color: payload.rope.color ?? ropeDefaults.color,
         accent: payload.rope.accent ?? ropeDefaults.accent,
         width: payload.rope.width ?? ropeDefaults.width,
+      };
+    }
+    if (payload.braid) {
+      braidSettings = {
+        curve: payload.braid.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.braid.sag) ? payload.braid.sag : braidSettings.sag,
+        rough: Number.isFinite(payload.braid.rough) ? payload.braid.rough : braidSettings.rough,
       };
     }
     renderNotes(board.notes, payload.decoration ?? []);

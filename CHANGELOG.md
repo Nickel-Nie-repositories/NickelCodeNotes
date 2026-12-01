@@ -57,6 +57,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 绳子创建改为「拽着走」：点第一个图钉后会出现一条半透明预览绳子跟着鼠标，点第二个图钉固定；`Esc` / 右键 / 点空白取消。
 - 修复：绳子模式下鼠标移到便签的图钉上会冒出小手光标（`.note__grip` 自带 `grab`），改为隐藏 `#viewport.is-rope-mode *` 的所有后代光标。
 - 绳子模式去掉候选图钉的黄色圆点（光标变化本身已经足够提示）；两端是同一图钉或两个图钉坐标重合的退化绳子不再创建；同一对图钉之间只保留一条绳子，新的覆盖旧的（正反方向都算），规则实现在 `format.ts` 的 `upsertRope()` 里并有单测。
+- 新增外观分组「编织麻绳」：下垂曲线（悬链线 / 抛物线）、下垂程度（0 = 绷直）、毛糙度（`feTurbulence` + `feDisplacementMap` 位移，0 = 光滑）。麻绳的中心线改为按设置采样，毛边用每根绳子自带的 SVG 滤镜实现。
+- 麻绳比例调整：折线腿长从 1.05×宽加到 1.5×宽、振幅从 0.3×宽收到 0.15×宽、描边从 0.66×宽加到 0.8×宽，整体轮廓≈绳宽，读起来是一根带轻微起伏的圆柱而不是细 Z 字。外观面板里的绳子预览也放大了（线宽 ×2.4、麻绳示意图高 150px）。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

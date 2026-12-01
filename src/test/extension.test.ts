@@ -73,6 +73,9 @@ suite('外观设置', () => {
         'ropeColor',
         'ropeAccent',
         'ropeWidth',
+        'ropeCurve',
+        'ropeSag',
+        'ropeRough',
       ],
     );
   });

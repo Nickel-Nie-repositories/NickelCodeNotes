@@ -73,6 +73,7 @@
 绳子画在一层 SVG 里，坐标就是世界坐标（`#ropes-layer` 只有 1px 视口，靠 `overflow: visible` 画出去），所以平移缩放跟着画面走。
 两端必须挂在图钉上：`{ kind: "pin" }` 是裸图钉，`{ kind: "note" }` 是便签顶部那颗（胶带、活页环也当伪图钉用）。
 麻绳不是一根圆柱：中心线按弧长切成小段、左右交替偏移成之字形再描边，奇偶段交替用主色和辅色，所以**边缘是波浪的**，看起来才像绳子。
+下垂形状由「编织麻绳」这组设置决定：悬链线或抛物线、下垂程度（0 绷直）、以及用 `feTurbulence` + `feDisplacementMap` 做的毛边。
 拖动便签或图钉时，绳子会**实时跟着端点走**：渲染时建了「对象 id → 挂在它上面的绳子」索引，拖动中只重算受影响的几条，其余绳子不动。
 重绘本身还做了 rAF 合并——`pointermove` 可能来自 1000Hz 的鼠标，但一帧只按最后的位置算一次；松手前会先把最后一次位置补上，保证提交的坐标不落后于指针。
 保存走 `setText` 消息，空文本也会被保存（空便签是有意义的状态）。
@@ -97,6 +98,9 @@
 | `nickelCodeNotes.rope.color` | 绳子主色调（取色器） | `#b98b5e` |
 | `nickelCodeNotes.rope.accent` | 绳子辅色调（取色器） | `#7a5232` |
 | `nickelCodeNotes.rope.width` | 2–20 世界单位（滑块） | `5` |
+| `nickelCodeNotes.braid.curve` | `catenary` 悬链线 / `parabola` 抛物线（编织麻绳的下垂形状） | `catenary` |
+| `nickelCodeNotes.braid.sag` | 0–100%（0 = 绷直） | `45` |
+| `nickelCodeNotes.braid.rough` | 0–100%（feTurbulence 位移强度，0 = 光滑） | `35` |
 | `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
 | `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
 | `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |
