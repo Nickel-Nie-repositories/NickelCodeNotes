@@ -79,6 +79,7 @@
 条带则是另一套：一层光滑薄带（主色）+ 两条窄边（**辅色**）+ 沿扭转摆动的高光；带宽沿长度轻微变化（0.72–1.28 倍），看起来像被拧过一个角度，光泽度控制高光强度。
 锁链是一串沿中心线排布的椭圆环，**主色与辅色交替**、相邻环一大一小并在环心处重叠，环会跟着绳子方向旋转，所以下垂看起来是环环相扣的。
 拖动便签或图钉时，绳子会**实时跟着端点走**：渲染时建了「对象 id → 挂在它上面的绳子」索引，拖动中只重算受影响的几条，其余绳子不动。
+打开「抖动」后，被拖动的绳子会先经过物理层：`spring` 用一个阻尼弹簧给整根绳子加惯性（被拽时抖两下），`chain` 把它切成 6–28 个质点做 Verlet + 距离约束（抖动沿绳子传）。物理只写画面不写文件，静止后自动退回解析曲线并停止 rAF 循环。
 重绘本身还做了 rAF 合并——`pointermove` 可能来自 1000Hz 的鼠标，但一帧只按最后的位置算一次；松手前会先把最后一次位置补上，保证提交的坐标不落后于指针。
 保存走 `setText` 消息，空文本也会被保存（空便签是有意义的状态）。
 
@@ -102,6 +103,7 @@
 | `nickelCodeNotes.rope.color` | 绳子主色调（取色器） | `#b98b5e` |
 | `nickelCodeNotes.rope.accent` | 绳子辅色调（取色器） | `#7a5232` |
 | `nickelCodeNotes.rope.width` | 2–20 世界单位（滑块） | `5` |
+| `nickelCodeNotes.rope.physics` | `none` 无 / `spring` 阻尼弹簧 / `chain` 质点链（拖动时的抖动） | `spring` |
 | `nickelCodeNotes.braid.curve` | `catenary` 悬链线 / `parabola` 抛物线（编织麻绳的下垂形状） | `catenary` |
 | `nickelCodeNotes.braid.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.braid.rough` | 0–100%（feTurbulence 位移强度，0 = 光滑） | `35` |

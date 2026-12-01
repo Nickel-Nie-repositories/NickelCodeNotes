@@ -112,6 +112,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             color: appearance.ropeColor,
             accent: appearance.ropeAccent,
             width: appearance.ropeWidth,
+            physics: appearance.ropePhysics,
           },
           braid: {
             curve: appearance.ropeCurve,
@@ -145,6 +146,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             color: appearance.ropeColor,
             accent: appearance.ropeAccent,
             width: appearance.ropeWidth,
+            physics: appearance.ropePhysics,
           },
           braid: {
             curve: appearance.ropeCurve,

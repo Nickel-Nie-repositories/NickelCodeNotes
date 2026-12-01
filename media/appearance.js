@@ -29,6 +29,7 @@
   let titlePreview = null;
   let barePinPreview = null;
   let ropePreview = null;
+  let ropePreviewLine = null;
   let braidPreview = null;
   let ribbonPreview = null;
   let chainPreview = null;
@@ -137,6 +138,7 @@
       rope.appendChild(line);
       container.appendChild(rope);
       ropePreview = rope;
+      ropePreviewLine = line;
       return;
     }
 
@@ -352,7 +354,13 @@
         select.appendChild(item);
       }
 
-      select.addEventListener('change', () => commit(control.key, select.value));
+      select.addEventListener('change', () => {
+      commit(control.key, select.value);
+      // 选了抖动方式就抖一下上面的示意图，直观看看效果
+      if (control.key === 'ropePhysics') {
+        playRopeWobble(select.value);
+      }
+    });
       row.appendChild(select);
       refs.set(control.key, { control, input: select, valueEl: label });
       return row;
@@ -504,6 +512,28 @@
     }
     const style = values.barePinStyle === 'thumbtack' ? 'thumbtack' : 'round';
     barePinPreview.className = `preview-bare-pin preview-bare-pin--${style}`;
+  }
+
+  let wobbleTimer = null;
+
+  /** 切换抖动方式时，让上面的示意图抖一下 */
+  function playRopeWobble(mode) {
+    if (!ropePreviewLine || mode === 'none') {
+      return;
+    }
+
+    ropePreviewLine.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
+    // 强制回流一次，动画才能从头重播
+    void ropePreviewLine.offsetWidth;
+    ropePreviewLine.classList.add(mode === 'chain' ? 'is-wobbling-chain' : 'is-wobbling-spring');
+
+    if (wobbleTimer) {
+      clearTimeout(wobbleTimer);
+    }
+    wobbleTimer = setTimeout(() => {
+      wobbleTimer = null;
+      ropePreviewLine.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
+    }, 900);
   }
 
   function applyRopePreview(values) {

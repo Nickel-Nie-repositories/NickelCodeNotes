@@ -26,6 +26,7 @@ export type AppearanceKey =
   | 'ropeColor'
   | 'ropeAccent'
   | 'ropeWidth'
+  | 'ropePhysics'
   | 'ropeCurve'
   | 'ropeSag'
   | 'ropeRough'
@@ -444,6 +445,21 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 1,
     unit: 'px',
     default: 5,
+  },
+  {
+    kind: 'select',
+    section: '绳子（默认）',
+    key: 'ropePhysics',
+    prefix: 'phys',
+    config: 'rope.physics',
+    title: '抖动',
+    description: '拖动图钉时绳子怎么跟着晃。无 = 完全解析、最省。',
+    default: 'spring',
+    options: [
+      { value: 'none', label: '无', hint: '刚性跟随，没有惯性' },
+      { value: 'spring', label: '阻尼弹簧', hint: '整根绳子像一根弹簧，被拽时抖两下' },
+      { value: 'chain', label: '质点链', hint: '切成小段逐段模拟，抖动会沿着绳子传' },
+    ],
   },
   {
     kind: 'select',

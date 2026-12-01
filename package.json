@@ -278,6 +278,22 @@
           "scope": "application",
           "description": "绳子的粗细（世界单位），会随画板缩放。"
         },
+        "nickelCodeNotes.rope.physics": {
+          "type": "string",
+          "default": "spring",
+          "scope": "application",
+          "enum": [
+            "none",
+            "spring",
+            "chain"
+          ],
+          "enumDescriptions": [
+            "刚性跟随，没有惯性",
+            "整根绳子像一根弹簧，被拽时抖两下",
+            "切成小段逐段模拟，抖动会沿着绳子传"
+          ],
+          "description": "拖动图钉时绳子的抖动方式。"
+        },
         "nickelCodeNotes.braid.curve": {
           "type": "string",
           "default": "catenary",

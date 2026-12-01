@@ -121,7 +121,7 @@
   /** 裸图钉当前样式：round / thumbtack */
   let barePinStyle = 'round';
   /** 新建绳子时用的默认外观（来自「绳子（默认）」这组设置） */
-  let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5 };
+  let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5, physics: 'spring' };
   /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
   let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
   /** 条带的形状与光泽（来自「条带」这组设置） */
@@ -546,10 +546,10 @@
   }
 
   /** 一条绳子的全部图元（不含外层 <g>）；拖动时整组替换即可 */
-  function ropeChildren(rope, from, to) {
+  function ropeChildren(rope, from, to, centerOverride) {
     const width = Math.max(1, Number(rope.width) || 5);
     const parts = [];
-    const center = ropeCurve(from, to, curveConfigFor(rope.style));
+    const center = centerOverride ?? ropeCurve(from, to, curveConfigFor(rope.style));
     const centerPath = polylinePath(center);
 
     // 影子：同一根线偏移一点、画得粗一点。锁链的环之间有缝，垫一条实线会露出来
@@ -862,10 +862,11 @@
     return parts;
   }
 
-  /** 一条绳子的包围盒（含描边和投影的余量） */  function ropeBox(rope, from, to) {
+  /** 一条绳子的包围盒（含描边和投影的余量） */
+  function ropeBox(rope, from, to, centerOverride) {
     const width = Math.max(1, Number(rope.width) || 5);
     const pad = width * 1.8 + 10;
-    const center = ropeCurve(from, to, curveConfigFor(rope.style));
+    const center = centerOverride ?? ropeCurve(from, to, curveConfigFor(rope.style));
 
     let minX = Infinity;
     let minY = Infinity;
@@ -887,8 +888,8 @@
   }
 
   /** 把几何（包围盒 + 图元）写进一个绳子元素；建和更新共用 */
-  function applyRopeGeometry(el, rope, from, to) {
-    const box = ropeBox(rope, from, to);
+  function applyRopeGeometry(el, rope, from, to, centerOverride) {
+    const box = ropeBox(rope, from, to, centerOverride);
     if (
       !Number.isFinite(box.x) ||
       !Number.isFinite(box.y) ||
@@ -907,7 +908,7 @@
     el.style.top = `${num(box.y)}px`;
     el.style.width = `${num(box.w)}px`;
     el.style.height = `${num(box.h)}px`;
-    el.replaceChildren(...ropeChildren(rope, from, to));
+    el.replaceChildren(...ropeChildren(rope, from, to, centerOverride));
   }
 
   function buildRope(rope, from, to) {
@@ -933,6 +934,9 @@
     ropeData.clear();
     ropeGroups.clear();
     ropesByAnchor.clear();
+    // 整板重建了，之前的物理状态全部作废
+    physicsStates.clear();
+    stopPhysicsLoop();
 
     if (!ropesLayerEl) {
       return;
@@ -988,8 +992,234 @@
       if (!from || !to) {
         continue;
       }
-      // 端点变了 → 包围盒和路径都要重算
-      applyRopeGeometry(group, rope, from, to);
+
+      // 关掉物理时直接按解析曲线重算
+      if (ropeDefaults.physics === 'none') {
+        applyRopeGeometry(group, rope, from, to);
+        continue;
+      }
+
+      // 打开物理：把这条绳子交给物理循环，由它逐帧重建几何
+      if (!physicsStates.has(ropeId)) {
+        if (physicsStates.size >= MAX_SIMULATED) {
+          applyRopeGeometry(group, rope, from, to);
+          continue;
+        }
+        physicsStates.set(ropeId, makePhysicsState(rope, from, to));
+      }
+      physicsStates.get(ropeId).lastKick = performance.now();
+      startPhysicsLoop();
+    }
+  }
+
+  // ---------- 绳子物理：只在被拖动时运行 ----------
+
+  /** 同时模拟的绳子上限，避免一次拖一大片时掉帧 */
+  const MAX_SIMULATED = 40;
+
+  /** ropeId → 物理状态 */
+  const physicsStates = new Map();
+  let physicsFrame = 0;
+  let physicsLast = 0;
+
+  /** 一维阻尼弹簧：整体的惯性与回弹 */
+  function makeSpring() {
+    let x = 0;
+    let v = 0;
+    return {
+      get value() {
+        return x;
+      },
+      get settled() {
+        return Math.abs(x) < 0.08 && Math.abs(v) < 0.8;
+      },
+      kick(impulse) {
+        v += impulse;
+      },
+      step(dt) {
+        const stiffness = 90;
+        const damping = 11;
+        v += (-stiffness * x - damping * v) * dt;
+        x += v * dt;
+      },
+    };
+  }
+
+  function makePhysicsState(rope, from, to) {
+    const base = { lastKick: performance.now(), from: { ...from }, to: { ...to } };
+
+    if (ropeDefaults.physics === 'chain') {
+      const analytic = ropeCurve(from, to, curveConfigFor(rope.style));
+      const dist = Math.hypot(to.x - from.x, to.y - from.y);
+      const count = Math.max(6, Math.min(28, Math.round(dist / 36)));
+      const chain = [];
+
+      for (let i = 0; i < count; i += 1) {
+        const point = analytic[Math.round((i / (count - 1)) * (analytic.length - 1))];
+        chain.push({
+          x: point.x,
+          y: point.y,
+          px: point.x,
+          py: point.y,
+          pinned: i === 0 || i === count - 1,
+        });
+      }
+
+      const rest = [];
+      for (let i = 0; i < count - 1; i += 1) {
+        rest.push(Math.hypot(chain[i + 1].x - chain[i].x, chain[i + 1].y - chain[i].y));
+      }
+
+      return { ...base, mode: 'chain', chain, rest };
+    }
+
+    return { ...base, mode: 'spring', sag: makeSpring(), sway: makeSpring() };
+  }
+
+  /** 推进一帧，返回中心线点与「是否已经静止」 */
+  function stepPhysics(state, rope, from, to, dt) {
+    const analytic = ropeCurve(from, to, curveConfigFor(rope.style));
+
+    if (state.mode === 'spring') {
+      const dx = (from.x - state.from.x + (to.x - state.to.x)) / 2;
+      const dy = (from.y - state.from.y + (to.y - state.to.y)) / 2;
+
+      if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
+        state.sag.kick(dy * 3.2);
+        state.sway.kick(dx * 3.2);
+      }
+
+      state.from = { ...from };
+      state.to = { ...to };
+      state.sag.step(dt);
+      state.sway.step(dt);
+
+      const points = analytic.map((point, index) => {
+        const s = index / (analytic.length - 1);
+        const bump = 4 * s * (1 - s);
+        return { x: point.x + state.sway.value * bump, y: point.y + state.sag.value * bump };
+      });
+
+      return { points, settled: state.sag.settled && state.sway.settled };
+    }
+
+    const chain = state.chain;
+    const count = chain.length;
+
+    // 两端钉死在锚点上，其余点朝解析曲线软拉
+    for (let i = 0; i < count; i += 1) {
+      const node = chain[i];
+      if (i === 0) {
+        node.x = from.x;
+        node.y = from.y;
+        node.px = from.x;
+        node.py = from.y;
+        continue;
+      }
+      if (i === count - 1) {
+        node.x = to.x;
+        node.y = to.y;
+        node.px = to.x;
+        node.py = to.y;
+        continue;
+      }
+      const target = analytic[Math.round((i / (count - 1)) * (analytic.length - 1))];
+      node.tx = target.x;
+      node.ty = target.y;
+    }
+
+    const limit = Math.min(dt, 1 / 30);
+    let maxSpeed = 0;
+
+    for (const node of chain) {
+      if (node.pinned) {
+        continue;
+      }
+      const vx = (node.x - node.px) * 0.9;
+      const vy = (node.y - node.py) * 0.9;
+      node.px = node.x;
+      node.py = node.y;
+      node.x += vx + (node.tx - node.x) * 0.06;
+      node.y += vy + (node.ty - node.y) * 0.06;
+      maxSpeed = Math.max(maxSpeed, Math.hypot(vx, vy));
+    }
+
+    // 距离约束：迭代几次把相邻点拉回原长，抖动才会沿绳子传
+    for (let iter = 0; iter < 6; iter += 1) {
+      for (let i = 0; i < count - 1; i += 1) {
+        const a = chain[i];
+        const b = chain[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const diff = ((d - state.rest[i]) / d) * 0.5;
+        const ox = dx * diff;
+        const oy = dy * diff;
+        if (!a.pinned) {
+          a.x += ox;
+          a.y += oy;
+        }
+        if (!b.pinned) {
+          b.x -= ox;
+          b.y -= oy;
+        }
+      }
+    }
+
+    return {
+      points: chain.map((node) => ({ x: node.x, y: node.y })),
+      settled: maxSpeed < 0.4,
+    };
+  }
+
+  function startPhysicsLoop() {
+    if (physicsFrame) {
+      return;
+    }
+    physicsLast = 0;
+    physicsFrame = requestAnimationFrame(physicsTick);
+  }
+
+  function stopPhysicsLoop() {
+    if (physicsFrame) {
+      cancelAnimationFrame(physicsFrame);
+      physicsFrame = 0;
+    }
+    physicsLast = 0;
+  }
+
+  function physicsTick(now) {
+    physicsFrame = 0;
+    const dt = physicsLast ? Math.min((now - physicsLast) / 1000, 0.05) : 1 / 60;
+    physicsLast = now;
+
+    for (const [ropeId, state] of Array.from(physicsStates)) {
+      const rope = ropeData.get(ropeId);
+      const group = ropeGroups.get(ropeId);
+      if (!rope || !group) {
+        physicsStates.delete(ropeId);
+        continue;
+      }
+
+      const from = anchorPoint(rope.from);
+      const to = anchorPoint(rope.to);
+      if (!from || !to) {
+        physicsStates.delete(ropeId);
+        continue;
+      }
+
+      const result = stepPhysics(state, rope, from, to, dt);
+      applyRopeGeometry(group, rope, from, to, result.points);
+
+      // 停手一段时间并且已经静止：收尾回解析曲线，退出模拟
+      if (result.settled && now - state.lastKick > 250) {
+        applyRopeGeometry(group, rope, from, to);
+        physicsStates.delete(ropeId);
+      }
+    }
+
+    if (physicsStates.size > 0) {
+      startPhysicsLoop();
     }
   }
 
@@ -1421,6 +1651,7 @@
         color: payload.rope.color ?? ropeDefaults.color,
         accent: payload.rope.accent ?? ropeDefaults.accent,
         width: payload.rope.width ?? ropeDefaults.width,
+        physics: payload.rope.physics ?? ropeDefaults.physics,
       };
     }
     if (payload.braid) {
