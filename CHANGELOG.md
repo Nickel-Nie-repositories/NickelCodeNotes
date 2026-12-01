@@ -54,6 +54,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 绳子改成「每条绳子一个自带包围盒的 `<svg>`」：不再依赖大画布 SVG 的视口裁剪行为，元素尺寸就是绳子外框，缩放平移照旧跟随。
 - 新建绳子后若 1.5 秒内没收到写回，或外壳没有下发绳子默认值，底部会提示「扩展宿主可能还是旧版本，请重启」。
 - 修复：`chain` / `ribbon` 两种样式里残留了旧的 `return group;`，导致渲染时抛 `ReferenceError`，进而整块绳子层不更新（连样例里的麻绳也一起消失）并误报「绳子没有写进文件」。现在三种样式都能正常渲染。
+- 绳子创建改为「拽着走」：点第一个图钉后会出现一条半透明预览绳子跟着鼠标，点第二个图钉固定；`Esc` / 右键 / 点空白取消。
+- 修复：绳子模式下鼠标移到便签的图钉上会冒出小手光标（`.note__grip` 自带 `grab`），改为隐藏 `#viewport.is-rope-mode *` 的所有后代光标。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

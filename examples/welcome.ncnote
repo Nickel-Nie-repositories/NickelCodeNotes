@@ -18,16 +18,16 @@
     },
     {
       "id": "c9b95d53-11da-467e-82f5-9a41e135b811",
-      "x": 419,
-      "y": 59,
+      "x": 402,
+      "y": 39,
       "w": 240,
       "color": "pink",
       "text": "一个小方块 = 一条便签\n\nx / y 是左上角的世界坐标；\nw 是宽度；\n高度由文字自动撑开。"
     },
     {
       "id": "d726c05c-e454-41b2-a66a-7a12e761264d",
-      "x": 787,
-      "y": 69,
+      "x": 773,
+      "y": 44,
       "w": 220,
       "color": "blue",
       "text": "color 可选：\nyellow / pink / blue\ngreen / purple / gray"
@@ -60,8 +60,13 @@
   "pins": [
     {
       "id": "553af74a-67d5-451b-bc6b-ef36c471a883",
-      "x": 1026,
-      "y": -44
+      "x": 930,
+      "y": -89
+    },
+    {
+      "id": "643e71b3-2501-4062-8261-6a02775de3e4",
+      "x": 51.6,
+      "y": -224.2
     }
   ],
   "ropes": [
@@ -79,6 +84,66 @@
       "color": "#b98b5e",
       "accent": "#7a5232",
       "width": 5
+    },
+    {
+      "id": "20b59eb3-ef9e-416d-8e85-dbbce07e991f",
+      "from": {
+        "kind": "note",
+        "id": "410da036-10a3-4af7-b272-ffbc0eb7ce6f"
+      },
+      "to": {
+        "kind": "pin",
+        "id": "553af74a-67d5-451b-bc6b-ef36c471a883"
+      },
+      "style": "chain",
+      "color": "#b98b5e",
+      "accent": "#7a5232",
+      "width": 8
+    },
+    {
+      "id": "9992d1c7-1a30-475d-902e-a98a0407a4db",
+      "from": {
+        "kind": "note",
+        "id": "c9b95d53-11da-467e-82f5-9a41e135b811"
+      },
+      "to": {
+        "kind": "note",
+        "id": "410da036-10a3-4af7-b272-ffbc0eb7ce6f"
+      },
+      "style": "chain",
+      "color": "#b98b5e",
+      "accent": "#7a5232",
+      "width": 8
+    },
+    {
+      "id": "02cb839c-6e42-4f19-9198-20c536628f75",
+      "from": {
+        "kind": "note",
+        "id": "410da036-10a3-4af7-b272-ffbc0eb7ce6f"
+      },
+      "to": {
+        "kind": "note",
+        "id": "875b47e9-a493-4fd5-a74e-0f1064e2d578"
+      },
+      "style": "chain",
+      "color": "#b98b5e",
+      "accent": "#7a5232",
+      "width": 8
+    },
+    {
+      "id": "e43fb8e2-7187-4b76-9077-15c837bc46a5",
+      "from": {
+        "kind": "pin",
+        "id": "643e71b3-2501-4062-8261-6a02775de3e4"
+      },
+      "to": {
+        "kind": "pin",
+        "id": "553af74a-67d5-451b-bc6b-ef36c471a883"
+      },
+      "style": "chain",
+      "color": "#b98b5e",
+      "accent": "#7a5232",
+      "width": 8
     }
   ]
 }

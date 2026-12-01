@@ -883,6 +883,11 @@ body.is-dragging * {
   pointer-events: none;
 }
 
+/* 正在拖拽的那条绳子：半透明，和已创建的区别开 */
+.rope--draft {
+  opacity: 0.55;
+}
+
 /* 只有透明的命中区收事件；SVG 的 pointer-events 会继承，所以这根线自己打开 */
 .rope__hit {
   cursor: pointer;
@@ -948,9 +953,7 @@ body.is-dragging * {
 /* 绳子模式下的光标：Chromium 不支持 SVG 光标（整条声明会失效），
    所以这里把系统光标藏掉，用一个跟随指针的 DOM 元素画绳结。 */
 #viewport.is-rope-mode,
-#viewport.is-rope-mode .note,
-#viewport.is-rope-mode .pin,
-#viewport.is-rope-mode .rope__hit {
+#viewport.is-rope-mode * {
   cursor: none;
 }
 

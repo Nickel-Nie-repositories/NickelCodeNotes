@@ -833,7 +833,7 @@
     }
     ropeHintEl.hidden = false;
     ropeHintEl.textContent = ropeMode.from
-      ? '再点一个图钉完成绳子（Esc 取消）'
+      ? '移动鼠标到另一个图钉，点击固定（Esc 取消）'
       : '点一个图钉作为起点（Esc 取消）';
   }
 
@@ -861,7 +861,7 @@
 
   function enterRopeMode() {
     hideMenu();
-    ropeMode = { from: null, targets: collectAnchors() };
+    ropeMode = { from: null, targets: collectAnchors(), draft: null };
     viewportEl.classList.add('is-rope-mode');
     renderAnchorDots();
     updateRopeHint();
@@ -872,11 +872,55 @@
     if (!ropeMode) {
       return;
     }
+    hideDraft();
     ropeMode = null;
     viewportEl.classList.remove('is-rope-mode');
     anchorLayerEl?.replaceChildren();
     updateRopeHint();
     hideRopeCursor();
+  }
+
+  // ---------- 拖拽中的预览绳子 ----------
+
+  function draftRope() {
+    return {
+      id: '__draft__',
+      style: ropeDefaults.style,
+      color: ropeDefaults.color,
+      accent: ropeDefaults.accent,
+      width: ropeDefaults.width,
+    };
+  }
+
+  /** 起点确定后，拉着一条半透明的绳子跟着鼠标走 */
+  function showDraft(fromTarget) {
+    hideDraft();
+    if (!ropesLayerEl || !fromTarget || !ropeMode) {
+      return;
+    }
+    const el = svgNode('svg', { class: 'rope rope--draft', 'data-id': '__draft__' });
+    ropesLayerEl.appendChild(el);
+    ropeMode.draft = el;
+    updateDraft(pointer.x, pointer.y);
+  }
+
+  function updateDraft(clientX, clientY) {
+    if (!ropeMode || !ropeMode.draft || !ropeMode.from) {
+      return;
+    }
+    const world = screenToWorld(clientX, clientY);
+    const from = anchorPoint(ropeMode.from);
+    if (!from) {
+      return;
+    }
+    applyRopeGeometry(ropeMode.draft, draftRope(), from, world);
+  }
+
+  function hideDraft() {
+    if (ropeMode && ropeMode.draft) {
+      ropeMode.draft.remove();
+      ropeMode.draft = null;
+    }
   }
 
   /** 把一次点击解析成一个候选端点：先看点中了谁，再找最近的候选点 */
@@ -926,6 +970,8 @@
 
     if (!ropeMode.from) {
       ropeMode.from = target;
+      // 起点定了：拉一条预览绳子，跟着鼠标走
+      showDraft(target);
       renderAnchorDots();
       updateRopeHint();
       return;
@@ -1188,6 +1234,10 @@
     if (ropeMode) {
       ropeMode.targets = collectAnchors();
       renderAnchorDots();
+      // 预览绳子被重渲染冲掉了：重新挂一条
+      if (ropeMode.from) {
+        showDraft(ropeMode.from);
+      }
     }
     // 元素是新造的，选中态要按 id 重新贴回去
     applySelection();
@@ -1943,6 +1993,7 @@
         return;
       }
       event.preventDefault();
+      pointer = { x: event.clientX, y: event.clientY };
       pickAnchor(event);
       return;
     }
@@ -2067,6 +2118,7 @@
     pointer = { x: event.clientX, y: event.clientY };
     if (ropeMode) {
       moveRopeCursor(event.clientX, event.clientY);
+      updateDraft(event.clientX, event.clientY);
     }
     if (!drag || drag.pointerId !== event.pointerId) {
       return;
