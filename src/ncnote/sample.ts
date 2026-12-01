@@ -1,4 +1,4 @@
-import { Board, FORMAT_VERSION, createNote } from './format';
+import { Board, FORMAT_VERSION, createNote, createPin } from './format';
 
 /**
  * 新建画板时写入的示例内容。
@@ -54,5 +54,7 @@ export function sampleBoard(): Board {
         text: '改完这个文件保存，\n画板会自动刷新。',
       }),
     ],
+    // 一颗独立的裸图钉：不依附任何便签，以后绳子会挂在它身上
+    pins: [createPin({ x: 620, y: 250 })],
   };
 }

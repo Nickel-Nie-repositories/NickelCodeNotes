@@ -225,6 +225,59 @@
           "scope": "application",
           "description": "一个格子的边长（世界单位），会随画板缩放。"
         },
+        "nickelCodeNotes.barePin.style": {
+          "type": "string",
+          "default": "round",
+          "scope": "application",
+          "enum": [
+            "round",
+            "thumbtack"
+          ],
+          "enumDescriptions": [
+            "复用便签的圆头图钉",
+            "复用便签的平头图钉"
+          ],
+          "description": "不依附便签的「裸图钉」用哪种样式。"
+        },
+        "nickelCodeNotes.rope.style": {
+          "type": "string",
+          "default": "braid",
+          "scope": "application",
+          "enum": [
+            "braid",
+            "ribbon",
+            "chain"
+          ],
+          "enumDescriptions": [
+            "两色斜纹交替，像麻绳",
+            "一条实心带子，边缘有明暗",
+            "一节一节的链环"
+          ],
+          "description": "新建绳子时的默认样式；单条绳子可以在文件里单独指定。"
+        },
+        "nickelCodeNotes.rope.color": {
+          "type": "string",
+          "format": "color-hex",
+          "default": "#b98b5e",
+          "scope": "application",
+          "description": "绳子的主色调（默认）。"
+        },
+        "nickelCodeNotes.rope.accent": {
+          "type": "string",
+          "format": "color-hex",
+          "default": "#7a5232",
+          "scope": "application",
+          "description": "绳子的辅色调：编织的另一股，或条带的暗边（默认）。"
+        },
+        "nickelCodeNotes.rope.width": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 20,
+          "multipleOf": 1,
+          "default": 5,
+          "scope": "application",
+          "description": "绳子的粗细（世界单位），会随画板缩放。"
+        },
         "nickelCodeNotes.title.width": {
           "type": "number",
           "minimum": 120,

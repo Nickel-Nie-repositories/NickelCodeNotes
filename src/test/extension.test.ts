@@ -68,6 +68,11 @@ suite('外观设置', () => {
         'titleColor',
         'titleMaterial',
         'titleOpacity',
+        'barePinStyle',
+        'ropeStyle',
+        'ropeColor',
+        'ropeAccent',
+        'ropeWidth',
       ],
     );
   });

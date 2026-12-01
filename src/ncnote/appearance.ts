@@ -20,7 +20,12 @@ export type AppearanceKey =
   | 'titleBorder'
   | 'titleColor'
   | 'titleMaterial'
-  | 'titleOpacity';
+  | 'titleOpacity'
+  | 'barePinStyle'
+  | 'ropeStyle'
+  | 'ropeColor'
+  | 'ropeAccent'
+  | 'ropeWidth';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -356,6 +361,66 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 5,
     unit: '%',
     default: 45,
+  },
+  {
+    kind: 'select',
+    section: '裸图钉',
+    key: 'barePinStyle',
+    prefix: 'bare',
+    config: 'barePin.style',
+    title: '图钉样式',
+    description: '不依附便签的图钉；以后绳子会挂在它们身上。',
+    default: 'round',
+    options: [
+      { value: 'round', label: '圆头', hint: '复用便签的圆头图钉' },
+      { value: 'thumbtack', label: '平头', hint: '复用便签的平头图钉' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '绳子（默认）',
+    key: 'ropeStyle',
+    prefix: 'rope',
+    config: 'rope.style',
+    title: '绳子样式',
+    description: '新建绳子时用的默认样式；单条绳子可以在文件里单独指定。',
+    default: 'braid',
+    options: [
+      { value: 'braid', label: '编织麻绳', hint: '两色斜纹交替，像麻绳' },
+      { value: 'ribbon', label: '条带', hint: '一条实心带子，边缘有明暗' },
+      { value: 'chain', label: '锁链', hint: '一节一节的链环' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '绳子（默认）',
+    key: 'ropeColor',
+    config: 'rope.color',
+    title: '主色调',
+    description: '绳子的底色。',
+    default: '#b98b5e',
+  },
+  {
+    kind: 'color',
+    section: '绳子（默认）',
+    key: 'ropeAccent',
+    config: 'rope.accent',
+    title: '辅色调',
+    description: '编织的另一股颜色，或条带的暗边。',
+    default: '#7a5232',
+  },
+  {
+    kind: 'range',
+    section: '绳子（默认）',
+    key: 'ropeWidth',
+    config: 'rope.width',
+    title: '粗细',
+    description: '绳子的宽度（世界单位，会随画板缩放）。',
+    min: 2,
+    max: 20,
+    step: 1,
+    unit: 'px',
+    default: 5,
   },
 ];
 

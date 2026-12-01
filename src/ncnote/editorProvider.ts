@@ -46,6 +46,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
   <div id="viewport" tabindex="-1">
     <div id="world">
       <div id="notes-layer"></div>
+      <div id="pins-layer"></div>
     </div>
     <div id="title-layer"></div>
     <div id="title-tip" class="title-tip" hidden></div>
@@ -102,6 +103,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           vars,
           background,
           title,
+          barePin: appearance.barePinStyle,
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -114,6 +116,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           vars,
           background,
           title,
+          barePin: appearance.barePinStyle,
           board: undefined,
           warnings: [],
           error: result.error,
@@ -147,15 +150,16 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         description?: unknown;
         notes?: unknown;
         ids?: unknown;
+        items?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
           return;
         }
 
-        // 拖动便签松手：整组坐标一起提交（一次编辑 = 一个撤销步）
-        if (message?.type === 'moveNotes') {
-          void moveNotes(document, message.notes);
+        // 拖动松手：整组坐标一起提交（便签和图钉混排也只算一个撤销步）
+        if (message?.type === 'moveItems') {
+          void moveItems(document, message.items);
           return;
         }
 
@@ -177,9 +181,15 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
 
-        // 便签右键：删除（支持多选，一次删完算一步撤销）
-        if (message?.type === 'deleteNotes') {
-          void deleteNotes(document, message.ids);
+        // 画布右键：新建一颗裸图钉
+        if (message?.type === 'addPin') {
+          void addPin(document, message.id, message.x, message.y);
+          return;
+        }
+
+        // 右键删除（支持多选，便签与图钉混排也只算一个撤销步）
+        if (message?.type === 'deleteItems') {
+          void deleteItems(document, message.ids);
           return;
         }
 
@@ -349,16 +359,16 @@ async function addNote(
 }
 
 /**
- * 整组提交便签坐标：只改动传入的那几张，其余字段保持原样。
+ * 整组提交坐标：便签和图钉统一按 id 匹配，只改命中的那些。
  * 一次 replaceRaw = 一个撤销步，所以整组拖动和单张拖动一样只占一步。
  */
-async function moveNotes(document: vscode.TextDocument, moves: unknown): Promise<void> {
-  if (!Array.isArray(moves)) {
+async function moveItems(document: vscode.TextDocument, items: unknown): Promise<void> {
+  if (!Array.isArray(items)) {
     return;
   }
 
   const wanted = new Map<string, { x: number; y: number }>();
-  for (const item of moves) {
+  for (const item of items) {
     if (item === null || typeof item !== 'object') {
       continue;
     }
@@ -380,35 +390,44 @@ async function moveNotes(document: vscode.TextDocument, moves: unknown): Promise
     return;
   }
 
-  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { notes?: unknown }).notes)) {
+  if (typeof raw !== 'object' || raw === null) {
     return;
   }
 
-  const notes = (raw as { notes: Array<Record<string, unknown>> }).notes;
+  const record = raw as { notes?: unknown; pins?: unknown };
   let changed = false;
 
-  for (const note of notes) {
-    if (note === null || typeof note !== 'object') {
-      continue;
+  const apply = (list: unknown): void => {
+    if (!Array.isArray(list)) {
+      return;
     }
-    const target = wanted.get(String(note.id));
-    if (!target) {
-      continue;
+    for (const entry of list) {
+      if (entry === null || typeof entry !== 'object') {
+        continue;
+      }
+      const target = wanted.get(String((entry as { id?: unknown }).id));
+      if (!target) {
+        continue;
+      }
+      const holder = entry as { x?: unknown; y?: unknown };
+      if (holder.x !== target.x || holder.y !== target.y) {
+        holder.x = target.x;
+        holder.y = target.y;
+        changed = true;
+      }
     }
-    if (note.x !== target.x || note.y !== target.y) {
-      note.x = target.x;
-      note.y = target.y;
-      changed = true;
-    }
-  }
+  };
+
+  apply(record.notes);
+  apply(record.pins);
 
   if (changed) {
     await replaceRaw(document, raw);
   }
 }
 
-/** 批量删除便签（右键「全部删除」） */
-async function deleteNotes(document: vscode.TextDocument, ids: unknown): Promise<void> {
+/** 批量删除便签与图钉（右键「全部删除」） */
+async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise<void> {
   if (!Array.isArray(ids)) {
     return;
   }
@@ -425,19 +444,77 @@ async function deleteNotes(document: vscode.TextDocument, ids: unknown): Promise
     return;
   }
 
-  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { notes?: unknown }).notes)) {
+  if (typeof raw !== 'object' || raw === null) {
     return;
   }
 
-  const record = raw as { notes: Array<Record<string, unknown>> };
-  const kept = record.notes.filter(
-    (note) => !(note !== null && typeof note === 'object' && wanted.has(String(note.id))),
-  );
-  if (kept.length === record.notes.length) {
+  const record = raw as { notes?: unknown; pins?: unknown };
+  let changed = false;
+
+  const keep = (list: unknown): unknown[] | undefined => {
+    if (!Array.isArray(list)) {
+      return undefined;
+    }
+    const kept = list.filter(
+      (entry) => !(entry !== null && typeof entry === 'object' && wanted.has(String((entry as { id?: unknown }).id))),
+    );
+    if (kept.length !== list.length) {
+      changed = true;
+    }
+    return kept;
+  };
+
+  const notes = keep(record.notes);
+  const pins = keep(record.pins);
+  if (!changed) {
     return;
   }
 
-  record.notes = kept;
+  if (notes) {
+    record.notes = notes;
+  }
+  if (pins) {
+    record.pins = pins;
+  }
+  await replaceRaw(document, record);
+}
+
+/** 画布右键新建裸图钉（用来挂绳子） */
+async function addPin(
+  document: vscode.TextDocument,
+  id: unknown,
+  x: unknown,
+  y: unknown,
+): Promise<void> {
+  if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (record.pins !== undefined && !Array.isArray(record.pins)) {
+    return;
+  }
+  if (!Array.isArray(record.pins)) {
+    record.pins = [];
+  }
+
+  const pins = record.pins as Array<Record<string, unknown>>;
+  if (pins.some((pin) => pin !== null && typeof pin === 'object' && pin.id === id)) {
+    return;
+  }
+
+  pins.push({ id, x: round1(x), y: round1(y) });
   await replaceRaw(document, record);
 }
 

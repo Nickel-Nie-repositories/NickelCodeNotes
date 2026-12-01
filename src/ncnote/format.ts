@@ -32,6 +32,14 @@ export interface BoardNote {
   text: string;
 }
 
+export interface BoardPin {
+  /** 稳定唯一 id：以后「绳子」要靠它找到附着点 */
+  id: string;
+  /** 钉入点的世界坐标（就是针尖扎在纸上的那个点） */
+  x: number;
+  y: number;
+}
+
 export interface Board {
   version: number;
   camera: BoardCamera;
@@ -40,6 +48,8 @@ export interface Board {
   /** 标题的简介，悬停在标题栏上时显示；空字符串表示不显示 */
   description: string;
   notes: BoardNote[];
+  /** 不依附便签的「裸图钉」，以后绳子可以挂在任意图钉上 */
+  pins: BoardPin[];
 }
 
 export const FORMAT_VERSION = 1;
@@ -48,6 +58,7 @@ export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
 /** 防御性上限：避免一个坏文件把编辑器卡死 */
 export const MAX_NOTES = 2000;
+export const MAX_PINS = 2000;
 export const NOTE_COLORS: readonly NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'purple', 'gray'];
 export const DEFAULT_CAMERA: BoardCamera = { x: 0, y: 0, zoom: 1 };
 
@@ -55,7 +66,7 @@ export type ParseResult =
   | { ok: true; board: Board; warnings: string[] }
   | { ok: false; error: string };
 
-/** 空板：没有标题、没有便签，视角在原点 */
+/** 空板：没有标题、没有便签、没有图钉，视角在原点 */
 export function emptyBoard(): Board {
   return {
     version: FORMAT_VERSION,
@@ -63,10 +74,11 @@ export function emptyBoard(): Board {
     title: '',
     description: '',
     notes: [],
+    pins: [],
   };
 }
 
-/** 序列化回文件文本（保存时用）。空标题、空简介不写进文件，保持干净。 */
+/** 序列化回文件文本（保存时用）。空标题、空简介、空图钉都不写进文件，保持干净。 */
 export function serializeBoard(board: Board): string {
   const output: Record<string, unknown> = {
     version: board.version,
@@ -79,6 +91,9 @@ export function serializeBoard(board: Board): string {
     output.description = board.description;
   }
   output.notes = board.notes;
+  if (board.pins.length > 0) {
+    output.pins = board.pins;
+  }
   return `${JSON.stringify(output, null, 2)}\n`;
 }
 
@@ -130,7 +145,24 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
-  return { ok: true, board: { version, camera, title, description, notes }, warnings };
+  if (raw.pins !== undefined && !Array.isArray(raw.pins)) {
+    return { ok: false, error: '"pins" 必须是数组' };
+  }
+
+  const pins: BoardPin[] = [];
+  const rawPins = Array.isArray(raw.pins) ? raw.pins : [];
+  for (let index = 0; index < rawPins.length; index++) {
+    if (pins.length >= MAX_PINS) {
+      warnings.push(`图钉数量超过上限 ${MAX_PINS}，其余已忽略。`);
+      break;
+    }
+    const parsed = parsePin(rawPins[index], index, warnings);
+    if (parsed) {
+      pins.push(parsed);
+    }
+  }
+
+  return { ok: true, board: { version, camera, title, description, notes, pins }, warnings };
 }
 
 function parseCamera(value: unknown, warnings: string[]): BoardCamera {
@@ -193,6 +225,33 @@ export function createNote(input: {
     w: input.w ?? DEFAULT_NOTE_WIDTH,
     color: input.color ?? 'yellow',
     text: input.text,
+  };
+}
+
+function parsePin(value: unknown, index: number, warnings: string[]): BoardPin | undefined {
+  if (!isRecord(value)) {
+    warnings.push(`pins[${index}] 不是对象，已跳过。`);
+    return undefined;
+  }
+
+  if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y)) {
+    warnings.push(`pins[${index}] 缺少有效的 x/y 坐标，已跳过。`);
+    return undefined;
+  }
+
+  return {
+    id: typeof value.id === 'string' && value.id ? value.id : `pin-${index + 1}`,
+    x: value.x,
+    y: value.y,
+  };
+}
+
+/** 新建裸图钉时用 */
+export function createPin(input: { x: number; y: number }): BoardPin {
+  return {
+    id: globalThis.crypto?.randomUUID?.() ?? `pin-${Date.now().toString(36)}`,
+    x: input.x,
+    y: input.y,
   };
 }
 

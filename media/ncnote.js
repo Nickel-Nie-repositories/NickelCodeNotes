@@ -22,6 +22,10 @@
   const notesLayerEl = /** @type {HTMLElement} */ (
     document.getElementById('notes-layer') ?? worldEl
   );
+  // 裸图钉单独一层，放在便签之上
+  const pinsLayerEl = /** @type {HTMLElement} */ (
+    document.getElementById('pins-layer') ?? worldEl
+  );
   const hudEl = /** @type {HTMLElement} */ (document.getElementById('hud'));
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
   const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
@@ -80,6 +84,10 @@
   let titleDescription = '';
   /** 当前选中的便签 id 集合（纯视图状态，不写进文件） */
   let selectedIds = new Set();
+  /** 裸图钉当前样式：round / thumbtack */
+  let barePinStyle = 'round';
+  /** 刚新建、等着渲染后选中的对象 id */
+  let pendingSelectId = null;
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
   let background = null;
 
@@ -231,6 +239,45 @@
     notesLayerEl.replaceChildren(fragment);
   }
 
+  /**
+   * 裸图钉：不带便签的独立物体，以后绳子的附着点。
+   * left/top 存的是「钉入点」（针尖扎在纸上的位置），元素靠 CSS 的 translate 把身子摆到点的上方。
+   */
+  function renderPins(pins) {
+    const fragment = document.createDocumentFragment();
+
+    for (const pin of pins) {
+      const el = document.createElement('div');
+      el.className = `pin pin--${barePinStyle}`;
+      el.style.left = `${pin.x}px`;
+      el.style.top = `${pin.y}px`;
+      el.dataset.id = pin.id;
+      fragment.appendChild(el);
+    }
+
+    pinsLayerEl.replaceChildren(fragment);
+  }
+
+  /** 在所有物体里按 id 找元素（便签 + 图钉） */
+  function findObject(id) {
+    for (const layer of [notesLayerEl, pinsLayerEl]) {
+      for (const el of Array.from(layer.children)) {
+        if (/** @type {HTMLElement} */ (el).dataset.id === id) {
+          return /** @type {HTMLElement} */ (el);
+        }
+      }
+    }
+    return null;
+  }
+
+  /** 遍历所有可选对象（便签 + 图钉） */
+  function allObjects() {
+    return [
+      ...Array.from(notesLayerEl.children),
+      ...Array.from(pinsLayerEl.children),
+    ].map((el) => /** @type {HTMLElement} */ (el));
+  }
+
   /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
   function renderTitle() {
     hideTip();
@@ -323,6 +370,7 @@
 
     if (!board) {
       notesLayerEl.replaceChildren();
+      pinsLayerEl.replaceChildren();
       titleText = '';
       renderTitle();
       errorEl.hidden = false;
@@ -344,9 +392,17 @@
       cameraReady = true;
     }
     applyCamera();
+    barePinStyle = payload.barePin === 'thumbtack' ? 'thumbtack' : 'round';
     renderNotes(board.notes, payload.decoration ?? []);
+    renderPins(board.pins ?? []);
     // 元素是新造的，选中态要按 id 重新贴回去
     applySelection();
+
+    // 刚新建的图钉：渲染后选中它，方便立刻拖到想要的位置
+    if (pendingSelectId && findObject(pendingSelectId)) {
+      selectOnly(pendingSelectId);
+      pendingSelectId = null;
+    }
 
     // 刚新建的便签：等它出现后自动打开编辑弹窗
     if (pendingEditId) {
@@ -452,7 +508,7 @@
 
   /** 拖拽中：整组便签跟着指针走。相机也可能在动（边缘位移/缩放），所以单独成函数 */
   function updateDragGeometry() {
-    if (!drag || drag.kind !== 'drag' || !drag.group) {
+    if (!drag || (drag.kind !== 'drag' && drag.kind !== 'pin') || !drag.group) {
       return;
     }
 
@@ -475,8 +531,7 @@
     const members = [];
     const pressedId = pressed.dataset.id ?? '';
 
-    for (const el of Array.from(notesLayerEl.children)) {
-      const noteEl = /** @type {HTMLElement} */ (el);
+    for (const noteEl of allObjects()) {
       const id = noteEl.dataset.id ?? '';
       if (!id) {
         continue;
@@ -522,7 +577,7 @@
     }
 
     if (moves.length > 0) {
-      vscode.postMessage({ type: 'moveNotes', notes: moves });
+      vscode.postMessage({ type: 'moveItems', items: moves });
     }
   }
 
@@ -532,8 +587,7 @@
   function applySelection() {
     const alive = new Set();
 
-    for (const el of Array.from(notesLayerEl.children)) {
-      const noteEl = /** @type {HTMLElement} */ (el);
+    for (const noteEl of allObjects()) {
       const id = noteEl.dataset.id ?? '';
       const isSelected = id !== '' && selectedIds.has(id);
       if (isSelected) {
@@ -634,8 +688,7 @@
     marqueeEl.style.height = `${height}px`;
 
     const next = new Set(drag.baseSelection);
-    for (const el of Array.from(notesLayerEl.children)) {
-      const noteEl = /** @type {HTMLElement} */ (el);
+    for (const noteEl of allObjects()) {
       const box = noteEl.getBoundingClientRect();
       if (box.right < left || box.left > left + width || box.bottom < top || box.top > top + height) {
         continue;
@@ -893,13 +946,25 @@
     vscode.postMessage({ type: 'addNote', id, x: world.x, y: world.y });
   }
 
-  /** 删除一组便签（一次消息、一次编辑） */
-  function removeNotes(ids) {
+  /** 在点击的位置新建一颗裸图钉，创建后自动选中（方便继续拖） */
+  function createPinAt(world) {
+    const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
+    const id =
+      cryptoApi && typeof cryptoApi.randomUUID === 'function'
+        ? cryptoApi.randomUUID()
+        : `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    pendingSelectId = id;
+    vscode.postMessage({ type: 'addPin', id, x: world.x, y: world.y });
+  }
+
+  /** 删除一组物体（便签 / 图钉，一次消息、一次编辑） */
+  function removeItems(ids) {
     const list = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id !== '')));
     if (list.length === 0) {
       return;
     }
-    vscode.postMessage({ type: 'deleteNotes', ids: list });
+    vscode.postMessage({ type: 'deleteItems', ids: list });
   }
 
   viewportEl.addEventListener('contextmenu', (event) => {
@@ -918,6 +983,26 @@
       return;
     }
 
+    const pinEl = target.closest('.pin');
+    if (pinEl) {
+      // 右键未选中的图钉：先只选它；右键已选中的，保持当前多选
+      const id = pinEl.dataset.id ?? '';
+      if (id && !selectedIds.has(id)) {
+        selectOnly(id);
+      }
+
+      const items = [{ label: '删除', run: () => removeItems([id]) }];
+      if (selectedIds.size > 1) {
+        items.push({
+          label: `全部删除（${selectedIds.size} 项）`,
+          run: () => removeItems(Array.from(selectedIds)),
+        });
+      }
+
+      showMenu(event.clientX, event.clientY, items);
+      return;
+    }
+
     const noteEl = target.closest('.note');
     if (noteEl) {
       // 右键未选中的便签：先只选它；右键已选中的，保持当前多选
@@ -928,12 +1013,12 @@
 
       const items = [
         { label: '编辑', run: () => openEditor(noteEl) },
-        { label: '删除', run: () => removeNotes([id]) },
+        { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
         items.push({
-          label: `全部删除（${selectedIds.size} 张）`,
-          run: () => removeNotes(Array.from(selectedIds)),
+          label: `全部删除（${selectedIds.size} 项）`,
+          run: () => removeItems(Array.from(selectedIds)),
         });
       }
 
@@ -945,6 +1030,7 @@
     showMenu(event.clientX, event.clientY, [
       { label: '聚焦原点', run: () => focusOrigin() },
       { label: '新建便签', run: () => createNoteAt(world) },
+      { label: '新建图钉', run: () => createPinAt(world) },
     ]);
   });
 
@@ -1021,6 +1107,7 @@
     pointer = { x: event.clientX, y: event.clientY };
 
     const target = /** @type {HTMLElement} */ (event.target);
+    const pinEl = target.closest('.pin');
     const noteEl = target.closest('.note');
     const gripEl = target.closest('.note__grip');
     const titleEl = target.closest('.title');
@@ -1031,8 +1118,8 @@
 
     drag = {
       pointerId: event.pointerId,
-      // 钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
-      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
+      // 图钉 → 直接拖动；钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
+      kind: pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
@@ -1048,7 +1135,14 @@
       },
     };
 
-    if (noteEl && (drag.kind === 'drag' || drag.kind === 'note')) {
+    if (pinEl) {
+      const pinId = pinEl.dataset.id ?? '';
+      if (additive) {
+        toggleSelected(pinId);
+      } else if (!selectedIds.has(pinId)) {
+        selectOnly(pinId);
+      }
+    } else if (noteEl && (drag.kind === 'drag' || drag.kind === 'note')) {
       const id = noteEl.dataset.id ?? '';
       if (additive) {
         // Ctrl 点击：切换这一张的选中状态
@@ -1061,17 +1155,19 @@
       clearSelection();
     }
 
-    if (drag.kind === 'drag' && noteEl) {
-      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
+    // 图钉与便签钉子都走「整组拖动」
+    const pressedEl = pinEl ?? (drag.kind === 'drag' ? noteEl : null);
+    if (pressedEl) {
+      // 记录「抓在物体内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
       const rect = viewportEl.getBoundingClientRect();
       const worldX = (event.clientX - rect.left - camera.x) / camera.zoom;
       const worldY = (event.clientY - rect.top - camera.y) / camera.zoom;
-      drag.grabX = worldX - parseFloat(noteEl.style.left);
-      drag.grabY = worldY - parseFloat(noteEl.style.top);
-      drag.noteLeft = parseFloat(noteEl.style.left);
-      drag.noteTop = parseFloat(noteEl.style.top);
+      drag.grabX = worldX - parseFloat(pressedEl.style.left);
+      drag.grabY = worldY - parseFloat(pressedEl.style.top);
+      drag.noteLeft = parseFloat(pressedEl.style.left);
+      drag.noteTop = parseFloat(pressedEl.style.top);
       // 多选时整组一起动
-      drag.group = collectDragGroup(noteEl);
+      drag.group = collectDragGroup(pressedEl);
       for (const member of drag.group) {
         member.el.classList.add('is-dragging');
       }
@@ -1098,7 +1194,7 @@
       camera.x += dx;
       camera.y += dy;
       applyCamera();
-    } else if (drag.kind === 'drag') {
+    } else if (drag.kind === 'drag' || drag.kind === 'pin') {
       updateDragGeometry();
     } else if (drag.kind === 'marquee') {
       updateMarquee(event.clientX, event.clientY);
@@ -1125,6 +1221,16 @@
 
     // 框选：选中态在拖动过程中就实时更新了，抬手时不用再做别的
     if (kind === 'marquee' || kind === 'pan') {
+      return;
+    }
+
+    // 裸图钉：点一下只是选中（已在按下时处理过），拖过才提交坐标
+    if (kind === 'pin') {
+      if (moved >= MOVE_SLOP) {
+        lastClick = null;
+        cancelFocusTimer();
+        commitMove(group);
+      }
       return;
     }
 

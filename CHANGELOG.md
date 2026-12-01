@@ -39,6 +39,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 交互重构：左键拖空白改为**框选多选**（实时与矩形相交判定），`Ctrl`/`Cmd` 点击切换单项选中，**平移改到中键**；选择集从单个 id 改为 id 集合，框选矩形按屏幕坐标与便签包围盒求交。
 - 多选后整组拖动：拖动任意一张的钉子会带着所有选中便签一起移动，松手一次提交（`moveNotes`，仍是单个撤销步）；多选时便签右键菜单新增「全部删除（N 张）」（`deleteNotes`，一次删完算一步）。
 - 修复：框选拖到边缘触发自动平移时，选框起点固定在屏幕坐标上，导致先被框住的便签从起点那侧溜出选区；现在起点存世界坐标，每帧按相机换算回屏幕。
+- 新增「裸图钉」：不依附便签的独立图钉，可拖动、可选中（含框选与 Ctrl），右键可删除、空白处可新建；文件格式新增 `pins` 数组，外观面板新增「裸图钉」小节（圆头 / 平头两种样式）。便签上的图钉保持不变。
+- 新增外观分组「绳子（默认）」：样式（编织麻绳 / 条带 / 锁链）、主色调、辅色调、粗细四个设置。绳子在文件里是「线」，实线/虚线、箭头、双色等属于单条绳子的内容，这里只定默认值。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

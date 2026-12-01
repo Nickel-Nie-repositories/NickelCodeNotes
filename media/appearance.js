@@ -27,6 +27,8 @@
   let notePreview = null;
   let backgroundPreview = null;
   let titlePreview = null;
+  let barePinPreview = null;
+  let ropePreview = null;
 
   // ---------- 构建 ----------
 
@@ -74,7 +76,19 @@
   }
 
   function slug(name) {
-    return name === '便签' ? 'note' : name === '背景' ? 'background' : 'title';
+    if (name === '便签') {
+      return 'note';
+    }
+    if (name === '背景') {
+      return 'background';
+    }
+    if (name === '裸图钉') {
+      return 'barePin';
+    }
+    if (name === '绳子（默认）') {
+      return 'rope';
+    }
+    return 'title';
   }
 
   /** 每个小节各自的示意图 */
@@ -92,6 +106,25 @@
       title.className = 'preview-title';
       container.appendChild(title);
       titlePreview = title;
+      return;
+    }
+
+    if (name === '裸图钉') {
+      const pin = document.createElement('div');
+      pin.className = 'preview-bare-pin preview-bare-pin--round';
+      container.appendChild(pin);
+      barePinPreview = pin;
+      return;
+    }
+
+    if (name === '绳子（默认）') {
+      const rope = document.createElement('div');
+      rope.className = 'preview-rope preview-rope--braid';
+      const line = document.createElement('span');
+      line.className = 'preview-rope__line';
+      rope.appendChild(line);
+      container.appendChild(rope);
+      ropePreview = rope;
       return;
     }
 
@@ -276,11 +309,32 @@
     });
   }
 
+  function applyBarePinPreview(values) {
+    if (!barePinPreview) {
+      return;
+    }
+    const style = values.barePinStyle === 'thumbtack' ? 'thumbtack' : 'round';
+    barePinPreview.className = `preview-bare-pin preview-bare-pin--${style}`;
+  }
+
+  function applyRopePreview(values) {
+    if (!ropePreview) {
+      return;
+    }
+    const style = ['braid', 'ribbon', 'chain'].includes(values.ropeStyle) ? values.ropeStyle : 'braid';
+    ropePreview.className = `preview-rope preview-rope--${style}`;
+    ropePreview.style.setProperty('--rope-color', String(values.ropeColor));
+    ropePreview.style.setProperty('--rope-accent', String(values.ropeAccent));
+    ropePreview.style.setProperty('--rope-width', `${values.ropeWidth}px`);
+  }
+
   function sync() {
     applyNotePreview(state.values);
     applyNoteVars(state.values);
     applyBackgroundPreview();
     applyTitlePreview();
+    applyBarePinPreview(state.values);
+    applyRopePreview(state.values);
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];
