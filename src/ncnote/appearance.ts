@@ -13,7 +13,14 @@ export type AppearanceKey =
   | 'bgTexture'
   | 'bgTextureSize'
   | 'bgGrid'
-  | 'bgGridSize';
+  | 'bgGridSize'
+  | 'titleWidth'
+  | 'titleAlign'
+  | 'titleSize'
+  | 'titleBorder'
+  | 'titleColor'
+  | 'titleMaterial'
+  | 'titleOpacity';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -254,6 +261,98 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     unit: 'px',
     default: 24,
   },
+  {
+    kind: 'range',
+    section: '标题',
+    key: 'titleWidth',
+    config: 'title.width',
+    title: '宽度',
+    description: '标题栏的宽度；高度随文字大小和行数自动变化。',
+    min: 120,
+    max: 720,
+    step: 20,
+    unit: 'px',
+    default: 320,
+  },
+  {
+    kind: 'select',
+    section: '标题',
+    key: 'titleAlign',
+    prefix: 'title-align',
+    config: 'title.align',
+    title: '对齐',
+    description: '标题文字在框内的对齐方式。',
+    default: 'center',
+    options: [
+      { value: 'left', label: '左对齐', hint: '' },
+      { value: 'center', label: '居中', hint: '' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '标题',
+    key: 'titleSize',
+    config: 'title.size',
+    title: '文字大小',
+    description: '标题文字的字号。',
+    min: 10,
+    max: 40,
+    step: 2,
+    unit: 'px',
+    default: 16,
+  },
+  {
+    kind: 'select',
+    section: '标题',
+    key: 'titleBorder',
+    prefix: 'title-border',
+    config: 'title.border',
+    title: '边框形态',
+    description: '标题栏四周的边框样式。',
+    default: 'topBottom',
+    options: [
+      { value: 'topBottom', label: '上下边框', hint: '只有上下两条' },
+      { value: 'box', label: '包围边框', hint: '四周都包起来' },
+      { value: 'none', label: '无边框', hint: '只剩中间的半透明区域' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '标题',
+    key: 'titleColor',
+    config: 'title.color',
+    title: '边框颜色',
+    description: '边框的主色，材质会在这个颜色上做明暗。',
+    default: '#9aa0a6',
+  },
+  {
+    kind: 'select',
+    section: '标题',
+    key: 'titleMaterial',
+    prefix: 'title-mat',
+    config: 'title.material',
+    title: '边框质感',
+    description: '边框的材质效果。',
+    default: 'metal',
+    options: [
+      { value: 'metal', label: '金属', hint: '高光与暗边交替，像拉丝金属' },
+      { value: 'wood', label: '木纹', hint: '顺纹的深浅条纹' },
+      { value: 'ceramic', label: '陶瓷', hint: '柔和高光，表面温润' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '标题',
+    key: 'titleOpacity',
+    config: 'title.opacity',
+    title: '文字区透明',
+    description: '中间文字区域的半透明程度，0 完全透明、100 完全不透明。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
 ];
 
 export const DEFAULT_APPEARANCE: Appearance = buildDefaults();
@@ -308,8 +407,7 @@ export function noteVars(appearance: Appearance): Record<string, string> {
   return vars;
 }
 
-export interface BoardBackground {
-  /** 底色 */
+export interface BoardBackground {  /** 底色 */
   color: string;
   /** 两层图片：网格瓦片、纹理 */
   image: string;
@@ -332,6 +430,30 @@ export function boardBackground(appearance: Appearance): BoardBackground {
   const texture = textureImage(String(appearance.bgTexture), textureSize);
 
   return { color, image: `${grid}, ${texture}`, gridCell, textureSize };
+}
+
+export interface TitleStyle {
+  width: number;
+  align: string;
+  size: number;
+  border: string;
+  color: string;
+  material: string;
+  /** 0..1，文字区底色的不透明度 */
+  opacity: number;
+}
+
+/** 标题栏的样式（不含文字，文字属于文件内容） */
+export function titleStyle(appearance: Appearance): TitleStyle {
+  return {
+    width: Number(appearance.titleWidth),
+    align: String(appearance.titleAlign),
+    size: Number(appearance.titleSize),
+    border: String(appearance.titleBorder),
+    color: String(appearance.titleColor),
+    material: String(appearance.titleMaterial),
+    opacity: Math.min(Math.max(Number(appearance.titleOpacity) / 100, 0), 1),
+  };
 }
 
 /**

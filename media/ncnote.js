@@ -15,6 +15,13 @@
 
   const viewportEl = /** @type {HTMLElement} */ (document.getElementById('viewport'));
   const worldEl = /** @type {HTMLElement} */ (document.getElementById('world'));
+  // 兜底：如果页面外壳是旧版（没有这两个层），退回到 world，至少不会整页崩掉
+  const titleLayerEl = /** @type {HTMLElement} */ (
+    document.getElementById('title-layer') ?? worldEl
+  );
+  const notesLayerEl = /** @type {HTMLElement} */ (
+    document.getElementById('notes-layer') ?? worldEl
+  );
   const hudEl = /** @type {HTMLElement} */ (document.getElementById('hud'));
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
   const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
@@ -51,12 +58,15 @@
   let boardName = '';
   let noteCount = 0;
   let warningCount = 0;
+  /** @type {any} 标题栏样式（不含文字） */
+  let titleStyle = null;
+  let titleText = '';
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
   let background = null;
 
   /** @type {number | null} */
   let animation = null;
-  /** @type {{pointerId:number, kind:'pan'|'note'|'drag', lastX:number, lastY:number, moved:number, noteEl:HTMLElement|null, grabX:number, grabY:number} | null} */
+  /** @type {{pointerId:number, kind:'pan'|'note'|'drag'|'title', lastX:number, lastY:number, moved:number, noteEl:HTMLElement|null, titleEl:HTMLElement|null, grabX:number, grabY:number} | null} */
   let drag = null;
   /** 指针在屏幕上的位置，边缘位移需要它在没有 pointermove 时也持续可用 */
   let pointer = { x: 0, y: 0 };
@@ -74,8 +84,8 @@
 
   /** 弹窗状态 */
   let dialogOpen = false;
-  /** @type {HTMLElement | null} */
-  let dialogNoteEl = null;
+  /** @type {{kind:'note', el:HTMLElement} | {kind:'title'} | null} */
+  let dialogTarget = null;
   let dialogOriginal = '';
   /** 元素 → 原始文本；元素每次重渲染会换新，所以随渲染重建 */
   const noteTexts = new WeakMap();
@@ -176,13 +186,51 @@
       fragment.appendChild(el);
     }
 
-    worldEl.replaceChildren(fragment);
+    notesLayerEl.replaceChildren(fragment);
   }
 
-  /** @param {{ name: string, board?: any, decoration: string[], vars?: Record<string,string>, error?: string, warnings?: string[] }} payload */
+  /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
+  function renderTitle() {
+    if (!titleText) {
+      titleLayerEl.replaceChildren();
+      return;
+    }
+
+    const style = titleStyle ?? {};
+    const el = document.createElement('div');
+    el.className =
+      'title' +
+      ` title--align-${style.align ?? 'center'}` +
+      ` title--border-${style.border ?? 'topBottom'}` +
+      ` title--mat-${style.material ?? 'metal'}`;
+    el.style.setProperty('--title-width', `${style.width ?? 320}px`);
+    el.style.setProperty('--title-size', `${style.size ?? 16}px`);
+    el.style.setProperty('--title-border', style.color ?? '#9aa0a6');
+    el.style.setProperty('--title-alpha', String(style.opacity ?? 0.45));
+
+    // 四段边框：具体显示哪几条由形态 class 决定
+    for (const edge of ['top', 'bottom', 'left', 'right']) {
+      const bar = document.createElement('span');
+      bar.className = `title__bar title__bar--${edge}`;
+      el.appendChild(bar);
+    }
+
+    const text = document.createElement('span');
+    text.className = 'title__text';
+    text.textContent = titleText;
+    el.appendChild(text);
+
+    titleLayerEl.replaceChildren(el);
+  }
+
+  /** @param {{ name: string, board?: any, decoration: string[], vars?: Record<string,string>, title?: any, error?: string, warnings?: string[] }} payload */
   function render(payload) {
     boardName = payload.name;
     const board = payload.board;
+
+    if (payload.title) {
+      titleStyle = payload.title;
+    }
 
     // 数值型设置（如文字下移）通过 CSS 变量传给便签
     for (const [name, value] of Object.entries(payload.vars ?? {})) {
@@ -192,7 +240,9 @@
     applyBackground(payload.background);
 
     if (!board) {
-      worldEl.replaceChildren();
+      notesLayerEl.replaceChildren();
+      titleText = '';
+      renderTitle();
       errorEl.hidden = false;
       errorEl.textContent = `无法解析 ${payload.name}\n\n${payload.error ?? '未知错误'}`;
       noteCount = 0;
@@ -200,6 +250,9 @@
       updateHud();
       return;
     }
+
+    titleText = board.title ?? '';
+    renderTitle();
 
     errorEl.hidden = true;
     // 只有第一次渲染用文件里的视角；之后文档/设置再变也不该把用户拽回去
@@ -325,11 +378,15 @@
   }
 
   /**
-   * 便签上的一次「点击」（没有拖动）。
-   * 单击延迟聚焦；两次点击落在同一元素的时间/位移窗口内，就算双击并打开编辑弹窗。
+   * 一次「点击」（没有拖动）。
+   * 单击延迟聚焦；两次点击落在同一元素的时间/位移窗口内，就算双击并执行 open()。
    * 双击判定完全由这里维护，不依赖浏览器派发的 dblclick（指针捕获会改变它的目标）。
+   * @param {HTMLElement} el
+   * @param {number} clientX
+   * @param {number} clientY
+   * @param {() => void} open
    */
-  function handleNoteClick(el, clientX, clientY) {
+  function handleClick(el, clientX, clientY, open) {
     if (dialogOpen) {
       return;
     }
@@ -343,7 +400,7 @@
     ) {
       lastClick = null;
       cancelFocusTimer();
-      openEditor(el);
+      open();
       return;
     }
 
@@ -360,39 +417,56 @@
 
   // ---------- 编辑弹窗 ----------
 
-  /** 打开弹窗：文本取自渲染时记下的原文，不依赖元素当前的 DOM 结构 */
-  function openEditor(el) {
-    const id = el.dataset.id;
-    if (!id) {
-      return; // 没有 id 就无法写回，干脆不打开
-    }
-
+  function showDialog(original, target) {
     dialogOpen = true;
-    dialogNoteEl = el;
-    dialogOriginal = noteTexts.get(el) ?? '';
-    dialogTextEl.value = dialogOriginal;
+    dialogTarget = target;
+    dialogOriginal = original;
+    dialogTextEl.value = original;
     dialogEl.hidden = false;
     cancelAnimation();
     dialogTextEl.focus();
     dialogTextEl.select();
   }
 
+  /** 编辑便签：文本取自渲染时记下的原文，不依赖元素当前的 DOM 结构 */
+  function openEditor(el) {
+    const id = el.dataset.id;
+    if (!id) {
+      return; // 没有 id 就无法写回，干脆不打开
+    }
+    showDialog(noteTexts.get(el) ?? '', { kind: 'note', el });
+  }
+
+  /** 编辑整页标题 */
+  function openTitleEditor() {
+    showDialog(titleText, { kind: 'title' });
+  }
+
   function closeEditor() {
     dialogEl.hidden = true;
     dialogOpen = false;
-    dialogNoteEl = null;
+    dialogTarget = null;
     dialogOriginal = '';
     // 焦点还给画布，键盘操作才继续有效
     viewportEl.focus();
   }
 
-  /** 提交：允许空文本（空便签是有意义的） */
+  /** 提交：允许空文本（空便签有意义；空标题 = 隐藏标题栏） */
   function saveEditor() {
-    const el = dialogNoteEl;
+    const target = dialogTarget;
     const text = dialogTextEl.value;
     closeEditor();
 
-    const id = el?.dataset.id;
+    if (!target) {
+      return;
+    }
+
+    if (target.kind === 'title') {
+      vscode.postMessage({ type: 'setTitle', text });
+      return;
+    }
+
+    const id = target.el.dataset.id;
     if (id) {
       vscode.postMessage({ type: 'setText', id, text });
     }
@@ -429,20 +503,23 @@
     const target = /** @type {HTMLElement} */ (event.target);
     const noteEl = target.closest('.note');
     const gripEl = target.closest('.note__grip');
+    const titleEl = target.closest('.title');
 
     drag = {
       pointerId: event.pointerId,
-      // 抓取点（钉子/胶带）→ 拖动便签；便签其他部位 → 单击聚焦；空白 → 平移
-      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : 'pan',
+      // 抓取点（钉子/胶带）→ 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 平移
+      kind: gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'pan',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
       noteEl,
+      titleEl,
       grabX: 0,
       grabY: 0,
     };
 
-    if (drag.kind === 'drag' && noteEl) {      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
+    if (drag.kind === 'drag' && noteEl) {
+      // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手
       const rect = viewportEl.getBoundingClientRect();
       const worldX = (event.clientX - rect.left - camera.x) / camera.zoom;
       const worldY = (event.clientY - rect.top - camera.y) / camera.zoom;
@@ -487,7 +564,7 @@
       return;
     }
 
-    const { kind, moved, noteEl } = drag;
+    const { kind, moved, noteEl, titleEl } = drag;
     drag = null;
     stopEdgeLoop();
     viewportEl.classList.remove('is-panning');
@@ -496,20 +573,26 @@
       noteEl.classList.remove('is-dragging');
     }
 
+    // 标题：单击不做什么（避免误聚焦），双击编辑
+    if (kind === 'title' && titleEl && titleEl.isConnected && moved < CLICK_SLOP) {
+      handleClick(titleEl, event.clientX, event.clientY, () => openTitleEditor());
+      return;
+    }
+
     // 元素可能在拖拽途中被重新渲染替换掉了，此时不再提交
     if (!noteEl || !noteEl.isConnected) {
       return;
     }
 
     if (kind === 'note' && moved < CLICK_SLOP) {
-      handleNoteClick(noteEl, event.clientX, event.clientY);
+      handleClick(noteEl, event.clientX, event.clientY, () => openEditor(noteEl));
       return;
     }
 
     if (kind === 'drag') {
       // 抓着钉子点一下（没挪动）也走单击/双击判定
       if (moved < MOVE_SLOP) {
-        handleNoteClick(noteEl, event.clientX, event.clientY);
+        handleClick(noteEl, event.clientX, event.clientY, () => openEditor(noteEl));
       } else {
         // 真的拖动过，之前的单击序列不再成立，避免之后误判成双击
         lastClick = null;

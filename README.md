@@ -15,6 +15,7 @@
 | 抓住钉子 / 胶带拖动 | 移动便签；松手时**只提交一次**坐标（一次撤销步），拖动途中不写文件 |
 | 单击便签（含钉子） | 延迟 240ms 后平滑地把这张便签移到视口正中间（给第二击留出判定时间） |
 | 双击便签 | 打开编辑弹窗：全屏遮罩，点弹窗外关闭，`提交` / `重置` 两个按钮，`Esc` 也可关闭 |
+| 双击标题栏 | 用同一个弹窗编辑整页标题；标题留空即隐藏标题栏 |
 | 拖动时指针贴近视口边缘 | 朝那个方向持续平移，越靠边越快 |
 
 相机状态（`x` / `y` / `zoom`）只活在这个页面里：平移缩放是纯视图操作，不往扩展侧回传，
@@ -26,11 +27,14 @@
 「文字下移」控制便签顶部留白的高度：走 CSS 变量 `--text-offset`，装饰和胶痕都落在这段留白里。
 活页环的环孔是真的透出背景：纸面画在 `::before` 上，用遮罩在环心挖一个洞，所以看到的是画布网格而不是纸色。
 
-画布背景分三层：**底色**（取色器）→ **纹理**（颗粒 / 纤维 / 斑驳）→ **网格**。
-网格是一块 `gridSize × gridSize` 的 SVG 瓦片，线型用 `stroke-dasharray` 表达（实线 / 虚线 / 点线 / 点划线 / 双点划线，命名与办公软件一致）；
+画布背景分三层：**底色**（取色器）→ **纹理**（颗粒 / 纤维 / 斑驳）→ **网格**。网格是一块 `gridSize × gridSize` 的 SVG 瓦片，线型用 `stroke-dasharray` 表达（实线 / 虚线 / 点线 / 点划线 / 双点划线，命名与办公软件一致）；
 瓦片要跟着相机平移缩放，所以网格的 `background-size` / `background-position` 在每次相机变化时重算，
 而纹理瓦片的周期（`textureSize`）固定按屏幕像素走、不跟随缩放。网格线的颜色按底色亮度自动选深线或浅线。
 纹理尺寸会重新生成瓦片：颗粒的噪声频率按瓦片大小反推，纤维的重复周期直接用它。
+
+标题栏是贴在**视口**左上角的一块矩形（屏幕坐标，`24,24`），不在画布里：缩放、平移时它完全不动，像边缘 UI。
+文字区是一条半透明的灰底，高度由字号与行数自动撑开；边框是四条独立的色带，`border` 设置决定开哪几条，
+`material` 在取色器选的颜色上做明暗：金属是亮暗交替，木纹是顺纹条纹，陶瓷是柔和高光。
 
 编辑弹窗是页面内的普通 DOM（不随相机缩放）：全屏遮罩 + 居中卡片 + `<textarea>`。
 单击与双击的分工是「延迟聚焦 + 自己维护的双击窗口」，**不依赖浏览器的 `dblclick`**——指针捕获会改变它的目标。
@@ -62,6 +66,13 @@
 | `nickelCodeNotes.background.textureSize` | 4–64 像素（滑块） | `12` |
 | `nickelCodeNotes.background.grid` | `none` 无 / `solid` 实线 / `dashed` 虚线 / `dotted` 点线 / `dashDot` 点划线 / `dashDotDot` 双点划线 | `dotted` |
 | `nickelCodeNotes.background.gridSize` | 8–96 世界单位（滑块） | `24` |
+| `nickelCodeNotes.title.width` | 120–720 像素（滑块） | `320` |
+| `nickelCodeNotes.title.align` | `left` 左对齐 / `center` 居中 | `center` |
+| `nickelCodeNotes.title.size` | 10–40 像素（滑块） | `16` |
+| `nickelCodeNotes.title.border` | `topBottom` 上下 / `box` 包围 / `none` 无 | `topBottom` |
+| `nickelCodeNotes.title.color` | 任意十六进制颜色（取色器） | `#9aa0a6` |
+| `nickelCodeNotes.title.material` | `metal` 金属 / `wood` 木纹 / `ceramic` 陶瓷 | `metal` |
+| `nickelCodeNotes.title.opacity` | 0–100%（滑块） | `45` |
 
 设置页里那句 **“在画板外观面板里选择…”** 是 markdown 的 `command:` 链接，点它会打开可视化面板。
 （如果某个 VS Code 版本不渲染该链接，用命令面板里的同名命令即可。）

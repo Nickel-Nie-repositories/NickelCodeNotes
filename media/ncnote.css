@@ -46,6 +46,156 @@ body {
   transform-origin: 0 0;
 }
 
+/* 世界里的便签层 */
+#notes-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/*
+ * 标题层：挂在视口上、不在 #world 里，所以不随相机缩放平移，
+ * 相当于贴在屏幕左上角的边缘 UI。
+ */
+#title-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+}
+
+/* ---------- 标题栏 ---------- */
+
+.title {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  width: var(--title-width, 320px);
+  box-sizing: border-box;
+  font-size: var(--title-size, 16px);
+  line-height: 1.4;
+  color: #f5f6f8;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  user-select: none;
+  cursor: pointer;
+}
+
+.title__text {
+  display: block;
+  padding: 10px 16px;
+  background: rgb(128 132 138 / var(--title-alpha, 0.45));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.title--align-center .title__text {
+  text-align: center;
+}
+
+.title--align-left .title__text {
+  text-align: left;
+}
+
+/* 四段边框：默认都不显示，由形态 class 打开 */
+.title__bar {
+  position: absolute;
+  display: none;
+  background-color: var(--title-border, #9aa0a6);
+  background-image: var(--bar-grad-h, none);
+}
+
+.title--border-topBottom .title__bar--top,
+.title--border-topBottom .title__bar--bottom,
+.title--border-box .title__bar {
+  display: block;
+}
+
+.title__bar--top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+}
+
+.title__bar--bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+}
+
+.title__bar--left,
+.title__bar--right {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background-image: var(--bar-grad-v, none);
+}
+
+.title__bar--left {
+  left: 0;
+}
+
+.title__bar--right {
+  right: 0;
+}
+
+/* 金属：亮面与暗边交替 */
+.title--mat-metal {
+  --bar-grad-h: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0) 45%,
+    rgba(0, 0, 0, 0.38) 58%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+  --bar-grad-v: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0) 45%,
+    rgba(0, 0, 0, 0.38) 58%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+}
+
+/* 木纹：顺纹的深浅条纹 */
+.title--mat-wood {
+  --bar-grad-h: repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.22) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.1) 7px 9px,
+      transparent 9px 18px
+    ),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+  --bar-grad-v: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.22) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.1) 7px 9px,
+      transparent 9px 18px
+    ),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+}
+
+/* 陶瓷：柔和高光，表面温润 */
+.title--mat-ceramic {
+  --bar-grad-h: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(0, 0, 0, 0.1) 72%,
+    rgba(255, 255, 255, 0.45) 100%
+  );
+  --bar-grad-v: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(0, 0, 0, 0.1) 72%,
+    rgba(255, 255, 255, 0.45) 100%
+  );
+}
+
 /* ---------- 便签 ---------- */
 
 .note {

@@ -4,6 +4,7 @@ import {
   boardBackground,
   isAppearanceKey,
   readAppearance,
+  titleStyle,
   writeAppearance,
 } from './appearance';
 import { buildWebviewHtml } from './webview';
@@ -86,6 +87,7 @@ export class AppearancePanel {
       controls: APPEARANCE_CONTROLS,
       values,
       background: boardBackground(values),
+      title: titleStyle(values),
     });
   }
 

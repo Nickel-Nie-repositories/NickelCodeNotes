@@ -37,11 +37,12 @@ main {
 /* ---------- 示例图 ---------- */
 
 .preview {
+  position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  /* 上方留出图钉/活页环伸出便签的空间 */
-  padding: 34px 20px 24px;
+  /* 上方给标题栏留位置，中间给图钉/活页环留位置 */
+  padding: 62px 20px 24px;
   margin-bottom: 26px;
   border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
   border-radius: 6px;
@@ -230,6 +231,133 @@ main {
   border-bottom-left-radius: 3px;
   background: linear-gradient(225deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.22));
   clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+
+/* ---------- 预览里的标题栏（面板自己的实现） ---------- */
+
+.preview-title {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: min(var(--title-width, 320px), calc(100% - 24px));
+  box-sizing: border-box;
+  font-size: var(--title-size, 16px);
+  line-height: 1.4;
+  color: #f5f6f8;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+.preview-title__text {
+  display: block;
+  padding: 8px 14px;
+  background: rgb(128 132 138 / var(--title-alpha, 0.45));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-title--align-center .preview-title__text {
+  text-align: center;
+}
+
+.preview-title--align-left .preview-title__text {
+  text-align: left;
+}
+
+.preview-title__bar {
+  position: absolute;
+  display: none;
+  background-color: var(--title-border, #9aa0a6);
+  background-image: var(--bar-grad-h, none);
+}
+
+.preview-title--border-topBottom .preview-title__bar--top,
+.preview-title--border-topBottom .preview-title__bar--bottom,
+.preview-title--border-box .preview-title__bar {
+  display: block;
+}
+
+.preview-title__bar--top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+}
+
+.preview-title__bar--bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+}
+
+.preview-title__bar--left,
+.preview-title__bar--right {
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background-image: var(--bar-grad-v, none);
+}
+
+.preview-title__bar--left {
+  left: 0;
+}
+
+.preview-title__bar--right {
+  right: 0;
+}
+
+.preview-title--mat-metal {
+  --bar-grad-h: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0) 45%,
+    rgba(0, 0, 0, 0.38) 58%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+  --bar-grad-v: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0) 45%,
+    rgba(0, 0, 0, 0.38) 58%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+}
+
+.preview-title--mat-wood {
+  --bar-grad-h: repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.22) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.1) 7px 9px,
+      transparent 9px 18px
+    ),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+  --bar-grad-v: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.22) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.1) 7px 9px,
+      transparent 9px 18px
+    ),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+}
+
+.preview-title--mat-ceramic {
+  --bar-grad-h: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(0, 0, 0, 0.1) 72%,
+    rgba(255, 255, 255, 0.45) 100%
+  );
+  --bar-grad-v: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(0, 0, 0, 0.1) 72%,
+    rgba(255, 255, 255, 0.45) 100%
+  );
 }
 
 /* ---------- 设置项 ---------- */

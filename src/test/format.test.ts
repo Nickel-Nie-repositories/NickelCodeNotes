@@ -126,6 +126,27 @@ suite('parseBoard', () => {
     assert.equal(result.warnings.length, 0);
   });
 
+  test('标题会被解析，缺失时为空字符串', () => {
+    const withTitle = parseBoard(JSON.stringify({ title: '我的笔记页', notes: [] }));
+    assert.equal(withTitle.ok, true);
+    if (!withTitle.ok) {
+      return;
+    }
+    assert.equal(withTitle.board.title, '我的笔记页');
+
+    const withoutTitle = parseBoard('{ "notes": [] }');
+    assert.equal(withoutTitle.ok, true);
+    if (!withoutTitle.ok) {
+      return;
+    }
+    assert.equal(withoutTitle.board.title, '');
+  });
+
+  test('空标题不写进序列化结果', () => {
+    const text = serializeBoard(emptyBoard());
+    assert.equal(text.includes('title'), false);
+  });
+
   test('emptyBoard 是合法的空板', () => {
     const board = emptyBoard();
     assert.deepEqual(board.notes, []);

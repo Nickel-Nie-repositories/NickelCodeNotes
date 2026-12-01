@@ -8,6 +8,7 @@ export function sampleBoard(): Board {
   return {
     version: FORMAT_VERSION,
     camera: { x: 0, y: 0, zoom: 1 },
+    title: 'NickelCodeNotes 示例板',
     notes: [
       createNote({
         x: 60,

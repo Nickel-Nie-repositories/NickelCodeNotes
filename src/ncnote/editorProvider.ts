@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { boardBackground, noteClasses, noteVars, readAppearance } from './appearance';
+import { boardBackground, noteClasses, noteVars, readAppearance, titleStyle } from './appearance';
 import { parseBoard, serializeBoard } from './format';
 import { sampleBoard } from './sample';
 import { buildWebviewHtml } from './webview';
@@ -44,7 +44,10 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       title: 'NickelCodeNotes',
       body: /* html */ `
   <div id="viewport" tabindex="-1">
-    <div id="world"></div>
+    <div id="world">
+      <div id="notes-layer"></div>
+    </div>
+    <div id="title-layer"></div>
   </div>
   <div id="hud"></div>
   <div id="error" hidden></div>
@@ -71,6 +74,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       const decoration = noteClasses(appearance);
       const vars = noteVars(appearance);
       const background = boardBackground(appearance);
+      const title = titleStyle(appearance);
 
       if (result.ok) {
         void panel.webview.postMessage({
@@ -79,6 +83,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           decoration,
           vars,
           background,
+          title,
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -90,6 +95,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           decoration,
           vars,
           background,
+          title,
           board: undefined,
           warnings: [],
           error: result.error,
@@ -128,6 +134,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 弹窗提交：改写一条便签的文本（允许空字符串）
         if (message?.type === 'setText') {
           void updateNote(document, message.id, { text: message.text });
+          return;
+        }
+
+        // 弹窗提交：改写整页标题（允许空字符串 = 隐藏标题栏）
+        if (message?.type === 'setTitle') {
+          void updateTitle(document, message.text);
         }
       },
     );
@@ -222,4 +234,42 @@ async function updateNote(
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/** 改写整页标题；空字符串表示删掉 title 字段（标题栏不显示） */
+async function updateTitle(document: vscode.TextDocument, text: unknown): Promise<void> {
+  if (typeof text !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const current = typeof record.title === 'string' ? record.title : '';
+  if (current === text) {
+    return;
+  }
+
+  if (text === '') {
+    delete record.title;
+  } else {
+    record.title = text;
+  }
+
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(
+    document.uri,
+    new vscode.Range(0, 0, document.lineCount, 0),
+    `${JSON.stringify(record, null, 2)}\n`,
+  );
+  await vscode.workspace.applyEdit(edit);
 }

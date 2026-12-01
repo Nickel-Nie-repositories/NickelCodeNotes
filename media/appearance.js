@@ -17,7 +17,7 @@
   const fieldsEl = /** @type {HTMLElement} */ (document.getElementById('fields'));
   const summaryEl = /** @type {HTMLElement} */ (document.getElementById('summary'));
 
-  /** @type {{ controls: Array<any>, values: Record<string, string|number>, background: {color:string,image:string} } | null} */
+  /** @type {{ controls: Array<any>, values: Record<string, string|number>, background: {color:string,image:string,gridCell:number,textureSize:number}, title: any } | null} */
   let state = null;
   let built = false;
   /** @type {Map<string, {control: any, input: HTMLInputElement|HTMLSelectElement, valueEl: HTMLElement}>} */
@@ -157,6 +157,41 @@
     frameEl.style.backgroundPosition = '0 0, 0 0';
   }
 
+  /** 预览框里的标题栏：结构与画板各自独立，但参数同源 */
+  const previewTitleEl = document.createElement('div');
+  if (frameEl) {
+    frameEl.appendChild(previewTitleEl);
+  }
+
+  function applyTitle() {
+    const title = state.title;
+    if (!title) {
+      return;
+    }
+
+    previewTitleEl.className =
+      'preview-title' +
+      ` preview-title--align-${title.align}` +
+      ` preview-title--border-${title.border}` +
+      ` preview-title--mat-${title.material}`;
+    previewTitleEl.style.setProperty('--title-width', `${title.width}px`);
+    previewTitleEl.style.setProperty('--title-size', `${title.size}px`);
+    previewTitleEl.style.setProperty('--title-border', title.color);
+    previewTitleEl.style.setProperty('--title-alpha', String(title.opacity));
+
+    const bars = ['top', 'bottom', 'left', 'right'].map((edge) => {
+      const bar = document.createElement('span');
+      bar.className = `preview-title__bar preview-title__bar--${edge}`;
+      return bar;
+    });
+
+    const text = document.createElement('span');
+    text.className = 'preview-title__text';
+    text.textContent = '页面标题';
+
+    previewTitleEl.replaceChildren(...bars, text);
+  }
+
   function summarize(values) {
     return state.controls.map((control) => {
       if (control.kind === 'select') {
@@ -174,6 +209,7 @@
     previewEl.className = previewClass(state.values);
     applyVars(state.values);
     applyBackground();
+    applyTitle();
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];

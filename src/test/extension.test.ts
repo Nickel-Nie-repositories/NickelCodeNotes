@@ -7,6 +7,7 @@ import {
   isAppearanceKey,
   noteClasses,
   noteVars,
+  titleStyle,
 } from '../ncnote/appearance';
 
 suite('扩展骨架', () => {
@@ -60,6 +61,13 @@ suite('外观设置', () => {
         'bgTextureSize',
         'bgGrid',
         'bgGridSize',
+        'titleWidth',
+        'titleAlign',
+        'titleSize',
+        'titleBorder',
+        'titleColor',
+        'titleMaterial',
+        'titleOpacity',
       ],
     );
   });
@@ -144,6 +152,22 @@ suite('外观设置', () => {
     const light = boardBackground({ ...DEFAULT_APPEARANCE, bgColor: '#f5f5f5' });
     assert.ok(dark.image.includes(encodeURIComponent('rgba(255,255,255,0.16)')));
     assert.ok(light.image.includes(encodeURIComponent('rgba(0,0,0,0.15)')));
+  });
+
+  test('标题样式默认值', () => {
+    const title = titleStyle(DEFAULT_APPEARANCE);
+    assert.equal(title.width, 320);
+    assert.equal(title.align, 'center');
+    assert.equal(title.size, 16);
+    assert.equal(title.border, 'topBottom');
+    assert.equal(title.color, '#9aa0a6');
+    assert.equal(title.material, 'metal');
+    assert.equal(title.opacity, 0.45);
+  });
+
+  test('标题透明度换算成 0..1', () => {
+    assert.equal(titleStyle({ ...DEFAULT_APPEARANCE, titleOpacity: 0 }).opacity, 0);
+    assert.equal(titleStyle({ ...DEFAULT_APPEARANCE, titleOpacity: 100 }).opacity, 1);
   });
 
   test('键名白名单', () => {

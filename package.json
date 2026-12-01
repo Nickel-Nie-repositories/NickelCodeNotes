@@ -216,6 +216,86 @@
           "default": 24,
           "scope": "application",
           "description": "一个格子的边长（世界单位），会随画板缩放。"
+        },
+        "nickelCodeNotes.title.width": {
+          "type": "number",
+          "minimum": 120,
+          "maximum": 720,
+          "multipleOf": 20,
+          "default": 320,
+          "scope": "application",
+          "description": "标题栏的宽度；高度随文字大小和行数自动变化。"
+        },
+        "nickelCodeNotes.title.align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center"
+          ],
+          "enumDescriptions": [
+            "文字靠左",
+            "文字居中"
+          ],
+          "default": "center",
+          "scope": "application",
+          "description": "标题文字在框内的对齐方式。"
+        },
+        "nickelCodeNotes.title.size": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 40,
+          "multipleOf": 2,
+          "default": 16,
+          "scope": "application",
+          "description": "标题文字的字号。"
+        },
+        "nickelCodeNotes.title.border": {
+          "type": "string",
+          "enum": [
+            "topBottom",
+            "box",
+            "none"
+          ],
+          "enumDescriptions": [
+            "只有上下两条",
+            "四周都包起来",
+            "只剩中间的半透明区域"
+          ],
+          "default": "topBottom",
+          "scope": "application",
+          "description": "标题栏四周的边框样式。"
+        },
+        "nickelCodeNotes.title.color": {
+          "type": "string",
+          "format": "color-hex",
+          "default": "#9aa0a6",
+          "scope": "application",
+          "description": "边框的主色，材质会在这个颜色上做明暗。"
+        },
+        "nickelCodeNotes.title.material": {
+          "type": "string",
+          "enum": [
+            "metal",
+            "wood",
+            "ceramic"
+          ],
+          "enumDescriptions": [
+            "高光与暗边交替，像拉丝金属",
+            "顺纹的深浅条纹",
+            "柔和高光，表面温润"
+          ],
+          "default": "metal",
+          "scope": "application",
+          "description": "边框的材质效果。"
+        },
+        "nickelCodeNotes.title.opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "标题文字区域的半透明程度：0 全透明，100 不透明。"
         }
       }
     }
