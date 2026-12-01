@@ -72,6 +72,8 @@
   let titleStyle = null;
   let titleText = '';
   let titleDescription = '';
+  /** 当前选中的便签 id（纯视图状态，不写进文件） */
+  let selectedId = null;
   /** @type {{color:string,image:string,gridCell:number,textureSize:number} | null} */
   let background = null;
 
@@ -189,11 +191,16 @@
       const grip = document.createElement('span');
       grip.className = 'note__grip';
 
+      // 光圈单独一层，方便 hover / 选中时叠加而不和投影打架
+      const ring = document.createElement('span');
+      ring.className = 'note__ring';
+
       const text = document.createElement('span');
       text.className = 'note__text';
       // 只用 textContent：便签里出现 <b>、</script> 之类都当纯文本，避免注入
       text.textContent = note.text;
 
+      el.appendChild(ring);
       el.appendChild(grip);
       el.appendChild(text);
       noteTexts.set(el, note.text);
@@ -317,6 +324,8 @@
     }
     applyCamera();
     renderNotes(board.notes, payload.decoration ?? []);
+    // 元素是新造的，选中态要按 id 重新贴回去
+    applySelection();
 
     // 刚新建的便签：等它出现后自动打开编辑弹窗
     if (pendingEditId) {
@@ -432,6 +441,45 @@
     const x = Math.round(parseFloat(el.style.left) * 10) / 10;
     const y = Math.round(parseFloat(el.style.top) * 10) / 10;
     vscode.postMessage({ type: 'moveNote', id, x, y });
+  }
+
+  // ---------- 选中 ----------
+
+  /** 把选中态贴到当前 DOM 上（重渲染后调用一次即可恢复） */
+  function applySelection() {
+    let found = false;
+
+    for (const el of Array.from(notesLayerEl.children)) {
+      const noteEl = /** @type {HTMLElement} */ (el);
+      const isSelected = selectedId !== null && noteEl.dataset.id === selectedId;
+      if (isSelected) {
+        found = true;
+        noteEl.classList.add('note--selected');
+      } else {
+        noteEl.classList.remove('note--selected');
+      }
+    }
+
+    // 选中的便签被删掉了，清掉这个悬空 id
+    if (selectedId !== null && !found) {
+      selectedId = null;
+    }
+  }
+
+  function selectNote(id) {
+    if (typeof id !== 'string' || !id || selectedId === id) {
+      return;
+    }
+    selectedId = id;
+    applySelection();
+  }
+
+  function clearSelection() {
+    if (selectedId === null) {
+      return;
+    }
+    selectedId = null;
+    applySelection();
   }
 
   // ---------- 交互：单击 / 双击 ----------
@@ -697,6 +745,7 @@
 
     const noteEl = target.closest('.note');
     if (noteEl) {
+      selectNote(noteEl.dataset.id ?? '');
       showMenu(event.clientX, event.clientY, [
         { label: '编辑', run: () => openEditor(noteEl) },
         { label: '删除', run: () => removeNote(noteEl) },
@@ -761,6 +810,13 @@
       grabX: 0,
       grabY: 0,
     };
+
+    // 选中：按在便签上就选中它；按在空白处取消选中
+    if (noteEl && (drag.kind === 'drag' || drag.kind === 'note')) {
+      selectNote(noteEl.dataset.id ?? '');
+    } else if (drag.kind === 'pan') {
+      clearSelection();
+    }
 
     if (drag.kind === 'drag' && noteEl) {
       // 记录「抓在便签内部的哪个世界坐标点」，之后不管相机怎么动都能跟手

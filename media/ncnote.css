@@ -338,6 +338,54 @@ body {
   z-index: 1;
 }
 
+/*
+ * 光圈：单独一个元素，不用 box-shadow 直接加在 .note 上——
+ * 因为投影是由 note--shadow-* 整条替换的，叠不上去。
+ */
+.note__ring {
+  position: absolute;
+  inset: -2px;
+  z-index: 0;
+  border-radius: 5px;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    box-shadow 120ms ease;
+}
+
+/* 悬停：中性白光圈 */
+.note:hover .note__ring {
+  opacity: 0.75;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 0 14px rgba(255, 255, 255, 0.28);
+}
+
+/* 选中：更亮的琥珀色光圈，并且浮到最上层 */
+.note--selected {
+  z-index: 1;
+}
+
+.note--selected .note__ring,
+.note--selected:hover .note__ring {
+  opacity: 1;
+  box-shadow:
+    0 0 0 2px rgba(255, 214, 102, 0.95),
+    0 0 22px rgba(255, 214, 102, 0.45);
+}
+
+/* 拖动中的便签也要压在别人上面 */
+.note.is-dragging {
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note__ring {
+    transition: none;
+  }
+}
+
 /* ---------- 抓取点：图钉 / 活页环 / 胶带 / 无 ---------- */
 
 .note__grip {
