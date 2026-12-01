@@ -19,6 +19,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 标题栏改为贴在视口左上角的浮动 UI：不随相机缩放平移；同时给页面外壳的层级查询加了兜底，旧页面不会再整页失效。
 - 标题栏视觉：上下边框加厚到 14px、文字板收进边框内部 4px（玻璃质感），整体贴死视口左上角；断行改为 `break-word`，英文不再从词中间断开。
 - 标题栏新增「简介」：存于 `description` 字段，双击标题栏在弹窗里同时编辑标题与简介；鼠标悬停时从标题正下方弹出提示气泡（位置固定）。
+- 外观面板改为「按小节分卡片」：便签 / 背景 / 标题各自带一张示意图和自己的控件；卡片用响应式网格排布，宽窗口时并排显示。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

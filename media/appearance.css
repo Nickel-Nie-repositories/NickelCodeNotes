@@ -1,5 +1,5 @@
 /*
- * 外观面板的样式。刻意不复用画板的样式：这里的示例图以后可能和真实便签长得不一样。
+ * 外观面板的样式。刻意不复用画板的样式：这里的示意图以后可能和真实便签长得不一样。
  */
 
 html,
@@ -18,8 +18,8 @@ body {
 }
 
 main {
-  /* 面板是编辑器标签页，内容限宽居中，读起来更像一个设置页而不是一张大画布 */
-  max-width: 560px;
+  /* 宽窗口时多列铺开，避免整页只有细长一列、两边大片空白 */
+  max-width: 1180px;
   margin: 0 auto;
 }
 
@@ -34,31 +34,156 @@ main {
   color: var(--vscode-descriptionForeground, #9d9d9d);
 }
 
-/* ---------- 示例图 ---------- */
+/* ---------- 卡片网格 ---------- */
 
-.preview {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  /* 上方给标题栏留位置，中间给图钉/活页环留位置 */
-  padding: 62px 20px 24px;
-  margin-bottom: 26px;
-  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
-  border-radius: 6px;
-  overflow: hidden;
-  /* 底色/网格/纹理由页面按设置写入，这里只是兜底 */
-  background-color: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
-  background-repeat: repeat, no-repeat;
+#sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 18px;
+  align-items: start;
 }
 
-/* 示例便签：面板自己的实现，与 .note 无关 */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.06));
+}
+
+.card__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+/* 示意图的舞台 */
+.card__preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.2));
+  border-radius: 6px;
+  background: var(--vscode-editor-background, #1e1e1e);
+}
+
+.card__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.field__label {
+  color: var(--vscode-foreground, inherit);
+  font-size: 12px;
+}
+
+.field__select,
+.range input[type='range'],
+.color input[type='color'] {
+  min-width: 0;
+}
+
+.field__select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 260px;
+  padding: 5px 8px;
+  border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.4));
+  border-radius: 2px;
+  background: var(--vscode-dropdown-background, #3c3c3c);
+  color: var(--vscode-dropdown-foreground, #f0f0f0);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.field__select:focus {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
+/* 滑块 */
+.range {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 260px;
+}
+
+.range input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--vscode-focusBorder, #007fd4);
+  cursor: pointer;
+}
+
+.range__value {
+  min-width: 42px;
+  text-align: right;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 取色器 */
+.color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 260px;
+}
+
+.color input[type='color'] {
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.color__value {
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-transform: lowercase;
+}
+
+.summary {
+  margin-top: 26px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  font-size: 12px;
+}
+
+/* ---------- 示意图：便签 ---------- */
+
 .preview-note {
   position: relative;
   box-sizing: border-box;
-  width: 200px;
-  min-height: 100px;
-  padding: var(--text-offset, 14px) 14px 12px;
+  width: 180px;
+  min-height: 92px;
+  padding: var(--text-offset, 14px) 12px 10px;
   border-radius: 3px;
   color: #1f2328;
   font-size: 12px;
@@ -86,14 +211,12 @@ main {
   transform: translateX(var(--grip-tx)) rotate(var(--grip-rotate));
 }
 
-/* ---------- 图钉位置 ---------- */
-
 .preview-note--pos-left {
-  --hole-x: 26.5px;
+  --hole-x: 24px;
 }
 
 .preview-note--pos-right {
-  --hole-x: calc(100% - 26.5px);
+  --hole-x: calc(100% - 24px);
 }
 
 .preview-note--pos-center {
@@ -101,19 +224,17 @@ main {
 }
 
 .preview-note--pos-left .preview-note__grip {
-  left: 18px;
+  left: 16px;
 }
 
 .preview-note--pos-right .preview-note__grip {
-  right: 18px;
+  right: 16px;
 }
 
 .preview-note--pos-center .preview-note__grip {
   left: 50%;
   --grip-tx: -50%;
 }
-
-/* ---------- 图钉风格 ---------- */
 
 .preview-note--pin-pin .preview-note__grip {
   width: 16px;
@@ -149,9 +270,9 @@ main {
 }
 
 .preview-note--pin-tape .preview-note__grip {
-  width: min(76px, 46%);
-  height: 20px;
-  top: -10px;
+  width: min(70px, 46%);
+  height: 18px;
+  top: -9px;
   border-radius: 1px;
   background: rgba(255, 255, 255, 0.45);
   box-shadow:
@@ -178,8 +299,6 @@ main {
   );
 }
 
-/* ---------- 阴影 ---------- */
-
 .preview-note--shadow-single {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
@@ -190,8 +309,6 @@ main {
     0 10px 24px rgba(0, 0, 0, 0.2);
 }
 
-/* ---------- 倾斜 ---------- */
-
 .preview-note--rotate-slight {
   transform: rotate(-0.7deg);
 }
@@ -200,21 +317,17 @@ main {
   transform: rotate(-2deg);
 }
 
-/* ---------- 底部压痕 ---------- */
-
 .preview-note--press-on::before {
   --press: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
 }
-
-/* ---------- 卷边 ---------- */
 
 .preview-note--fold-right::after,
 .preview-note--fold-left::after {
   content: '';
   position: absolute;
   bottom: 0;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   pointer-events: none;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.22));
   box-shadow: -1px -1px 3px rgba(0, 0, 0, 0.2);
@@ -233,22 +346,33 @@ main {
   clip-path: polygon(0 0, 100% 100%, 0 100%);
 }
 
-/* ---------- 预览里的标题栏（面板自己的实现） ---------- */
+/* ---------- 示意图：背景 ---------- */
+
+.preview-frame {
+  width: 100%;
+  height: 130px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- 示意图：标题栏 ---------- */
 
 .preview-title {
   position: absolute;
-  top: 10px;
+  top: 12px;
   left: 12px;
   width: min(var(--title-width, 320px), calc(100% - 24px));
   box-sizing: border-box;
   font-size: var(--title-size, 16px);
-  line-height: 1.4;
+  line-height: 1.45;
   color: #f5f6f8;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
 .preview-title__text {
   display: block;
+  position: relative;
+  z-index: 0;
   margin: 7px 9px;
   padding: 6px 10px;
   border-radius: 2px;
@@ -273,6 +397,7 @@ main {
 
 .preview-title__bar {
   position: absolute;
+  z-index: 1;
   display: none;
   background-color: var(--title-border, #9aa0a6);
   background-image: var(--bar-grad-h, none);
@@ -365,112 +490,4 @@ main {
     rgba(0, 0, 0, 0.1) 72%,
     rgba(255, 255, 255, 0.45) 100%
   );
-}
-
-/* ---------- 设置项 ---------- */
-
-/* 两列网格：左边标签、右边控件。以后加设置项只是多一行，排版不会塌 */
-.fields {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px 16px;
-}
-
-.fields label {
-  color: var(--vscode-foreground, inherit);
-  font-size: 13px;
-}
-
-/* 小节标题：横跨两列 */
-.fields .section {
-  grid-column: 1 / -1;
-  margin: 18px 0 2px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--vscode-descriptionForeground, #9d9d9d);
-}
-
-.fields .section:first-child {
-  margin-top: 0;
-}
-
-.fields select {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 280px;
-  padding: 5px 8px;
-  border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.4));
-  border-radius: 2px;
-  background: var(--vscode-dropdown-background, #3c3c3c);
-  color: var(--vscode-dropdown-foreground, #f0f0f0);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.fields select:focus {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
-  outline-offset: -1px;
-}
-
-/* 滑块：数值型设置 */
-.range {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 280px;
-}
-
-.range input[type='range'] {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--vscode-focusBorder, #007fd4);
-  cursor: pointer;
-}
-
-.range__value {
-  min-width: 38px;
-  text-align: right;
-  color: var(--vscode-descriptionForeground, #9d9d9d);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 取色器 */
-.color {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 280px;
-}
-
-.color input[type='color'] {
-  width: 44px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.4));
-  border-radius: 2px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.color__value {
-  color: var(--vscode-descriptionForeground, #9d9d9d);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-transform: lowercase;
-}
-
-/* ---------- 底部 ---------- */
-
-.summary {
-  margin-top: 30px;
-  padding-top: 12px;
-  border-top: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.28));
-  color: var(--vscode-descriptionForeground, #9d9d9d);
-  font-size: 12px;
 }

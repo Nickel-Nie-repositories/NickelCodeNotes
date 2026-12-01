@@ -52,12 +52,9 @@ export class AppearancePanel {
   <main>
     <header class="page-header">
       <h1>画板外观</h1>
-      <p>下面的选择会立刻应用到所有已打开的 .ncnote 画板。</p>
+      <p>每组设置都带自己的示意图；改动会立刻应用到所有已打开的 .ncnote 画板。</p>
     </header>
-    <div class="preview" id="preview">
-      <div id="preview-note" class="preview-note"><span class="preview-note__grip"></span>这是一张示例便签</div>
-    </div>
-    <div id="fields" class="fields"></div>
+    <div id="sections"></div>
     <footer id="summary" class="summary"></footer>
   </main>`,
     });
