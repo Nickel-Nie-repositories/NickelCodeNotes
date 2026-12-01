@@ -861,6 +861,17 @@ body.is-dragging * {
 }
 
 
+/* 绳子层：画在世界坐标里；自身只有 1px 视口，靠 overflow 画出去 */
+#ropes-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
 /* ---------- 裸图钉 ---------- */
 
 /*

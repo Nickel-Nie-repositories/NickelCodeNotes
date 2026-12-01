@@ -40,6 +40,29 @@ export interface BoardPin {
   y: number;
 }
 
+export type RopeStyle = 'braid' | 'ribbon' | 'chain';
+
+/**
+ * 绳子的一端：必须挂在图钉上。
+ * - `pin`  → 裸图钉的 id
+ * - `note` → 便签的 id，表示挂在便签顶部的图钉上（胶带/活页环这类也当作伪图钉）
+ */
+export interface RopeAnchor {
+  kind: 'pin' | 'note';
+  id: string;
+}
+
+export interface BoardRope {
+  id: string;
+  from: RopeAnchor;
+  to: RopeAnchor;
+  /** 绳子的样式、颜色、粗细都存在文件里：它是「笔记里的一条线」，属于内容 */
+  style: RopeStyle;
+  color: string;
+  accent: string;
+  width: number;
+}
+
 export interface Board {
   version: number;
   camera: BoardCamera;
@@ -50,6 +73,8 @@ export interface Board {
   notes: BoardNote[];
   /** 不依附便签的「裸图钉」，以后绳子可以挂在任意图钉上 */
   pins: BoardPin[];
+  /** 绳子：两端必须挂在图钉（或便签的伪图钉）上 */
+  ropes: BoardRope[];
 }
 
 export const FORMAT_VERSION = 1;
@@ -59,6 +84,15 @@ export const MAX_ZOOM = 8;
 /** 防御性上限：避免一个坏文件把编辑器卡死 */
 export const MAX_NOTES = 2000;
 export const MAX_PINS = 2000;
+export const MAX_ROPES = 1000;
+export const ROPE_STYLES: readonly RopeStyle[] = ['braid', 'ribbon', 'chain'];
+/** 绳子缺省值：外观面板里「绳子（默认）」的默认值与此保持一致 */
+export const DEFAULT_ROPE_STYLE: RopeStyle = 'braid';
+export const DEFAULT_ROPE_COLOR = '#b98b5e';
+export const DEFAULT_ROPE_ACCENT = '#7a5232';
+export const DEFAULT_ROPE_WIDTH = 5;
+export const MIN_ROPE_WIDTH = 1;
+export const MAX_ROPE_WIDTH = 40;
 export const NOTE_COLORS: readonly NoteColor[] = ['yellow', 'pink', 'blue', 'green', 'purple', 'gray'];
 export const DEFAULT_CAMERA: BoardCamera = { x: 0, y: 0, zoom: 1 };
 
@@ -75,10 +109,11 @@ export function emptyBoard(): Board {
     description: '',
     notes: [],
     pins: [],
+    ropes: [],
   };
 }
 
-/** 序列化回文件文本（保存时用）。空标题、空简介、空图钉都不写进文件，保持干净。 */
+/** 序列化回文件文本（保存时用）。空标题、空简介、空图钉、空绳子都不写进文件，保持干净。 */
 export function serializeBoard(board: Board): string {
   const output: Record<string, unknown> = {
     version: board.version,
@@ -93,6 +128,9 @@ export function serializeBoard(board: Board): string {
   output.notes = board.notes;
   if (board.pins.length > 0) {
     output.pins = board.pins;
+  }
+  if (board.ropes.length > 0) {
+    output.ropes = board.ropes;
   }
   return `${JSON.stringify(output, null, 2)}\n`;
 }
@@ -162,7 +200,24 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
-  return { ok: true, board: { version, camera, title, description, notes, pins }, warnings };
+  if (raw.ropes !== undefined && !Array.isArray(raw.ropes)) {
+    return { ok: false, error: '"ropes" 必须是数组' };
+  }
+
+  const ropes: BoardRope[] = [];
+  const rawRopes = Array.isArray(raw.ropes) ? raw.ropes : [];
+  for (let index = 0; index < rawRopes.length; index++) {
+    if (ropes.length >= MAX_ROPES) {
+      warnings.push(`绳子数量超过上限 ${MAX_ROPES}，其余已忽略。`);
+      break;
+    }
+    const parsed = parseRope(rawRopes[index], index, warnings);
+    if (parsed) {
+      ropes.push(parsed);
+    }
+  }
+
+  return { ok: true, board: { version, camera, title, description, notes, pins, ropes }, warnings };
 }
 
 function parseCamera(value: unknown, warnings: string[]): BoardCamera {
@@ -252,6 +307,53 @@ export function createPin(input: { x: number; y: number }): BoardPin {
     id: globalThis.crypto?.randomUUID?.() ?? `pin-${Date.now().toString(36)}`,
     x: input.x,
     y: input.y,
+  };
+}
+
+function parseAnchor(value: unknown): RopeAnchor | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  if (value.kind !== 'pin' && value.kind !== 'note') {
+    return undefined;
+  }
+  if (typeof value.id !== 'string' || value.id === '') {
+    return undefined;
+  }
+  return { kind: value.kind, id: value.id };
+}
+
+function parseRope(value: unknown, index: number, warnings: string[]): BoardRope | undefined {
+  if (!isRecord(value)) {
+    warnings.push(`ropes[${index}] 不是对象，已跳过。`);
+    return undefined;
+  }
+
+  const from = parseAnchor(value.from);
+  const to = parseAnchor(value.to);
+  if (!from || !to) {
+    warnings.push(`ropes[${index}] 的 from/to 必须是 { kind: "pin"|"note", id }，已跳过。`);
+    return undefined;
+  }
+
+  const style = ROPE_STYLES.includes(value.style as RopeStyle)
+    ? (value.style as RopeStyle)
+    : DEFAULT_ROPE_STYLE;
+
+  const width = clamp(
+    toNumber(value.width, DEFAULT_ROPE_WIDTH),
+    MIN_ROPE_WIDTH,
+    MAX_ROPE_WIDTH,
+  );
+
+  return {
+    id: typeof value.id === 'string' && value.id ? value.id : `rope-${index + 1}`,
+    from,
+    to,
+    style,
+    color: typeof value.color === 'string' && value.color ? value.color : DEFAULT_ROPE_COLOR,
+    accent: typeof value.accent === 'string' && value.accent ? value.accent : DEFAULT_ROPE_ACCENT,
+    width,
   };
 }
 

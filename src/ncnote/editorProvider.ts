@@ -45,6 +45,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
+      <svg id="ropes-layer" class="ropes" aria-hidden="true"></svg>
       <div id="notes-layer"></div>
       <div id="pins-layer"></div>
     </div>

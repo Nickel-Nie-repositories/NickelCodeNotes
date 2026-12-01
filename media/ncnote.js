@@ -26,6 +26,8 @@
   const pinsLayerEl = /** @type {HTMLElement} */ (
     document.getElementById('pins-layer') ?? worldEl
   );
+  // 绳子层：SVG，画在世界坐标里
+  const ropesLayerEl = /** @type {SVGSVGElement} */ (document.getElementById('ropes-layer'));
   const hudEl = /** @type {HTMLElement} */ (document.getElementById('hud'));
   const errorEl = /** @type {HTMLElement} */ (document.getElementById('error'));
   const dialogEl = /** @type {HTMLElement} */ (document.getElementById('dialog'));
@@ -278,6 +280,247 @@
     ].map((el) => /** @type {HTMLElement} */ (el));
   }
 
+  // ---------- 绳子 ----------
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgNode(name, attrs) {
+    const node = document.createElementNS(SVG_NS, name);
+    for (const key of Object.keys(attrs)) {
+      node.setAttribute(key, String(attrs[key]));
+    }
+    return node;
+  }
+
+  function num(value) {
+    return Math.round(value * 100) / 100;
+  }
+
+  /** 绳子端点 → 世界坐标；note 表示挂在便签顶部那颗（伪）图钉上 */
+  function anchorPoint(anchor, board, noteEls) {
+    if (!anchor) {
+      return null;
+    }
+
+    if (anchor.kind === 'pin') {
+      const pin = (board.pins ?? []).find((item) => item.id === anchor.id);
+      return pin ? { x: pin.x, y: pin.y } : null;
+    }
+
+    const note = (board.notes ?? []).find((item) => item.id === anchor.id);
+    if (!note) {
+      return null;
+    }
+
+    const width = note.w ?? 220;
+    const el = noteEls.get(anchor.id);
+    const classes = el ? String(el.className).split(/\s+/) : [];
+
+    // 与 CSS 里的钉子位置对齐：left/right 各内缩 16px，钉子宽约 21px
+    let x = note.x + width / 2;
+    if (classes.includes('note--pos-left')) {
+      x = note.x + 26.5;
+    } else if (classes.includes('note--pos-right')) {
+      x = note.x + width - 26.5;
+    }
+
+    // 针尖大致压在便签上沿
+    return { x, y: note.y + 3 };
+  }
+
+  /** 二次曲线采样：中点略微下垂，像挂着的绳子 */
+  function ropeCurve(from, to) {
+    const dist = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const sag = Math.min(70, dist * 0.09);
+    const cx = (from.x + to.x) / 2;
+    const cy = (from.y + to.y) / 2 + sag;
+    const steps = Math.max(24, Math.round(dist / 6));
+    const points = [];
+
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const a = (1 - t) * (1 - t);
+      const b = 2 * (1 - t) * t;
+      const c = t * t;
+      points.push({
+        x: a * from.x + b * cx + c * to.x,
+        y: a * from.y + b * cy + c * to.y,
+      });
+    }
+
+    return points;
+  }
+
+  /**
+   * 中心线 → 之字形顶点：每隔一小段左右交替偏移。
+   * 描边后边缘是波浪的，而不是一根直筒——这是麻绳质感的关键。
+   */
+  function ropeZigzag(points, width) {
+    const amp = width * 0.3;
+    const step = Math.max(3, width * 1.05);
+    const verts = [{ x: points[0].x, y: points[0].y }];
+    let sign = 1;
+    let carry = 0;
+
+    for (let i = 1; i < points.length; i += 1) {
+      let ax = points[i - 1].x;
+      let ay = points[i - 1].y;
+      const bx = points[i].x;
+      const by = points[i].y;
+
+      let segLen = Math.hypot(bx - ax, by - ay);
+      while (carry + segLen >= step && segLen > 0.0001) {
+        const t = (step - carry) / segLen;
+        const px = ax + (bx - ax) * t;
+        const py = ay + (by - ay) * t;
+        const tx = (bx - ax) / segLen;
+        const ty = (by - ay) / segLen;
+        verts.push({ x: px - ty * amp * sign, y: py + tx * amp * sign });
+        sign = -sign;
+        carry = 0;
+        ax = px;
+        ay = py;
+        segLen = Math.hypot(bx - ax, by - ay);
+      }
+      carry += segLen;
+    }
+
+    const last = points[points.length - 1];
+    verts.push({ x: last.x, y: last.y });
+    return verts;
+  }
+
+  function polylinePath(points) {
+    return points
+      .map((point, index) => `${index === 0 ? 'M' : 'L'}${num(point.x)} ${num(point.y)}`)
+      .join('');
+  }
+
+  function buildRope(rope, from, to) {
+    const width = Math.max(1, Number(rope.width) || 5);
+    const group = svgNode('g', { class: `rope rope--${rope.style}` });
+    const center = ropeCurve(from, to);
+    const centerPath = polylinePath(center);
+
+    // 影子：同一根线偏移一点、画得粗一点
+    group.appendChild(
+      svgNode('path', {
+        d: centerPath,
+        fill: 'none',
+        stroke: 'rgba(0, 0, 0, 0.22)',
+        'stroke-width': width * 1.4,
+        'stroke-linecap': 'round',
+        transform: 'translate(2 3)',
+      }),
+    );
+
+    if (rope.style === 'chain') {
+      group.appendChild(
+        svgNode('path', {
+          d: centerPath,
+          fill: 'none',
+          stroke: rope.color,
+          'stroke-width': width,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': `${width * 1.3} ${width * 0.8}`,
+        }),
+      );
+      return group;
+    }
+
+    if (rope.style === 'ribbon') {
+      group.appendChild(
+        svgNode('path', {
+          d: centerPath,
+          fill: 'none',
+          stroke: rope.color,
+          'stroke-width': width,
+          'stroke-linecap': 'round',
+        }),
+      );
+      group.appendChild(
+        svgNode('path', {
+          d: centerPath,
+          fill: 'none',
+          stroke: rope.accent,
+          'stroke-width': Math.max(1, width * 0.22),
+          'stroke-linecap': 'round',
+          transform: 'translate(0 1)',
+        }),
+      );
+      return group;
+    }
+
+    // 编织麻绳：之字形折线，奇偶段交替用主色 / 辅色
+    const verts = ropeZigzag(center, width);
+    const even = [];
+    const odd = [];
+    for (let i = 0; i < verts.length - 1; i += 1) {
+      const seg = `M${num(verts[i].x)} ${num(verts[i].y)}L${num(verts[i + 1].x)} ${num(verts[i + 1].y)}`;
+      (i % 2 === 0 ? even : odd).push(seg);
+    }
+
+    const strokeWidth = Math.max(1, width * 0.66);
+    group.appendChild(
+      svgNode('path', {
+        d: odd.join(''),
+        fill: 'none',
+        stroke: rope.accent,
+        'stroke-width': strokeWidth,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    );
+    group.appendChild(
+      svgNode('path', {
+        d: even.join(''),
+        fill: 'none',
+        stroke: rope.color,
+        'stroke-width': strokeWidth,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    );
+
+    // 上沿高光：让绳股看起来是圆的而不是扁带
+    group.appendChild(
+      svgNode('path', {
+        d: centerPath,
+        fill: 'none',
+        stroke: 'rgba(255, 255, 255, 0.2)',
+        'stroke-width': Math.max(1, width * 0.16),
+        'stroke-linecap': 'round',
+        transform: `translate(0 ${num(-width * 0.2)})`,
+      }),
+    );
+
+    return group;
+  }
+
+  function renderRopes(ropes, board) {
+    if (!ropesLayerEl) {
+      return;
+    }
+
+    const noteEls = new Map();
+    for (const el of Array.from(notesLayerEl.children)) {
+      const noteEl = /** @type {HTMLElement} */ (el);
+      noteEls.set(noteEl.dataset.id, noteEl);
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const rope of ropes) {
+      const from = anchorPoint(rope.from, board, noteEls);
+      const to = anchorPoint(rope.to, board, noteEls);
+      if (!from || !to) {
+        continue;
+      }
+      fragment.appendChild(buildRope(rope, from, to));
+    }
+
+    ropesLayerEl.replaceChildren(fragment);
+  }
+
   /** 标题栏：整页左上角的一块矩形，高度由文字决定 */
   function renderTitle() {
     hideTip();
@@ -371,6 +614,7 @@
     if (!board) {
       notesLayerEl.replaceChildren();
       pinsLayerEl.replaceChildren();
+      ropesLayerEl?.replaceChildren();
       titleText = '';
       renderTitle();
       errorEl.hidden = false;
@@ -395,6 +639,8 @@
     barePinStyle = payload.barePin === 'thumbtack' ? 'thumbtack' : 'round';
     renderNotes(board.notes, payload.decoration ?? []);
     renderPins(board.pins ?? []);
+    // 绳子要在便签之后画：它需要读便签上的钉子位置
+    renderRopes(board.ropes ?? [], board);
     // 元素是新造的，选中态要按 id 重新贴回去
     applySelection();
 

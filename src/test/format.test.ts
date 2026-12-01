@@ -169,6 +169,54 @@ suite('parseBoard', () => {
   test('emptyBoard 是合法的空板', () => {
     const board = emptyBoard();
     assert.deepEqual(board.notes, []);
+    assert.deepEqual(board.ropes, []);
     assert.equal(parseBoard(serializeBoard(board)).ok, true);
+  });
+
+  test('绳子会被解析，缺省样式与粗细回退到默认值', () => {
+    const result = parseBoard(
+      JSON.stringify({
+        notes: [{ id: 'n1', x: 0, y: 0 }],
+        pins: [{ id: 'p1', x: 10, y: 20 }],
+        ropes: [{ id: 'r1', from: { kind: 'note', id: 'n1' }, to: { kind: 'pin', id: 'p1' } }],
+      }),
+    );
+
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.equal(result.board.ropes.length, 1);
+    const rope = result.board.ropes[0];
+    assert.deepEqual(rope.from, { kind: 'note', id: 'n1' });
+    assert.deepEqual(rope.to, { kind: 'pin', id: 'p1' });
+    assert.equal(rope.style, 'braid');
+    assert.equal(rope.width, 5);
+    assert.match(rope.color, /^#[0-9a-f]{6}$/i);
+  });
+
+  test('绳子端点不合法会被跳过并警告', () => {
+    const result = parseBoard(
+      JSON.stringify({
+        ropes: [{ from: { kind: 'point', id: 'a' }, to: { kind: 'pin', id: 'b' } }],
+      }),
+    );
+
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.equal(result.board.ropes.length, 0);
+    assert.ok(result.warnings.length > 0);
+  });
+
+  test('绳子之外的顶层字段缺省为空数组', () => {
+    const result = parseBoard('{ "notes": [] }');
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.deepEqual(result.board.pins, []);
+    assert.deepEqual(result.board.ropes, []);
   });
 });
