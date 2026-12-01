@@ -217,6 +217,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'grain', label: '颗粒', hint: '细密噪点，像纸张的纤维' },
       { value: 'fiber', label: '纤维', hint: '横向细纹，像牛皮纸' },
       { value: 'speckle', label: '斑驳', hint: '几团很淡的明暗，像旧纸' },
+      { value: 'wood', label: '木纹', hint: '顺纹的深浅条纹 + 细颗粒' },
     ],
   },
   {
@@ -226,11 +227,11 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     config: 'background.textureSize',
     title: '纹理大小',
     description: '纹理的重复周期，越大颗粒越粗。',
-    min: 4,
-    max: 64,
+    min: 16,
+    max: 256,
     step: 4,
     unit: 'px',
-    default: 12,
+    default: 16,
   },
   {
     kind: 'select',
@@ -257,11 +258,11 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     config: 'background.gridSize',
     title: '网格大小',
     description: '一个格子的边长（世界单位，会随画板缩放）。',
-    min: 8,
-    max: 96,
+    min: 32,
+    max: 384,
     step: 4,
     unit: 'px',
-    default: 24,
+    default: 32,
   },
   {
     kind: 'range',
@@ -527,9 +528,37 @@ function textureImage(style: string, size: number): string {
         'radial-gradient(circle at 28% 32%, rgba(255,255,255,0.05) 0, transparent 38%), ' +
         'radial-gradient(circle at 72% 70%, rgba(0,0,0,0.06) 0, transparent 42%)'
       );
+    case 'wood':
+      return 'url("data:image/svg+xml,' + encodeURIComponent(woodTile(size)) + '")';
     default:
       return 'none';
   }
+}
+
+/**
+ * 木纹瓦片：一组顺纹深浅带 + 一层灰噪声。
+ * 首尾的暗带透明度相同，横向拼接不会出现接缝。
+ */
+function woodTile(size: number): string {
+  const s = Math.max(size, 8);
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` +
+    `<defs>` +
+    `<linearGradient id="g" x1="0" y1="0" x2="1" y2="0">` +
+    `<stop offset="0" stop-color="#000" stop-opacity="0.14"/>` +
+    `<stop offset="0.22" stop-color="#000" stop-opacity="0"/>` +
+    `<stop offset="0.45" stop-color="#fff" stop-opacity="0.06"/>` +
+    `<stop offset="0.7" stop-color="#000" stop-opacity="0.1"/>` +
+    `<stop offset="1" stop-color="#000" stop-opacity="0.14"/>` +
+    `</linearGradient>` +
+    `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/>` +
+    `<feColorMatrix type="saturate" values="0"/></filter>` +
+    `</defs>` +
+    `<rect width="${s}" height="${s}" fill="url(#g)"/>` +
+    `<rect width="${s}" height="${s}" filter="url(#n)" opacity="0.05"/>` +
+    `</svg>`
+  );
 }
 
 /** 颗粒：瓦片边长决定颗粒粗细（每块瓦片约 6 个噪声单元） */

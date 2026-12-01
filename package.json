@@ -169,13 +169,15 @@
             "none",
             "grain",
             "fiber",
-            "speckle"
+            "speckle",
+            "wood"
           ],
           "enumDescriptions": [
             "只有纯色",
             "细密噪点，像纸张的纤维",
             "横向细纹，像牛皮纸",
-            "几团很淡的明暗，像旧纸"
+            "几团很淡的明暗，像旧纸",
+            "顺纹的深浅条纹 + 细颗粒"
           ],
           "default": "none",
           "scope": "application",
@@ -183,10 +185,10 @@
         },
         "nickelCodeNotes.background.textureSize": {
           "type": "number",
-          "minimum": 4,
-          "maximum": 64,
+          "minimum": 16,
+          "maximum": 256,
           "multipleOf": 4,
-          "default": 12,
+          "default": 16,
           "scope": "application",
           "description": "纹理的重复周期（像素），越大颗粒越粗。"
         },
@@ -214,10 +216,10 @@
         },
         "nickelCodeNotes.background.gridSize": {
           "type": "number",
-          "minimum": 8,
-          "maximum": 96,
+          "minimum": 32,
+          "maximum": 384,
           "multipleOf": 4,
-          "default": 24,
+          "default": 32,
           "scope": "application",
           "description": "一个格子的边长（世界单位），会随画板缩放。"
         },

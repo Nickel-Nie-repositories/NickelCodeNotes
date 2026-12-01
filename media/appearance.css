@@ -544,23 +544,31 @@ main {
   );
 }
 
+/* 木纹：低频条纹（顺纹）+ 高频纤维 + 一层灰噪声，避免等距的死板感 */
 .preview-title--mat-wood {
-  --bar-grad-h: repeating-linear-gradient(
+  --wood-noise: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'64'%20height%3D'64'%3E%3Cfilter%20id%3D'n'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.9'%20numOctaves%3D'2'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20type%3D'saturate'%20values%3D'0'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'64'%20height%3D'64'%20filter%3D'url(%23n)'%20opacity%3D'0.05'%2F%3E%3C%2Fsvg%3E");
+  --bar-grad-h:
+    repeating-linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.15) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.07) 7px 9px,
+      transparent 9px 23px
+    ),
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.06) 0 1px, transparent 1px 3px),
+    var(--wood-noise),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.2));
+  --bar-grad-v:
+    repeating-linear-gradient(
       90deg,
-      rgba(0, 0, 0, 0.16) 0 2px,
-      transparent 2px 9px,
-      rgba(255, 255, 255, 0.08) 9px 11px,
-      transparent 11px 20px
+      rgba(0, 0, 0, 0.15) 0 2px,
+      transparent 2px 7px,
+      rgba(255, 255, 255, 0.07) 7px 9px,
+      transparent 9px 23px
     ),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
-  --bar-grad-v: repeating-linear-gradient(
-      0deg,
-      rgba(0, 0, 0, 0.16) 0 2px,
-      transparent 2px 9px,
-      rgba(255, 255, 255, 0.08) 9px 11px,
-      transparent 11px 20px
-    ),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 1px, transparent 1px 3px),
+    var(--wood-noise),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.2));
 }
 
 .preview-title--mat-ceramic {

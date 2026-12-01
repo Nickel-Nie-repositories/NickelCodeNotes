@@ -29,6 +29,11 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 确立光照规范（主光左上、投影右下、凸起左上亮右下暗、凹陷左上暗右下亮，对应 `--light-*` 变量）；标题栏按此做出立体感：边框是凸起线脚并向下投影，文字板是凹陷玻璃（内阴影 + 磨砂）。
 - 修复：单击标题栏会把相机坐标算成 `NaN`，导致缩放后背景与便签脱节、拖拽失效；现在标题不再触发聚焦，且相机对非法值自愈。
 - 标题栏改为真正的「方框」：四条边在四角做 45° 斜接，材料渐变改为平涂 + 单线亮/暗边；玻璃板加了一圈切边（左上暗、右下亮）表现厚度，并去掉了 `backdrop-filter`（避免变换场景下的合成异常）。
+- 木纹重做：低频顺纹条带 + 高频纤维 + 一层 `feTurbulence` 灰噪声三层叠加，且条纹方向沿边条长度；背景纹理新增「木纹」选项（同款三层思路，生成可无缝拼接的 SVG 瓦片）。
+- 修复：配置监听只匹配了 `nickelCodeNotes.pin`，导致背景/便签/标题类设置改动不会刷新已打开的画板（只在文档变化时顺带更新）；现在监听整个 `nickelCodeNotes` 节。
+- 背景两个尺寸滑块范围调整为原来的 4 倍：纹理 16–256px，网格 32–384 单位（默认同步改为 16 / 32）。
+- 修复：画板背景的纹理层被误设为 `no-repeat`，噪声只画在左上角一块瓦片；现在网格与纹理都平铺。
+- 背景纹理改为锚定世界坐标：尺寸随缩放、原点随平移，不再像贴在屏幕上的固定膜层。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

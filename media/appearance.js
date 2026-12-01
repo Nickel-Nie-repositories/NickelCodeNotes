@@ -225,8 +225,8 @@
       return;
     }
     const background = state.background;
-    const cell = background.gridCell ?? 24;
-    const texture = background.textureSize ?? 12;
+    const cell = background.gridCell ?? 32;
+    const texture = background.textureSize ?? 16;
 
     backgroundPreview.style.backgroundColor = background.color;
     backgroundPreview.style.backgroundImage = background.image;

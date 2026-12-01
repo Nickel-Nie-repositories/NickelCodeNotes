@@ -129,7 +129,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
     // 外观设置变化时，已打开的画板立刻跟着变，不用重开
     const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('nickelCodeNotes.pin')) {
+      // 整节都算：pin / note / background / title 任何一项都影响渲染
+      if (event.affectsConfiguration('nickelCodeNotes')) {
         push();
       }
     });

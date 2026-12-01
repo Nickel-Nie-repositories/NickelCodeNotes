@@ -39,8 +39,8 @@
   const menuEl = /** @type {HTMLElement} */ (document.getElementById('menu'));
 
   /** 网格间距与纹理周期的兜底值（设置里读到之前先用它） */
-  const DEFAULT_GRID_CELL = 24;
-  const DEFAULT_TEXTURE_SIZE = 12;
+  const DEFAULT_GRID_CELL = 32;
+  const DEFAULT_TEXTURE_SIZE = 16;
   /** 缩放范围 */
   const MIN_ZOOM = 0.1;
   const MAX_ZOOM = 8;
@@ -125,14 +125,17 @@
   }
 
   /**
-   * 背景是两层：网格（随相机缩放平移）+ 纹理（固定周期、不跟缩放）。
-   * background-size / background-position 都按图层顺序给值。
+   * 背景是两层瓦片：网格与纹理。
+   * 两层都锚在世界坐标里——尺寸随缩放、原点随平移，
+   * 否则纹理会像"贴在屏幕上的一层膜"，平移缩放时和画面脱节。
    */
   function updateBackgroundGeometry() {
-    const cell = (background?.gridCell ?? DEFAULT_GRID_CELL) * camera.zoom;
-    const texture = background?.textureSize ?? DEFAULT_TEXTURE_SIZE;
+    const zoom = camera.zoom;
+    const cell = (background?.gridCell ?? DEFAULT_GRID_CELL) * zoom;
+    const texture = (background?.textureSize ?? DEFAULT_TEXTURE_SIZE) * zoom;
+
     viewportEl.style.backgroundSize = `${cell}px ${cell}px, ${texture}px ${texture}px`;
-    viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px, 0 0`;
+    viewportEl.style.backgroundPosition = `${camera.x}px ${camera.y}px, ${camera.x}px ${camera.y}px`;
   }
 
   /** 底色与两层瓦片由扩展侧算好（含网格 SVG），这里只负责贴上去 */

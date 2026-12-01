@@ -65,7 +65,7 @@ export class AppearancePanel {
 
     // 用户在原生设置页或 settings.json 里改值时，面板也要跟着变
     const configListener = vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('nickelCodeNotes.pin')) {
+      if (event.affectsConfiguration('nickelCodeNotes')) {
         this.pushState();
       }
     });

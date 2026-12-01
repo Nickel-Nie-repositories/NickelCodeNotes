@@ -33,9 +33,10 @@
 「文字下移」控制便签顶部留白的高度：走 CSS 变量 `--text-offset`，装饰和胶痕都落在这段留白里。
 活页环的环孔是真的透出背景：纸面画在 `::before` 上，用遮罩在环心挖一个洞，所以看到的是画布网格而不是纸色。
 
-画布背景分三层：**底色**（取色器）→ **纹理**（颗粒 / 纤维 / 斑驳）→ **网格**。网格是一块 `gridSize × gridSize` 的 SVG 瓦片，线型用 `stroke-dasharray` 表达（实线 / 虚线 / 点线 / 点划线 / 双点划线，命名与办公软件一致）；
+画布背景分三层：**底色**（取色器）→ **纹理**（颗粒 / 纤维 / 斑驳 / 木纹）→ **网格**。网格是一块 `gridSize × gridSize` 的 SVG 瓦片，线型用 `stroke-dasharray` 表达（实线 / 虚线 / 点线 / 点划线 / 双点划线，命名与办公软件一致）；
 瓦片要跟着相机平移缩放，所以网格的 `background-size` / `background-position` 在每次相机变化时重算，
-而纹理瓦片的周期（`textureSize`）固定按屏幕像素走、不跟随缩放。网格线的颜色按底色亮度自动选深线或浅线。
+而纹理瓦片的周期（`textureSize`）与网格一样锚在世界坐标里：尺寸 = `textureSize × zoom`、原点 = 相机位移，
+所以平移缩放时它跟着画面一起走，不像"贴在屏幕上的一层膜"。网格线的颜色按底色亮度自动选深线或浅线。
 纹理尺寸会重新生成瓦片：颗粒的噪声频率按瓦片大小反推，纤维的重复周期直接用它。
 
 标题栏贴在**视口**左上角（屏幕坐标 `0,0`，因为上下边框够厚，不需要留白），不在画布里：缩放、平移时它完全不动，像边缘 UI。
@@ -82,10 +83,10 @@
 | `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
 | `nickelCodeNotes.note.press` | `off` / `on` | `on` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
-| `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 | `none` |
-| `nickelCodeNotes.background.textureSize` | 4–64 像素（滑块） | `12` |
+| `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 | `none` |
+| `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
 | `nickelCodeNotes.background.grid` | `none` 无 / `solid` 实线 / `dashed` 虚线 / `dotted` 点线 / `dashDot` 点划线 / `dashDotDot` 双点划线 | `dotted` |
-| `nickelCodeNotes.background.gridSize` | 8–96 世界单位（滑块） | `24` |
+| `nickelCodeNotes.background.gridSize` | 32–384 世界单位（滑块） | `32` |
 | `nickelCodeNotes.title.width` | 120–720 像素（滑块） | `320` |
 | `nickelCodeNotes.title.align` | `left` 左对齐 / `center` 居中 | `center` |
 | `nickelCodeNotes.title.size` | 10–40 像素（滑块） | `16` |
