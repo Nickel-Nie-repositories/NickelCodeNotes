@@ -26,6 +26,9 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 图钉风格重构：原「圆头图钉」改名为「白板磁铁」（`magnet`）；新的「圆头图钉」（`pin`）改为有体积的球头 + 斜出的针 + 落影（SVG）；平头图钉改为「平顶盖 + 柱身 + 帽沿 + 针」并整体斜钉。
 - 两种图钉的针改为加粗的锥形（拟物夸张风格，不追求真实比例），并加深色描边 + 金属渐变，浅色便签上也看得清。
 - 标题栏右键菜单：编辑（改标题与简介）、全局设置（用 `@ext:<id>` 跳到 VS Code 设置里本扩展那一页，失败则退回外观面板）。
+- 确立光照规范（主光左上、投影右下、凸起左上亮右下暗、凹陷左上暗右下亮，对应 `--light-*` 变量）；标题栏按此做出立体感：边框是凸起线脚并向下投影，文字板是凹陷玻璃（内阴影 + 磨砂）。
+- 修复：单击标题栏会把相机坐标算成 `NaN`，导致缩放后背景与便签脱节、拖拽失效；现在标题不再触发聚焦，且相机对非法值自愈。
+- 标题栏改为真正的「方框」：四条边在四角做 45° 斜接，材料渐变改为平涂 + 单线亮/暗边；玻璃板加了一圈切边（左上暗、右下亮）表现厚度，并去掉了 `backdrop-filter`（避免变换场景下的合成异常）。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

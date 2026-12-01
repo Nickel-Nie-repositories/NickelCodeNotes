@@ -109,6 +109,17 @@
   // ---------- 相机 ----------
 
   function applyCamera() {
+    // 自愈：一旦某个坐标变成 NaN（例如历史 bug 留下的脏值），
+    // 非法 CSS 会被浏览器整条丢弃，画面就会「只动一半」，所以先兜底
+    if (
+      !Number.isFinite(camera.x) ||
+      !Number.isFinite(camera.y) ||
+      !Number.isFinite(camera.zoom) ||
+      camera.zoom <= 0
+    ) {
+      camera = { x: 0, y: 0, zoom: 1 };
+    }
+
     worldEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     updateBackgroundGeometry();
   }
@@ -404,12 +415,18 @@
 
   // ---------- 交互：聚焦 ----------
 
-  /** 单击便签：把它移到视口正中间 */
+  /** 单击便签：把它移到视口正中间。只接受便签（有行内坐标的元素） */
   function focusNote(el) {
+    const left = parseFloat(el.style.left);
+    const top = parseFloat(el.style.top);
+    if (!Number.isFinite(left) || !Number.isFinite(top)) {
+      return;
+    }
+
     const width = el.offsetWidth;
     const height = el.offsetHeight;
-    const worldX = parseFloat(el.style.left) + width / 2;
-    const worldY = parseFloat(el.style.top) + height / 2;
+    const worldX = left + width / 2;
+    const worldY = top + height / 2;
 
     animateCamera({
       x: viewportEl.clientWidth / 2 - worldX * camera.zoom,
@@ -523,7 +540,8 @@
     focusTimer = setTimeout(() => {
       focusTimer = null;
       lastClick = null;
-      if (!dialogOpen && el.isConnected) {
+      // 只有便签需要「单击聚焦」；标题栏等元素没有世界坐标，不能聚焦
+      if (!dialogOpen && el.isConnected && el.dataset.id) {
         focusNote(el);
       }
     }, FOCUS_DELAY);

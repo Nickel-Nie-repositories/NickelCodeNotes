@@ -17,6 +17,20 @@ body {
   font-size: var(--vscode-font-size, 13px);
 }
 
+/*
+ * 光照规范（所有投影与高光都照这个来）
+ *   主光：来自左上方，略朝向观察者
+ *   投影：向右下偏移，X:Y ≈ 1:1.5
+ *   凸起面：左上亮边、右下暗边
+ *   凹陷面：左上暗、右下亮
+ */
+:root {
+  --light-hl: rgba(255, 255, 255, 0.5);
+  --light-hl-soft: rgba(255, 255, 255, 0.28);
+  --light-shade: rgba(0, 0, 0, 0.38);
+  --light-cast: rgba(0, 0, 0, 0.45);
+}
+
 /* 视口：裁剪 + 背景（底色/纹理/网格全部由页面按设置写入） */
 #viewport {
   position: fixed;
@@ -81,22 +95,58 @@ body {
 }
 
 /*
- * 玻璃文字板：左右收进 12px、上下被 14px 厚的边框压住 4px，
- * 看起来像嵌在两条框之间，而不是和边框齐平。
+ * 方框模式：整块牌子要浮在纸面上。
+ * 边框在方框模式下用了斜接（clip-path），会把自身投影一起裁掉，
+ * 所以牌子的投影单独用一个伪元素画。
+ */
+.title--border-box {
+  isolation: isolate;
+}
+
+.title--border-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 2px;
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.45),
+    0 2px 5px rgba(0, 0, 0, 0.3);
+}
+
+/*
+ * 玻璃文字板：嵌在框里。
+ * 厚度感来自一圈「切边」——靠光的右下亮、背光的左上暗，
+ * 再叠上框体投进凹槽的内阴影。
  */
 .title__text {
   display: block;
   position: relative;
   z-index: 0;
   margin: 10px 12px;
-  padding: 8px 14px;
+  padding: 9px 14px 10px;
   border-radius: 3px;
+  /* 玻璃：上方被框挡住偏暗，下方受光偏亮 */
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.24) 0%,
+      rgba(0, 0, 0, 0) 36%,
+      rgba(255, 255, 255, 0.16) 100%
+    ),
     rgb(128 132 138 / var(--title-alpha, 0.45));
+  /* 切边：厚 1px，左上暗、右下亮，读起来是「一块有厚度的玻璃」 */
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  border-top-color: rgba(0, 0, 0, 0.45);
+  border-left-color: rgba(0, 0, 0, 0.36);
+  border-bottom-color: rgba(255, 255, 255, 0.24);
+  border-right-color: rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+    /* 框体把阴影投进左上内壁 */
+    inset 0 3px 7px rgba(0, 0, 0, 0.5),
+    inset 1px 0 3px rgba(0, 0, 0, 0.28),
+    /* 右下内壁反光 */
+    inset -1px -2px 0 rgba(255, 255, 255, 0.18);
   white-space: pre-wrap;
   /* break-word 而不是 anywhere：英文单词只在整词放不下时才断，不在词中间硬切 */
   overflow-wrap: break-word;
@@ -112,7 +162,7 @@ body {
   text-align: left;
 }
 
-/* 四段边框：默认都不显示，由形态 class 打开 */
+/* 四条边条：默认不显示，由形态 class 打开 */
 .title__bar {
   position: absolute;
   z-index: 1;
@@ -127,11 +177,19 @@ body {
   display: block;
 }
 
+/*
+ * 每根边条只有「外侧一条亮线 + 内侧一条暗线」，
+ * 颜色本身保持平涂（材料渐变很淡），这样看起来是方正的框，而不是圆管。
+ */
 .title__bar--top {
   left: 0;
   right: 0;
   top: 0;
   height: 14px;
+  box-shadow:
+    inset 0 1px 0 var(--light-hl),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+    0 3px 7px -2px var(--light-cast);
 }
 
 .title__bar--bottom {
@@ -139,6 +197,10 @@ body {
   right: 0;
   bottom: 0;
   height: 14px;
+  box-shadow:
+    inset 0 1px 0 var(--light-hl-soft),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.38),
+    0 5px 12px -3px var(--light-cast);
 }
 
 .title__bar--left,
@@ -151,65 +213,89 @@ body {
 
 .title__bar--left {
   left: 0;
+  box-shadow:
+    inset 1px 0 0 var(--light-hl),
+    inset -1px 0 0 rgba(0, 0, 0, 0.32),
+    1px 2px 5px -2px var(--light-cast);
 }
 
 .title__bar--right {
   right: 0;
+  box-shadow:
+    inset 1px 0 0 var(--light-hl-soft),
+    inset -1px 0 0 rgba(0, 0, 0, 0.38),
+    3px 3px 8px -3px var(--light-cast);
 }
 
-/* 金属：亮面与暗边交替 */
+/*
+ * 方框模式：四条边切成梯形，在四角拼成 45° 斜接。
+ * 这一步是「框架」和「四根柱子」的分水岭。
+ */
+.title--border-box .title__bar--top {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%);
+}
+
+.title--border-box .title__bar--bottom {
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+}
+
+.title--border-box .title__bar--left {
+  clip-path: polygon(0 0, 100% 14px, 100% calc(100% - 14px), 0 100%);
+}
+
+.title--border-box .title__bar--right {
+  clip-path: polygon(0 14px, 100% 0, 100% 100%, 0 calc(100% - 14px));
+}
+
+/* 金属：整体平涂 + 极淡的上下明暗，不做「两头亮中间暗」的圆管效果 */
 .title--mat-metal {
   --bar-grad-h: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.75) 0%,
-    rgba(255, 255, 255, 0) 45%,
-    rgba(0, 0, 0, 0.38) 58%,
-    rgba(255, 255, 255, 0.35) 100%
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(0, 0, 0, 0.2) 100%
   );
   --bar-grad-v: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.75) 0%,
-    rgba(255, 255, 255, 0) 45%,
-    rgba(0, 0, 0, 0.38) 58%,
-    rgba(255, 255, 255, 0.35) 100%
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(0, 0, 0, 0.2) 100%
   );
 }
 
-/* 木纹：顺纹的深浅条纹 */
+/* 木纹：顺纹的深浅条纹 + 很轻的整体明暗 */
 .title--mat-wood {
   --bar-grad-h: repeating-linear-gradient(
       90deg,
-      rgba(0, 0, 0, 0.22) 0 2px,
-      transparent 2px 7px,
-      rgba(255, 255, 255, 0.1) 7px 9px,
-      transparent 9px 18px
+      rgba(0, 0, 0, 0.16) 0 2px,
+      transparent 2px 9px,
+      rgba(255, 255, 255, 0.08) 9px 11px,
+      transparent 11px 20px
     ),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
   --bar-grad-v: repeating-linear-gradient(
       0deg,
-      rgba(0, 0, 0, 0.22) 0 2px,
-      transparent 2px 7px,
-      rgba(255, 255, 255, 0.1) 7px 9px,
-      transparent 9px 18px
+      rgba(0, 0, 0, 0.16) 0 2px,
+      transparent 2px 9px,
+      rgba(255, 255, 255, 0.08) 9px 11px,
+      transparent 11px 20px
     ),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+    linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
 }
 
-/* 陶瓷：柔和高光，表面温润 */
+/* 陶瓷：柔和高光，但仍然是平涂为主 */
 .title--mat-ceramic {
   --bar-grad-h: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0.12) 45%,
-    rgba(0, 0, 0, 0.1) 72%,
-    rgba(255, 255, 255, 0.45) 100%
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 40%,
+    rgba(0, 0, 0, 0.1) 100%
   );
   --bar-grad-v: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0.12) 45%,
-    rgba(0, 0, 0, 0.1) 72%,
-    rgba(255, 255, 255, 0.45) 100%
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 40%,
+    rgba(0, 0, 0, 0.1) 100%
   );
 }
 

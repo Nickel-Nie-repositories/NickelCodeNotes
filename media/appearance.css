@@ -2,6 +2,17 @@
  * 外观面板的样式。刻意不复用画板的样式：这里的示意图以后可能和真实便签长得不一样。
  */
 
+/*
+ * 光照规范（与画板一致）：主光来自左上、投影落向右下；
+ * 凸起面左上亮、凹陷面左上暗。
+ */
+:root {
+  --light-hl: rgba(255, 255, 255, 0.5);
+  --light-hl-soft: rgba(255, 255, 255, 0.28);
+  --light-shade: rgba(0, 0, 0, 0.38);
+  --light-cast: rgba(0, 0, 0, 0.45);
+}
+
 html,
 body {
   height: 100%;
@@ -387,6 +398,23 @@ main {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
+/* 方框模式：牌子的整体投影（边框斜接会把自身投影裁掉） */
+.preview-title--border-box {
+  isolation: isolate;
+}
+
+.preview-title--border-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 2px;
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* 玻璃板：切边 + 凹陷内阴影 */
 .preview-title__text {
   display: block;
   position: relative;
@@ -395,11 +423,22 @@ main {
   padding: 6px 10px;
   border-radius: 2px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.24) 0%,
+      rgba(0, 0, 0, 0) 36%,
+      rgba(255, 255, 255, 0.16) 100%
+    ),
     rgb(128 132 138 / var(--title-alpha, 0.45));
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  border-top-color: rgba(0, 0, 0, 0.45);
+  border-left-color: rgba(0, 0, 0, 0.36);
+  border-bottom-color: rgba(255, 255, 255, 0.24);
+  border-right-color: rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+    inset 0 2px 5px rgba(0, 0, 0, 0.5),
+    inset 1px 0 2px rgba(0, 0, 0, 0.28),
+    inset -1px -2px 0 rgba(255, 255, 255, 0.18);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -432,6 +471,10 @@ main {
   right: 0;
   top: 0;
   height: 10px;
+  box-shadow:
+    inset 0 1px 0 var(--light-hl),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.3),
+    0 2px 5px -1px var(--light-cast);
 }
 
 .preview-title__bar--bottom {
@@ -439,6 +482,10 @@ main {
   right: 0;
   bottom: 0;
   height: 10px;
+  box-shadow:
+    inset 0 1px 0 var(--light-hl-soft),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.38),
+    0 4px 10px -3px var(--light-cast);
 }
 
 .preview-title__bar--left,
@@ -451,61 +498,82 @@ main {
 
 .preview-title__bar--left {
   left: 0;
+  box-shadow:
+    inset 1px 0 0 var(--light-hl),
+    inset -1px 0 0 rgba(0, 0, 0, 0.32),
+    1px 2px 4px -2px var(--light-cast);
 }
 
 .preview-title__bar--right {
   right: 0;
+  box-shadow:
+    inset 1px 0 0 var(--light-hl-soft),
+    inset -1px 0 0 rgba(0, 0, 0, 0.38),
+    3px 3px 7px -3px var(--light-cast);
+}
+
+/* 方框模式：四角 45° 斜接 */
+.preview-title--border-box .preview-title__bar--top {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%);
+}
+
+.preview-title--border-box .preview-title__bar--bottom {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+}
+
+.preview-title--border-box .preview-title__bar--left {
+  clip-path: polygon(0 0, 100% 10px, 100% calc(100% - 10px), 0 100%);
+}
+
+.preview-title--border-box .preview-title__bar--right {
+  clip-path: polygon(0 10px, 100% 0, 100% 100%, 0 calc(100% - 10px));
 }
 
 .preview-title--mat-metal {
   --bar-grad-h: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.75) 0%,
-    rgba(255, 255, 255, 0) 45%,
-    rgba(0, 0, 0, 0.38) 58%,
-    rgba(255, 255, 255, 0.35) 100%
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(0, 0, 0, 0.2) 100%
   );
   --bar-grad-v: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.75) 0%,
-    rgba(255, 255, 255, 0) 45%,
-    rgba(0, 0, 0, 0.38) 58%,
-    rgba(255, 255, 255, 0.35) 100%
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(0, 0, 0, 0.2) 100%
   );
 }
 
 .preview-title--mat-wood {
   --bar-grad-h: repeating-linear-gradient(
       90deg,
-      rgba(0, 0, 0, 0.22) 0 2px,
-      transparent 2px 7px,
-      rgba(255, 255, 255, 0.1) 7px 9px,
-      transparent 9px 18px
+      rgba(0, 0, 0, 0.16) 0 2px,
+      transparent 2px 9px,
+      rgba(255, 255, 255, 0.08) 9px 11px,
+      transparent 11px 20px
     ),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
   --bar-grad-v: repeating-linear-gradient(
       0deg,
-      rgba(0, 0, 0, 0.22) 0 2px,
-      transparent 2px 7px,
-      rgba(255, 255, 255, 0.1) 7px 9px,
-      transparent 9px 18px
+      rgba(0, 0, 0, 0.16) 0 2px,
+      transparent 2px 9px,
+      rgba(255, 255, 255, 0.08) 9px 11px,
+      transparent 11px 20px
     ),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.38));
+    linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.16));
 }
 
 .preview-title--mat-ceramic {
   --bar-grad-h: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0.12) 45%,
-    rgba(0, 0, 0, 0.1) 72%,
-    rgba(255, 255, 255, 0.45) 100%
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 40%,
+    rgba(0, 0, 0, 0.1) 100%
   );
   --bar-grad-v: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0.12) 45%,
-    rgba(0, 0, 0, 0.1) 72%,
-    rgba(255, 255, 255, 0.45) 100%
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 40%,
+    rgba(0, 0, 0, 0.1) 100%
   );
 }
