@@ -102,6 +102,21 @@ body {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
   user-select: none;
   cursor: pointer;
+  /* 收起 / 展开：整块牌子上下滑动 */
+  transition: transform 200ms ease;
+  will-change: transform;
+}
+
+/*
+ * 收起状态：整块牌子往上滑，只留下面那条 14px 的边框露在视口里。
+ * 悬停时滑回原位；因为底边在上滑后仍然贴着视口顶部，指针不会掉出去。
+ */
+.title--collapsed {
+  transform: translateY(calc(-100% + 14px));
+}
+
+.title--collapsed:hover {
+  transform: none;
 }
 
 /*

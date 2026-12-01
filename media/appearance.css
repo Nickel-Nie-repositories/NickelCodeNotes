@@ -398,6 +398,16 @@ main {
   line-height: 1.45;
   color: #f5f6f8;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  transition: transform 200ms ease;
+}
+
+/* 示意图里也演示收起的样子；卡片自己裁剪，能看到「只露一条边」 */
+.card__preview--title {
+  overflow: hidden;
+}
+
+.preview-title--collapsed {
+  transform: translateY(calc(-100% + 10px));
 }
 
 /* 方框模式：牌子的整体投影（边框斜接会把自身投影裁掉） */

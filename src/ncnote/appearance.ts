@@ -33,7 +33,8 @@ export type AppearanceKey =
   | 'ribbonSag'
   | 'ribbonGloss'
   | 'chainCurve'
-  | 'chainSag';
+  | 'chainSag'
+  | 'titleCollapsed';
 
 /** 每个键当前选中的值 */
 export type Appearance = Record<AppearanceKey, string | number>;
@@ -372,6 +373,20 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '标题',
+    key: 'titleCollapsed',
+    prefix: 'collapsed',
+    config: 'title.collapsed',
+    title: '默认状态',
+    description: '收起后标题栏只露出一条窄边，鼠标移上去会滑下来展开。',
+    default: 'expanded',
+    options: [
+      { value: 'expanded', label: '展开', hint: '打开文件时完整显示标题栏' },
+      { value: 'collapsed', label: '收起', hint: '只露出底边，悬停时展开' },
+    ],
+  },
+  {
+    kind: 'select',
     section: '裸图钉',
     key: 'barePinStyle',
     prefix: 'bare',
@@ -625,6 +640,8 @@ export interface TitleStyle {
   material: string;
   /** 0..1，文字区底色的不透明度 */
   opacity: number;
+  /** 打开文件时标题栏是否收起；悬停仍然可以展开 */
+  collapsed: boolean;
 }
 
 /** 标题栏的样式（不含文字，文字属于文件内容） */
@@ -637,6 +654,7 @@ export function titleStyle(appearance: Appearance): TitleStyle {
     color: String(appearance.titleColor),
     material: String(appearance.titleMaterial),
     opacity: Math.min(Math.max(Number(appearance.titleOpacity) / 100, 0), 1),
+    collapsed: appearance.titleCollapsed === 'collapsed',
   };
 }
 

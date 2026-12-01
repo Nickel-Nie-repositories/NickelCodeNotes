@@ -66,6 +66,7 @@
 | 高光 / 暗部 | 白 0.28–0.5 / 黑 0.25–0.45 |
 
 双击标题栏可以改标题与简介；简介存在文件的 `description` 字段里，鼠标悬停时从标题正下方弹出（位置固定）。
+默认状态可以设为**收起**：整块牌子向上滑动、只留下面那条 14px 的边框，鼠标移上去再滑下来展开（纯 `transform` 过渡，跑在合成器上）。
 
 编辑弹窗是页面内的普通 DOM（不随相机缩放）：全屏遮罩 + 居中卡片 + `<textarea>`。
 单击与双击的分工是「延迟聚焦 + 自己维护的双击窗口」，**不依赖浏览器的 `dblclick`**——指针捕获会改变它的目标。
@@ -127,6 +128,7 @@
 | `nickelCodeNotes.title.color` | 任意十六进制颜色（取色器） | `#9aa0a6` |
 | `nickelCodeNotes.title.material` | `metal` 金属 / `wood` 木纹 / `ceramic` 陶瓷 | `metal` |
 | `nickelCodeNotes.title.opacity` | 0–100%（滑块） | `45` |
+| `nickelCodeNotes.title.collapsed` | `expanded` 展开 / `collapsed` 收起（悬停展开） | `expanded` |
 
 设置页里那句 **“在画板外观面板里选择…”** 是 markdown 的 `command:` 链接，点它会打开可视化面板。
 （如果某个 VS Code 版本不渲染该链接，用命令面板里的同名命令即可。）

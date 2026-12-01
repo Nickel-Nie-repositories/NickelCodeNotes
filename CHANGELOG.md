@@ -62,6 +62,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 条带重做：从「一根实心描边 + 中线」改为「薄带多边形 + 两侧窄边（辅色）+ 会摆动的高光」，带的宽度沿长度在 0.72–1.28 倍之间变化、两端收圆，扭转处有宽窄与明暗变化；新增外观分组「条带」：下垂曲线、下垂程度、光泽度。
 - 锁链重做：从虚线描边改为沿中心线排布的**椭圆环**，主色与辅色交替、相邻环一大一小并重叠，环随绳子方向旋转；新增外观分组「锁链」：下垂曲线、下垂程度。
 - 修复绳子下垂方向：偏移改为**恒为竖直向下**、幅度按水平跨度缩放（`min(140, 水平跨度 × 0.22)`），因此越接近竖直越不下垂，竖直绳子不再朝左/右鼓，也不会在竖直附近出现方向跳变。
+- 标题栏新增默认状态：`title.collapsed` 可设为收起——收起时整块牌子向上滑动只留下面 14px 的边框，鼠标悬停时滑下来展开（`transform` 过渡，不触发布局）。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

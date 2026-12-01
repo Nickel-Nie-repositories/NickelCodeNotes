@@ -365,6 +365,20 @@
           "scope": "application",
           "description": "锁链的下垂程度，0 表示绷直。"
         },
+        "nickelCodeNotes.title.collapsed": {
+          "type": "string",
+          "default": "expanded",
+          "scope": "application",
+          "enum": [
+            "expanded",
+            "collapsed"
+          ],
+          "enumDescriptions": [
+            "打开文件时完整显示标题栏",
+            "只露出底边，鼠标悬停时展开"
+          ],
+          "description": "标题栏的默认状态：收起时只露出一条窄边，悬停展开。"
+        },
         "nickelCodeNotes.title.width": {
           "type": "number",
           "minimum": 120,

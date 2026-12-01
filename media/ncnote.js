@@ -1297,7 +1297,8 @@
       'title' +
       ` title--align-${style.align ?? 'center'}` +
       ` title--border-${style.border ?? 'topBottom'}` +
-      ` title--mat-${style.material ?? 'metal'}`;
+      ` title--mat-${style.material ?? 'metal'}` +
+      (style.collapsed ? ' title--collapsed' : '');
     el.style.setProperty('--title-width', `${style.width ?? 320}px`);
     el.style.setProperty('--title-size', `${style.size ?? 16}px`);
     el.style.setProperty('--title-border', style.color ?? '#9aa0a6');

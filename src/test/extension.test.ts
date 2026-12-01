@@ -68,6 +68,7 @@ suite('外观设置', () => {
         'titleColor',
         'titleMaterial',
         'titleOpacity',
+        'titleCollapsed',
         'barePinStyle',
         'ropeStyle',
         'ropeColor',

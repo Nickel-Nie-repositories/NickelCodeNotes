@@ -465,7 +465,8 @@
       'preview-title' +
       ` preview-title--align-${title.align}` +
       ` preview-title--border-${title.border}` +
-      ` preview-title--mat-${title.material}`;
+      ` preview-title--mat-${title.material}` +
+      (title.collapsed ? ' preview-title--collapsed' : '');
     titlePreview.style.setProperty('--title-width', `${title.width}px`);
     titlePreview.style.setProperty('--title-size', `${title.size}px`);
     titlePreview.style.setProperty('--title-border', title.color);
