@@ -66,8 +66,10 @@
   const backdropEl = /** @type {HTMLElement} */ (document.getElementById('dialog-backdrop'));
   const dialogHeadingEl = /** @type {HTMLElement} */ (document.getElementById('dialog-title'));
   const dialogNameField = /** @type {HTMLElement} */ (document.getElementById('dialog-name-field'));
+  const dialogNameLabelEl = /** @type {HTMLElement} */ (document.getElementById('dialog-name-label'));
   const dialogNameEl = /** @type {HTMLInputElement} */ (document.getElementById('dialog-name'));
   const dialogTextField = /** @type {HTMLElement} */ (document.getElementById('dialog-text-field'));
+  const dialogTextLabelEl = /** @type {HTMLElement} */ (document.getElementById('dialog-text-label'));
   const dialogTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-text'));
   const dialogDescField = /** @type {HTMLElement} */ (document.getElementById('dialog-desc-field'));
   const dialogDescEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-desc'));
@@ -610,8 +612,24 @@
 
       const text = document.createElement('span');
       text.className = 'note__text';
-      // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
-      text.appendChild(renderMarkdown(note.text));
+
+      if (isTable) {
+        // 标题固定在上方；表格放在下面的滚动区里，滚动时标题不会跟着走
+        if (note.title) {
+          const heading = document.createElement('div');
+          heading.className = 'note__table-title';
+          heading.textContent = note.title;
+          text.appendChild(heading);
+        }
+
+        const scroller = document.createElement('div');
+        scroller.className = 'note__table-scroll';
+        scroller.appendChild(renderMarkdown(note.text));
+        text.appendChild(scroller);
+      } else {
+        // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
+        text.appendChild(renderMarkdown(note.text));
+      }
 
       el.appendChild(ring);
       el.appendChild(grip);
@@ -2559,12 +2577,20 @@
       : isTableNote
         ? '编辑表格便签'
         : '编辑便签';
-    dialogNameField.hidden = !isTitle;
+    // 表格便签多一个「表格标题」输入框，其余照旧
+    dialogNameField.hidden = !isTitle && !isTableNote;
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
 
+    if (dialogNameLabelEl) {
+      dialogNameLabelEl.textContent = isTableNote ? '表格标题' : '标题';
+    }
+    if (dialogTextLabelEl) {
+      dialogTextLabelEl.textContent = isTableNote ? '表格内容（Markdown）' : '内容';
+    }
+
     cancelAnimation();
-    const focusEl = isTitle ? dialogNameEl : dialogTextEl;
+    const focusEl = isTableNote ? dialogNameEl : isTitle ? dialogNameEl : dialogTextEl;
     focusEl.focus();
     focusEl.select();
   }
@@ -2577,9 +2603,11 @@
     }
 
     dialogOriginalText = noteTexts.get(el) ?? '';
-    dialogOriginalTitle = '';
+    // 表格便签的标题来自模型（渲染时没存进 DOM，只存了文本）
+    const note = (lastBoard?.notes ?? []).find((item) => item.id === id);
+    dialogOriginalTitle = note?.title ?? '';
     dialogTextEl.value = dialogOriginalText;
-    dialogNameEl.value = '';
+    dialogNameEl.value = dialogOriginalTitle;
     dialogDescEl.value = '';
 
     showDialog({ kind: 'note', el });
@@ -2624,7 +2652,13 @@
 
     const id = target.el.dataset.id;
     if (id) {
-      vscode.postMessage({ type: 'setText', id, text });
+      const isTable = target.el.classList?.contains('note--table');
+      vscode.postMessage({
+        type: 'setText',
+        id,
+        text,
+        ...(isTable ? { title } : {}),
+      });
     }
   }
 
@@ -2638,6 +2672,7 @@
     }
 
     dialogTextEl.value = dialogOriginalText;
+    dialogNameEl.value = dialogOriginalTitle;
     dialogTextEl.focus();
   }
 

@@ -33,6 +33,8 @@ export interface BoardNote {
   w: number;
   color: NoteColor;
   text: string;
+  /** 表格便签顶部固定显示的一行标题；普通便签不用 */
+  title: string;
   kind: NoteKind;
 }
 
@@ -139,6 +141,9 @@ export function serializeBoard(board: Board): string {
       text: note.text,
     };
     // 普通文本便签不写 kind，只有表格便签才多一个字段
+    if (note.title) {
+      item.title = note.title;
+    }
     if (note.kind === 'table') {
       item.kind = 'table';
     }
@@ -280,6 +285,7 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     w: width > 0 ? width : DEFAULT_NOTE_WIDTH,
     color,
     text: typeof value.text === 'string' ? value.text : '',
+    title: typeof value.title === 'string' ? value.title : '',
     kind: value.kind === 'table' ? 'table' : 'text',
   };
 }
@@ -292,6 +298,7 @@ export function createNote(input: {
   w?: number;
   color?: NoteColor;
   kind?: NoteKind;
+  title?: string;
 }): BoardNote {
   return {
     id: globalThis.crypto?.randomUUID?.() ?? `note-${Date.now().toString(36)}`,
@@ -300,6 +307,7 @@ export function createNote(input: {
     w: input.w ?? DEFAULT_NOTE_WIDTH,
     color: input.color ?? 'yellow',
     text: input.text,
+    title: input.title ?? '',
     kind: input.kind ?? 'text',
   };
 }

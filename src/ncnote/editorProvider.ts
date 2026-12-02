@@ -64,12 +64,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       <h2 id="dialog-title" class="dialog__title">编辑便签</h2>
 
       <label class="dialog__field" id="dialog-name-field" hidden>
-        <span class="dialog__label">标题</span>
+        <span class="dialog__label" id="dialog-name-label">标题</span>
         <input id="dialog-name" class="dialog__input" type="text" spellcheck="false" />
       </label>
 
       <label class="dialog__field" id="dialog-text-field">
-        <span class="dialog__label">内容</span>
+        <span class="dialog__label" id="dialog-text-label">内容</span>
         <textarea id="dialog-text" class="dialog__text" spellcheck="false"></textarea>
       </label>
 
@@ -212,6 +212,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         rope?: unknown;
         kind?: unknown;
         url?: unknown;
+        title?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -226,7 +227,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
         // 弹窗提交：改写一条便签的文本（允许空字符串）
         if (message?.type === 'setText') {
-          void updateNote(document, message.id, { text: message.text });
+          void updateNote(document, message.id, { text: message.text, title: message.title });
           return;
         }
 
@@ -310,7 +311,7 @@ async function seed(document: vscode.TextDocument): Promise<void> {
 async function updateNote(
   document: vscode.TextDocument,
   id: unknown,
-  patch: { x?: unknown; y?: unknown; text?: unknown },
+  patch: { x?: unknown; y?: unknown; text?: unknown; title?: unknown },
 ): Promise<void> {
   if (typeof id !== 'string') {
     return;
@@ -348,6 +349,18 @@ async function updateNote(
   if (typeof patch.text === 'string' && target.text !== patch.text) {
     target.text = patch.text;
     changed = true;
+  }
+
+  // 表格便签的标题：空字符串就删掉这个字段，文件保持干净
+  if (typeof patch.title === 'string') {
+    const title = patch.title.trim();
+    if (title && target.title !== title) {
+      target.title = title;
+      changed = true;
+    } else if (!title && target.title !== undefined) {
+      delete target.title;
+      changed = true;
+    }
   }
 
   if (!changed) {
