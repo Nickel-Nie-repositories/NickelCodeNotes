@@ -300,13 +300,17 @@
           "scope": "application",
           "enum": [
             "round",
-            "square"
+            "square",
+            "triangle",
+            "swallowtail"
           ],
           "enumDescriptions": [
             "两端圆角",
-            "两端直角"
+            "两端直角",
+            "外端收成一个尖",
+            "外端开一个 V 形缺口"
           ],
-          "description": "标签短窄条的两端是圆角还是直角。"
+          "description": "标签短窄条外端的形状。"
         },
         "nickelCodeNotes.background.color": {
           "type": "string",

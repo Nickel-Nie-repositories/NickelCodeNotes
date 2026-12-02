@@ -828,13 +828,15 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     prefix: 'tag-shape',
     config: 'tag.shape',
     title: '标签形状',
-    description: '短窄条的两端是圆角还是直角。',
+    description: '短窄条外端的形状：圆角、直角，或者索引贴常见的尖头和燕尾。',
     default: 'round',
     cssVar: '--tag-radius',
-    cssValues: { round: '3px', square: '0px' },
+    cssValues: { round: '3px', square: '0px', triangle: '0px', swallowtail: '0px' },
     options: [
       { value: 'round', label: '圆角', hint: '' },
       { value: 'square', label: '直角', hint: '' },
+      { value: 'triangle', label: '三角尖形', hint: '外端收成一个尖' },
+      { value: 'swallowtail', label: '燕尾形', hint: '外端开一个 V 形缺口' },
     ],
   },
 ];

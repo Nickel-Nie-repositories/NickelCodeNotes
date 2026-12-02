@@ -84,6 +84,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 标签排版再调：被纸压住的那一侧给文字留 6px（左标签右留白、右标签左留白、下标签上留白），左右对齐时字不会被盖住；下边的竖条从"整体旋转 90°"改成真正的竖排 `writing-mode: vertical-rl` + `text-orientation: mixed`，中文保持正立、英文数字自动转 90°，对齐值也相应映射成 `start` / `end`。
 - 标签收尾：压边内边距加 1px（6→7px），避免完全贴死；新增「标签间隔」设置（`tag.gap`，0–8px，默认 6）替换原来写死的 6px；标签编辑列表左侧加了拖拽把手，按住上下拖动可以调整顺序，提交时按列表顺序写入。
 - 标签成为可点击对象：单击聚焦（橙色描边，同时清掉便签的选中），双击弹出它自己的小弹窗（只有文本框 + 拾色器），保存走新的 `setTag` 消息；便签编辑弹窗新增拾色器，可给单张便签挑纸色（存 `tint`，选回预设色时自动清掉）。
+- 标签形状新增「三角尖形」和「燕尾形」：只裁远端（左右标签在侧边、下标签在下端），靠便签的一端保持平口；用 `clip-path` 实现，文字会避让尖端 10px。
+- 修复右侧燕尾的顶点顺序：之前把两个顶点顺序写反，右边缘变成"削掉一个角"，现在按 右上 → 中间内收 → 右下 的顺序，缺口落在右侧中部。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

@@ -906,6 +906,52 @@ body {
   display: none !important;
 }
 
+/* ---------- 标签形状：尖头 / 燕尾（按远端裁剪） ---------- */
+
+/*
+ * 远端 = 探出便签的那一端：左右标签在左右两侧，下标签在下端。
+ * 用 clip-path 裁出形状，圆角/直角走 --tag-radius。
+ */
+.tag-shape-triangle .note__tag--left {
+  clip-path: polygon(0 50%, 10px 0, 100% 0, 100% 100%, 10px 100%);
+}
+
+.tag-shape-triangle .note__tag--right {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%);
+}
+
+.tag-shape-triangle .note__tag--bottom {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), 50% 100%, 0 calc(100% - 10px));
+}
+
+.tag-shape-swallowtail .note__tag--left {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 10px 50%);
+}
+
+.tag-shape-swallowtail .note__tag--right {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%);
+}
+
+.tag-shape-swallowtail .note__tag--bottom {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
+}
+
+/* 尖端会吃掉一截，文字相应让开，避免被切掉 */
+.tag-shape-triangle .note__tag--left .note__tag-text,
+.tag-shape-swallowtail .note__tag--left .note__tag-text {
+  padding-left: 10px;
+}
+
+.tag-shape-triangle .note__tag--right .note__tag-text,
+.tag-shape-swallowtail .note__tag--right .note__tag-text {
+  padding-right: 10px;
+}
+
+.tag-shape-triangle .note__tag--bottom .note__tag-text,
+.tag-shape-swallowtail .note__tag--bottom .note__tag-text {
+  padding-bottom: 10px;
+}
+
 /* ---------- 标签编辑（弹窗内的第二层视图） ---------- */
 
 .tag-editor__list {

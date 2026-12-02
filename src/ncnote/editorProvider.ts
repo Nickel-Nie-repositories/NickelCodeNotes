@@ -186,6 +186,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             width: Number(appearance.tagLength) || 88,
             height: Number(appearance.tagThickness) || 22,
             gap: Number.isFinite(Number(appearance.tagGap)) ? Number(appearance.tagGap) : 6,
+            shape: String(appearance.tagShape ?? 'round'),
           },
           barePin: appearance.barePinStyle,
           rope: {
@@ -230,6 +231,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             width: Number(appearance.tagLength) || 88,
             height: Number(appearance.tagThickness) || 22,
             gap: Number.isFinite(Number(appearance.tagGap)) ? Number(appearance.tagGap) : 6,
+            shape: String(appearance.tagShape ?? 'round'),
           },
           barePin: appearance.barePinStyle,
           rope: {

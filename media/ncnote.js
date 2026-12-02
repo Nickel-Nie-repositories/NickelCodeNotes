@@ -283,6 +283,7 @@
   let tagWidth = 88;
   let tagHeight = 22;
   let tagGap = 6;
+  let tagShape = 'round';
   /** 每次渲染后要重新摆放的标签层 */
   let tagLayers = [];
 
@@ -775,6 +776,19 @@
    * @param {Array<{id:string,x:number,y:number,w:number,color:string,text:string}>} notes
    * @param {string[]} decoration 扩展侧算好的装饰 class
    */
+  /** 形状类名挂在便签层上：三角尖 / 燕尾需要按边裁剪，CSS 里用类选择器处理 */
+  function applyTagShape() {
+    if (!notesLayerEl || !notesLayerEl.classList) {
+      return;
+    }
+    notesLayerEl.classList.remove('tag-shape-triangle', 'tag-shape-swallowtail');
+    if (tagShape === 'triangle') {
+      notesLayerEl.classList.add('tag-shape-triangle');
+    } else if (tagShape === 'swallowtail') {
+      notesLayerEl.classList.add('tag-shape-swallowtail');
+    }
+  }
+
   function renderNotes(notes, decoration) {
     const fragment = document.createDocumentFragment();
     const extra = decoration.join(' ');
@@ -2408,6 +2422,10 @@
       if (Number.isFinite(payload.tag.gap)) {
         tagGap = Math.max(0, Math.min(8, payload.tag.gap));
       }
+      if (typeof payload.tag.shape === 'string') {
+        tagShape = payload.tag.shape;
+      }
+      applyTagShape();
     }
 
     applyBackground(payload.background);

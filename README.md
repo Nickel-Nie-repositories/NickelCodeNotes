@@ -134,7 +134,7 @@
 | `nickelCodeNotes.tag.alignLeft` | `left` / `center` / `right`（左侧标签的文字对齐） | `center` |
 | `nickelCodeNotes.tag.alignRight` | `left` / `center` / `right`（右侧标签的文字对齐） | `center` |
 | `nickelCodeNotes.tag.alignBottom` | `left` / `center` / `right`（下侧标签的文字对齐） | `center` |
-| `nickelCodeNotes.tag.shape` | `round` 圆角 / `square` 直角 | `round` |
+| `nickelCodeNotes.tag.shape` | `round` 圆角 / `square` 直角 / `triangle` 三角尖形 / `swallowtail` 燕尾形 | `round` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
 | `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 / `cork` 软木 | `none` |
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
@@ -275,7 +275,9 @@
 - **字号跟随正文**（`calc(1em - 1px)`，比正文小一号），不可单独调整；
 - 标签画在**纸面之下**（`z-index: -2`，纸面是 `-1`），所以探出去的部分露在外面、压在便签下的那一截被纸盖住，看起来像贴上去的；
 - 被纸压住的那一侧会给文字留出 **7px** 内边距（左标签右留白、右标签左留白、下标签上留白），所以左/右对齐时文字也不会钻进纸底下；
-- 三条边的文字对齐可以**分别配置**（`tag.alignLeft` / `tag.alignRight` / `tag.alignBottom`），形状可选圆角或直角（`tag.shape`）；
+- 三条边的文字对齐可以**分别配置**（`tag.alignLeft` / `tag.alignRight` / `tag.alignBottom`），形状可选圆角、直角、**三角尖形**、**燕尾形**（`tag.shape`）；
+  - 尖头和燕尾只裁**远端**（探出便签的那一头）：左右标签在左右两侧、下标签在下端；靠便签的一端保持平口，这样看起来是"从纸下面伸出来的一截"；
+  - 这两种形状用 `clip-path` 实现，文字会避让尖端 10px，不会被切掉；
   - 下边是竖排，所以 `left` / `right` 对应条子的**上端 / 下端**（映射成 CSS 的 `start` / `end`）；
 - 尺寸与间距只由「标签」这组设置控制：长度、厚度、间隔（0–8px）。
 
