@@ -1105,10 +1105,14 @@
 
     const chain = state.chain;
     const count = chain.length;
+    const targets = new Array(count);
 
     // 两端钉死在锚点上，其余点朝解析曲线软拉
     for (let i = 0; i < count; i += 1) {
       const node = chain[i];
+      const target = analytic[Math.round((i / (count - 1)) * (analytic.length - 1))];
+      targets[i] = target;
+
       if (i === 0) {
         node.x = from.x;
         node.y = from.y;
@@ -1123,9 +1127,21 @@
         node.py = to.y;
         continue;
       }
-      const target = analytic[Math.round((i / (count - 1)) * (analytic.length - 1))];
       node.tx = target.x;
       node.ty = target.y;
+    }
+
+    /*
+     * 约束长度跟着当前解析曲线走。
+     * 如果沿用创建时的固定长度，绳子变短时总长度超过两端距离，
+     * 质点只能互相挤压、弯成奇怪的折线；改成每帧按目标曲线的弧长重算，
+     * 链子的总长永远和解析曲线一致，缩短时是平滑收拢。
+     */
+    for (let i = 0; i < count - 1; i += 1) {
+      state.rest[i] = Math.max(
+        0.5,
+        Math.hypot(targets[i + 1].x - targets[i].x, targets[i + 1].y - targets[i].y),
+      );
     }
 
     const limit = Math.min(dt, 1 / 30);
@@ -1137,11 +1153,13 @@
       }
       const vx = (node.x - node.px) * 0.9;
       const vy = (node.y - node.py) * 0.9;
+      const pullX = (node.tx - node.x) * 0.06;
+      const pullY = (node.ty - node.y) * 0.06;
       node.px = node.x;
       node.py = node.y;
-      node.x += vx + (node.tx - node.x) * 0.06;
-      node.y += vy + (node.ty - node.y) * 0.06;
-      maxSpeed = Math.max(maxSpeed, Math.hypot(vx, vy));
+      node.x += vx + pullX;
+      node.y += vy + pullY;
+      maxSpeed = Math.max(maxSpeed, Math.hypot(vx + pullX, vy + pullY));
     }
 
     // 距离约束：迭代几次把相邻点拉回原长，抖动才会沿绳子传
@@ -1166,9 +1184,17 @@
       }
     }
 
+    // 收敛判据用「离目标还有多远」，而不是速度：
+    // 只看速度会在还差十几像素时就判为静止，收尾时就会看到形状跳一下
+    let maxGap = 0;
+    for (let i = 1; i < count - 1; i += 1) {
+      const node = chain[i];
+      maxGap = Math.max(maxGap, Math.hypot(node.tx - node.x, node.ty - node.y));
+    }
+
     return {
       points: chain.map((node) => ({ x: node.x, y: node.y })),
-      settled: maxSpeed < 0.4,
+      settled: maxGap < 1.5 && maxSpeed < 2,
     };
   }
 
