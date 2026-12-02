@@ -108,11 +108,14 @@
 | `nickelCodeNotes.braid.curve` | `catenary` 悬链线 / `parabola` 抛物线（编织麻绳的下垂形状） | `catenary` |
 | `nickelCodeNotes.braid.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.braid.rough` | 0–100%（feTurbulence 位移强度，0 = 光滑） | `35` |
+| `nickelCodeNotes.braid.shadow` | `none` 无 / `soft` 有（偏移描边） | `soft` |
 | `nickelCodeNotes.ribbon.curve` | `catenary` 悬链线 / `parabola` 抛物线（条带下垂形状） | `catenary` |
 | `nickelCodeNotes.ribbon.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.ribbon.gloss` | 0–100%（边缘高光强度） | `45` |
+| `nickelCodeNotes.ribbon.shadow` | `none` 无 / `soft` 有（偏移描边） | `soft` |
 | `nickelCodeNotes.chain.curve` | `catenary` 悬链线 / `parabola` 抛物线（锁链下垂形状） | `catenary` |
 | `nickelCodeNotes.chain.sag` | 0–100%（0 = 绷直） | `45` |
+| `nickelCodeNotes.chain.shadow` | `none` 无 / `drop` 有（`feDropShadow` 按环轮廓） | `drop` |
 | `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
 | `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
 | `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |

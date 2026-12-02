@@ -30,11 +30,14 @@ export type AppearanceKey =
   | 'ropeCurve'
   | 'ropeSag'
   | 'ropeRough'
+  | 'ropeShadow'
   | 'ribbonCurve'
   | 'ribbonSag'
   | 'ribbonGloss'
+  | 'ribbonShadow'
   | 'chainCurve'
   | 'chainSag'
+  | 'chainShadow'
   | 'titleCollapsed';
 
 /** 每个键当前选中的值 */
@@ -503,6 +506,20 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '编织麻绳',
+    key: 'ropeShadow',
+    prefix: 'shadow',
+    config: 'braid.shadow',
+    title: '阴影',
+    description: '绳子在板子上投下的影子。',
+    default: 'soft',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'soft', label: '有', hint: '偏移的柔和描边' },
+    ],
+  },
+  {
+    kind: 'select',
     section: '条带',
     key: 'ribbonCurve',
     prefix: 'ribbon',
@@ -543,6 +560,20 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'select',
+    section: '条带',
+    key: 'ribbonShadow',
+    prefix: 'shadow',
+    config: 'ribbon.shadow',
+    title: '阴影',
+    description: '绳子在板子上投下的影子。',
+    default: 'soft',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'soft', label: '有', hint: '偏移的柔和描边' },
+    ],
+  },
+  {
+    kind: 'select',
     section: '锁链',
     key: 'chainCurve',
     prefix: 'chain',
@@ -567,6 +598,20 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 5,
     unit: '%',
     default: 45,
+  },
+  {
+    kind: 'select',
+    section: '锁链',
+    key: 'chainShadow',
+    prefix: 'shadow',
+    config: 'chain.shadow',
+    title: '阴影',
+    description: '锁链有环，影子要用 feDropShadow 跟着环的轮廓走。',
+    default: 'drop',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'drop', label: '有', hint: '按链环轮廓投影（feDropShadow）' },
+    ],
   },
 ];
 

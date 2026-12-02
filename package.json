@@ -395,6 +395,48 @@
           ],
           "description": "标题栏的默认状态：收起时只露出一条窄边，悬停展开。"
         },
+        "nickelCodeNotes.braid.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "编织麻绳的阴影。"
+        },
+        "nickelCodeNotes.ribbon.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "条带的阴影。"
+        },
+        "nickelCodeNotes.chain.shadow": {
+          "type": "string",
+          "default": "drop",
+          "scope": "application",
+          "enum": [
+            "none",
+            "drop"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "按链环轮廓投影（feDropShadow）"
+          ],
+          "description": "锁链的阴影；环之间有缝，所以用滤镜按轮廓投影。"
+        },
         "nickelCodeNotes.title.width": {
           "type": "number",
           "minimum": 120,

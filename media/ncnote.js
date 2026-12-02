@@ -553,7 +553,8 @@
     const centerPath = polylinePath(center);
 
     // 影子：同一根线偏移一点、画得粗一点。锁链的环之间有缝，垫一条实线会露出来
-    if (rope.style !== 'chain') {
+    const shadowOn = curveConfigFor(rope.style).shadow !== false;
+    if (rope.style !== 'chain' && shadowOn) {
       parts.push(
         svgNode('path', {
           d: centerPath,
@@ -580,7 +581,7 @@
     );
 
     if (rope.style === 'chain') {
-      return parts.concat(chainParts(rope, center, width));
+      return parts.concat(chainParts(rope, center, width, shadowOn));
     }
 
     if (rope.style === 'ribbon') {
@@ -805,7 +806,7 @@
    * 锁链：一串交替主色 / 辅色的椭圆环。
    * 环之间略有重叠，相邻环一大一小，看起来才是环环相扣。
    */
-  function chainParts(rope, center, width) {
+  function chainParts(rope, center, width, shadowOn) {
     const parts = [];
     const count = center.length;
     if (count < 2) {
@@ -859,7 +860,38 @@
       );
     });
 
-    return parts;
+    if (!shadowOn) {
+      return parts;
+    }
+
+    /*
+     * 锁链的环之间有缝：垫一条实线影子会从缝里露出来，所以用 feDropShadow
+     * 按环的轮廓投影，缝隙自然透光。
+     */
+    const filterId = `chain-shadow-${String(rope.id).replace(/[^\w-]/g, '')}`;
+    const defs = svgNode('defs', {});
+    const filter = svgNode('filter', {
+      id: filterId,
+      x: '-20%',
+      y: '-20%',
+      width: '140%',
+      height: '140%',
+    });
+    filter.appendChild(
+      svgNode('feDropShadow', {
+        dx: '2',
+        dy: '3',
+        stdDeviation: '1.4',
+        'flood-color': '#000',
+        'flood-opacity': '0.35',
+      }),
+    );
+    defs.appendChild(filter);
+
+    const group = svgNode('g', { filter: `url(#${filterId})` });
+    group.replaceChildren(...parts);
+
+    return [defs, group];
   }
 
   /** 一条绳子的包围盒（含描边和投影的余量） */
@@ -1685,6 +1717,7 @@
         curve: payload.braid.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.braid.sag) ? payload.braid.sag : braidSettings.sag,
         rough: Number.isFinite(payload.braid.rough) ? payload.braid.rough : braidSettings.rough,
+        shadow: payload.braid.shadow !== 'none',
       };
     }
     if (payload.ribbon) {
@@ -1692,12 +1725,14 @@
         curve: payload.ribbon.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.ribbon.sag) ? payload.ribbon.sag : ribbonSettings.sag,
         gloss: Number.isFinite(payload.ribbon.gloss) ? payload.ribbon.gloss : ribbonSettings.gloss,
+        shadow: payload.ribbon.shadow !== 'none',
       };
     }
     if (payload.chain) {
       chainSettings = {
         curve: payload.chain.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.chain.sag) ? payload.chain.sag : chainSettings.sag,
+        shadow: payload.chain.shadow !== 'none',
       };
     }
     renderNotes(board.notes, payload.decoration ?? []);

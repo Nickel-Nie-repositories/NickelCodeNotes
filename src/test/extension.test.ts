@@ -78,11 +78,14 @@ suite('外观设置', () => {
         'ropeCurve',
         'ropeSag',
         'ropeRough',
+        'ropeShadow',
         'ribbonCurve',
         'ribbonSag',
         'ribbonGloss',
+        'ribbonShadow',
         'chainCurve',
         'chainSag',
+        'chainShadow',
       ],
     );
   });
