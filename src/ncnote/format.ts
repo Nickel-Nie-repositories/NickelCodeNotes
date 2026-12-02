@@ -66,6 +66,8 @@ export interface BoardNote {
   /** 宽度（像素/世界单位）；表格/图片便签按内容自适应，这里只作兜底 */
   w: number;
   color: NoteColor;
+  /** 用户在拾色器里挑的纸色；空字符串表示沿用 color 对应的预设颜色 */
+  tint: string;
   text: string;
   /** 表格便签顶部固定显示的一行标题；图片便签显示在图片上方 */
   title: string;
@@ -250,6 +252,9 @@ export function serializeBoard(board: Board): string {
       text: note.text,
     };
     // 普通文本便签不写 kind，只有表格便签才多一个字段
+    if (note.tint) {
+      item.tint = note.tint;
+    }
     if (note.title) {
       item.title = note.title;
     }
@@ -460,6 +465,8 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     y: value.y,
     w: width > 0 ? width : DEFAULT_NOTE_WIDTH,
     color,
+    tint:
+      typeof value.tint === 'string' && HEX_COLOR.test(value.tint) ? value.tint.toLowerCase() : '',
     text: typeof value.text === 'string' ? value.text : '',
     title: typeof value.title === 'string' ? value.title : '',
     caption: typeof value.caption === 'string' ? value.caption : '',
@@ -561,6 +568,7 @@ export function createNote(input: {
     y: input.y,
     w: input.w ?? DEFAULT_NOTE_WIDTH,
     color: input.color ?? 'yellow',
+    tint: '',
     text: input.text,
     title: input.title ?? '',
     caption: '',

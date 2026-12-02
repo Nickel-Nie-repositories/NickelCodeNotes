@@ -76,6 +76,14 @@
   const dialogImageField = /** @type {HTMLElement} */ (document.getElementById('dialog-image-field'));
   const dialogImage = /** @type {HTMLElement} */ (document.getElementById('dialog-image'));
   const dialogTagsField = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-field'));
+  const dialogColorField = /** @type {HTMLElement} */ (document.getElementById('dialog-color-field'));
+  const dialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('dialog-color'));
+  const tagDialogEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog'));
+  const tagDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-backdrop'));
+  const tagDialogTextEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-text'));
+  const tagDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-color'));
+  const tagDialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-save'));
+  const tagDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-cancel'));
   const dialogTagsEditEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-edit'));
   const dialogTagEditorEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tag-editor'));
   const tagEditorListEl = /** @type {HTMLElement} */ (document.getElementById('tag-editor-list'));
@@ -779,7 +787,8 @@
       el.className =
         `note note--${note.color} ${extra}` +
         (isTable ? ' note--table' : '') +
-        (isPhoto ? ' note--photo' : '');
+        (isPhoto ? ' note--photo' : '') +
+        (note.tint ? ' note--custom' : '');
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
       // 表格便签和图片便签的尺寸由内容决定（CSS 里 fit-content + 上限），不写死宽度
@@ -787,6 +796,10 @@
         el.style.width = `${note.w}px`;
       }
       el.dataset.id = note.id;
+      // 用户自己挑的纸色：覆盖预设颜色（CSS 里 --note-tint）
+      if (note.tint) {
+        el.style.setProperty('--note-tint', note.tint);
+      }
 
       // 抓取点是真实元素：图钉 / 活页环 / 无钉时的一条胶带，由 CSS 按装饰类切换外观
       const grip = document.createElement('span');
@@ -896,6 +909,7 @@
       const strip = document.createElement('span');
       strip.className = `note__tag note__tag--${tag.side}`;
       strip.style.background = tag.color;
+      strip.dataset.id = tag.id;
 
       const label = document.createElement('span');
       label.className = 'note__tag-text';
@@ -2743,6 +2757,7 @@
   /** 只选中这一张（空 id 等于清空） */
   function selectOnly(id) {
     const next = typeof id === 'string' && id ? new Set([id]) : new Set();
+    clearTagSelection();
     if (sameSelection(next, selectedIds)) {
       return;
     }
@@ -2755,6 +2770,7 @@
     if (typeof id !== 'string' || !id) {
       return;
     }
+    clearTagSelection();
     if (selectedIds.has(id)) {
       selectedIds.delete(id);
     } else {
@@ -2764,11 +2780,21 @@
   }
 
   function clearSelection() {
+    clearTagSelection();
     if (selectedIds.size === 0) {
       return;
     }
     selectedIds = new Set();
     applySelection();
+  }
+
+  /** 清掉标签的单独选中（便签/图钉被选中时用） */
+  function clearTagSelection() {
+    if (!selectedTagId) {
+      return;
+    }
+    selectedTagId = '';
+    applyTagSelection();
   }
 
   function sameSelection(a, b) {
@@ -2899,7 +2925,105 @@
 
   const TAG_SIDE_LABEL = { left: '左', bottom: '下', right: '右' };
   const TAG_SIDE_CYCLE = { right: 'bottom', bottom: 'left', left: 'right' };
+  /** 便签纸色 → CSS 变量的预设值（拾色器打开时显示这个） */
+  const PRESET_TINTS = {
+    yellow: '#ffe9a8',
+    pink: '#ffc9d8',
+    blue: '#c6e0ff',
+    green: '#c9edc5',
+    purple: '#ded1ff',
+    gray: '#e3e5e9',
+  };
   const DEFAULT_TAG_COLOR = '#d9d4c5';
+  const DEFAULT_TINT = '#ffe9a8';
+
+  /** 当前被单独选中的标签 id（与 selectedIds 互斥） */
+  let selectedTagId = '';
+  /** 标签的双击判定 */
+  let lastTagClick = null;
+  /** 标签小弹窗当前编辑的对象 */
+  let tagDialogTarget = null;
+
+  /** 把所有标签的选中样式同步成 selectedTagId 对应的那一个 */
+  function applyTagSelection() {
+    if (!notesLayerEl) {
+      return;
+    }
+    for (const noteEl of Array.from(notesLayerEl.children ?? [])) {
+      for (const child of Array.from(noteEl.children ?? [])) {
+        if (child.className !== 'note__tags') {
+          continue;
+        }
+        for (const strip of Array.from(child.children ?? [])) {
+          const selected = Boolean(selectedTagId) && strip.dataset?.id === selectedTagId;
+          if (selected) {
+            strip.classList.add('note__tag--selected');
+          } else {
+            strip.classList.remove('note__tag--selected');
+          }
+        }
+      }
+    }
+  }
+
+  /** 单击标签：只选中它自己，便签的选中清掉 */
+  function selectTag(strip) {
+    const id = strip.dataset?.id ?? '';
+    if (!id) {
+      return;
+    }
+    selectedTagId = id;
+    selectedIds = new Set();
+    applySelection();
+    applyTagSelection();
+  }
+
+  /** 从当前板子里按标签 id 反查它所在的便签 */
+  function findNoteByTag(tagId) {
+    for (const note of lastBoard?.notes ?? []) {
+      if ((note.tags ?? []).some((tag) => tag.id === tagId)) {
+        return note;
+      }
+    }
+    return undefined;
+  }
+
+  /** 打开标签自己的小弹窗（只有一个文本框 + 拾色器） */
+  function openTagDialog(strip) {
+    const tagId = strip.dataset?.id ?? '';
+    const note = findNoteByTag(tagId);
+    const tag = (note?.tags ?? []).find((candidate) => candidate.id === tagId);
+    if (!note || !tag) {
+      return;
+    }
+
+    tagDialogTarget = { noteId: note.id, tagId };
+    tagDialogTextEl.value = tag.text;
+    tagDialogColorEl.value = tag.color || DEFAULT_TAG_COLOR;
+    tagDialogEl.hidden = false;
+    tagDialogTextEl.focus();
+    tagDialogTextEl.select();
+  }
+
+  function closeTagDialog() {
+    tagDialogEl.hidden = true;
+    tagDialogTarget = null;
+  }
+
+  function saveTagDialog() {
+    const target = tagDialogTarget;
+    closeTagDialog();
+    if (!target) {
+      return;
+    }
+    vscode.postMessage({
+      type: 'setTag',
+      noteId: target.noteId,
+      tagId: target.tagId,
+      text: tagDialogTextEl.value,
+      color: tagDialogColorEl.value,
+    });
+  }
 
   /** 创建一行标签编辑控件：拖拽把手 + 文本框 + 方位切换 + 颜色 + 删除 */
   function makeTagRow(tag, index) {
@@ -3090,6 +3214,13 @@
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
     dialogImageField.hidden = !isPhotoNote;
+    dialogColorField.hidden = isTitle;
+
+    if (!isTitle && target.el) {
+      const note = (lastBoard?.notes ?? []).find((item) => item.id === target.el.dataset.id);
+      dialogColorEl.value =
+        (note?.tint ?? '') || PRESET_TINTS[note?.color] || DEFAULT_TINT;
+    }
 
     if (isPhotoNote) {
       const note = (lastBoard?.notes ?? []).find((item) => item.id === target.el.dataset.id);
@@ -3191,9 +3322,16 @@
       const isTable = target.el.classList?.contains('note--table');
       const isPhoto = target.el.classList?.contains('note--photo');
       const tags = collectTags();
+
+      // 纸色：和预设色一样就不写 tint，换回预设时也能清掉
+      const note = (lastBoard?.notes ?? []).find((item) => item.id === id);
+      const preset = PRESET_TINTS[note?.color] ?? DEFAULT_TINT;
+      const picked = String(dialogColorEl.value || '').toLowerCase();
+      const tint = picked === preset.toLowerCase() ? '' : picked;
+
       if (isPhoto) {
         // 图片便签：标题 + 说明，正文不参与
-        vscode.postMessage({ type: 'setText', id, title, caption: text, tags });
+        vscode.postMessage({ type: 'setText', id, title, caption: text, tags, tint });
         return;
       }
       vscode.postMessage({
@@ -3201,6 +3339,7 @@
         id,
         text,
         tags,
+        tint,
         ...(isTable ? { title } : {}),
       });
     }
@@ -3224,6 +3363,11 @@
   backdropEl.addEventListener('click', () => closeEditor());
   dialogSaveEl.addEventListener('click', () => saveEditor());
   dialogResetEl.addEventListener('click', () => resetEditor());
+
+  // 标签自己的小弹窗
+  tagDialogBackdropEl?.addEventListener('click', () => closeTagDialog());
+  tagDialogCancelEl?.addEventListener('click', () => closeTagDialog());
+  tagDialogSaveEl?.addEventListener('click', () => saveTagDialog());
 
   // 进入 / 退出标签编辑（同一个弹窗内的视图切换）
   dialogTagsEditEl?.addEventListener('click', () => openTagEditor());
@@ -3282,6 +3426,13 @@
     if (dialogOpen) {
       event.preventDefault();
       closeEditor();
+      return;
+    }
+
+    // 标签小弹窗：Esc 先关它
+    if (tagDialogEl && !tagDialogEl.hidden) {
+      event.preventDefault();
+      closeTagDialog();
       return;
     }
 
@@ -3526,6 +3677,11 @@
       return;
     }
 
+    // 点在附属标签上：不进入拖拽，单击/双击交给 click 处理
+    if (event.button === 0 && event.target?.closest?.('.note__tag')) {
+      return;
+    }
+
     // 绳子模式：左键点端点，不进入其它交互
     if (ropeMode) {
       if (event.button !== 0) {
@@ -3758,6 +3914,27 @@
 
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // 附属标签：单击聚焦，双击打开它自己的小弹窗
+    const tagStrip = event.target?.closest?.('.note__tag');
+    if (tagStrip) {
+      event.preventDefault();
+      event.stopPropagation();
+      selectTag(tagStrip);
+
+      const now = performance.now();
+      if (
+        lastTagClick &&
+        lastTagClick.el === tagStrip &&
+        now - lastTagClick.at < DOUBLE_MS
+      ) {
+        lastTagClick = null;
+        openTagDialog(tagStrip);
+      } else {
+        lastTagClick = { el: tagStrip, at: now };
+      }
+      return;
+    }
+
     // 图片便签的空状态方框：点一下去选图
     const empty = event.target?.closest?.('.note__photo-empty');
     if (empty) {

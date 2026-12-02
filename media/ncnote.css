@@ -817,6 +817,35 @@ body {
   border-radius: var(--tag-radius, 3px);
   color: #23262d;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* 容器整体不接事件，但标签自己要能点 */
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.note__tag:hover {
+  outline: 1px solid rgba(0, 0, 0, 0.35);
+  outline-offset: 1px;
+}
+
+.note__tag--selected {
+  outline: 2px solid #ffb02e;
+  outline-offset: 1px;
+}
+
+/* 便签：用户自己挑的纸色 */
+.note--custom::before {
+  background-color: var(--note-tint);
+}
+
+/* 拾色器控件 */
+.dialog__color {
+  width: 64px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--vscode-input-border, #555555);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
 }
 
 /* 左右两条边是横条：长边水平；下边是竖条：长边垂直 */

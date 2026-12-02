@@ -103,6 +103,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         <button type="button" id="dialog-image" class="dialog__image"></button>
       </div>
 
+      <div class="dialog__field" id="dialog-color-field" hidden>
+        <span class="dialog__label">便签颜色</span>
+        <input id="dialog-color" class="dialog__color" type="color" />
+      </div>
+
       <div class="dialog__field" id="dialog-tags-field" hidden>
         <span class="dialog__label">附属标签</span>
         <button type="button" id="dialog-tags-edit" class="dialog__button">编辑标签</button>
@@ -119,6 +124,29 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       <div class="dialog__actions" id="dialog-actions">
         <button id="dialog-reset" class="dialog__button" type="button">重置</button>
         <button id="dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 标签自己的小弹窗：只有文字和颜色 -->
+  <div id="tag-dialog" class="dialog" hidden>
+    <div id="tag-dialog-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="tag-dialog-title">
+      <h2 id="tag-dialog-title" class="dialog__title">编辑标签</h2>
+
+      <label class="dialog__field">
+        <span class="dialog__label">文字</span>
+        <input id="tag-dialog-text" class="dialog__input" type="text" maxlength="40" spellcheck="false" />
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">颜色</span>
+        <input id="tag-dialog-color" class="dialog__color" type="color" />
+      </label>
+
+      <div class="dialog__actions">
+        <button id="tag-dialog-cancel" class="dialog__button" type="button">取消</button>
+        <button id="tag-dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
       </div>
     </div>
   </div>`,
@@ -270,6 +298,9 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         caption?: unknown;
         image?: unknown;
         tags?: unknown;
+        noteId?: unknown;
+        tagId?: unknown;
+        color?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -326,6 +357,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 标题栏右键：跳到 VS Code 里本扩展的设置页
         if (message?.type === 'openSettings') {
           void openSettings(this.context.extension.id);
+          return;
+        }
+
+        // 标签自己的小弹窗：只改文字和颜色
+        if (message?.type === 'setTag') {
+          void setTag(document, message.noteId, message.tagId, message.text, message.color);
           return;
         }
 
@@ -387,6 +424,7 @@ async function updateNote(
     caption?: unknown;
     image?: unknown;
     tags?: unknown;
+    tint?: unknown;
   },
 ): Promise<void> {
   if (typeof id !== 'string') {
@@ -476,6 +514,22 @@ async function updateNote(
     }
   }
 
+  // 便签纸色：合法 hex 就存，空字符串表示回到预设色
+  if (patch.tint !== undefined) {
+    const next =
+      typeof patch.tint === 'string' && /^#[0-9a-f]{6}$/i.test(patch.tint)
+        ? patch.tint.toLowerCase()
+        : '';
+    if ((target.tint ?? '') !== next) {
+      if (next) {
+        target.tint = next;
+      } else {
+        delete target.tint;
+      }
+      changed = true;
+    }
+  }
+
   if (!changed) {
     return;
   }
@@ -483,6 +537,81 @@ async function updateNote(
   await new TextDocumentBoardStore(document).write(
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑便签',
+  );
+}
+
+/** 单个标签的小改动：文字与颜色 */
+async function setTag(
+  document: vscode.TextDocument,
+  noteId: unknown,
+  tagId: unknown,
+  text: unknown,
+  color: unknown,
+): Promise<void> {
+  if (typeof noteId !== 'string' || typeof tagId !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  const record = raw as { notes?: unknown };
+  if (!Array.isArray(record.notes)) {
+    return;
+  }
+
+  const note = record.notes.find(
+    (candidate): candidate is { tags?: unknown[] } =>
+      candidate !== null && typeof candidate === 'object' && (candidate as { id?: unknown }).id === noteId,
+  );
+  if (!note || !Array.isArray(note.tags)) {
+    return;
+  }
+
+  const tag = note.tags.find(
+    (candidate): candidate is { text?: unknown; color?: unknown } =>
+      candidate !== null &&
+      typeof candidate === 'object' &&
+      (candidate as { id?: unknown }).id === tagId,
+  );
+  if (!tag) {
+    return;
+  }
+
+  let changed = false;
+
+  if (typeof text === 'string') {
+    const next = text.trim().slice(0, 40);
+    if (tag.text !== next) {
+      tag.text = next;
+      changed = true;
+    }
+  }
+
+  if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
+    const next = color.toLowerCase();
+    if (tag.color !== next) {
+      tag.color = next;
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return;
+  }
+
+  // 文字被清空：这条标签就没有意义了，整条删掉
+  if (!tag.text) {
+    note.tags = note.tags.filter((candidate) => candidate !== tag);
+  }
+
+  await new TextDocumentBoardStore(document).write(
+    `${JSON.stringify(raw, null, 2)}\n`,
+    '编辑标签',
   );
 }
 
