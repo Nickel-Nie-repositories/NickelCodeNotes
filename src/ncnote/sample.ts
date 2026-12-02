@@ -82,5 +82,6 @@ export function sampleBoard(): Board {
         width: DEFAULT_ROPE_WIDTH,
       },
     ],
+    icons: {},
   };
 }

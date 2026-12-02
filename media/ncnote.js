@@ -264,6 +264,40 @@
   // 全程用 createElement / createTextNode 构建，不碰 innerHTML：
   // 用户写进来的 <script> 之类天然是文本，不需要额外的消毒步骤。
 
+  /** 图标表：内置的来自扩展侧的 media/icons，文件内嵌的会被合并进来 */
+  let iconMap = {};
+
+  /** 语法：`:` + 纯字母 + `:`，例如 :pin: */
+  const ICON_SYNTAX = /^:([A-Za-z]+):/;
+
+  /** 把一个图标渲染成行内 SVG；找不到就返回 null（调用方原样输出文本） */
+  function renderIcon(name) {
+    const icon = iconMap[String(name).toLowerCase()];
+    if (!icon || !Array.isArray(icon.parts)) {
+      return null;
+    }
+
+    const span = document.createElement('span');
+    span.className = 'md-icon';
+    span.setAttribute('role', 'img');
+    span.setAttribute('aria-label', `:${name}:`);
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', icon.viewBox);
+    svg.setAttribute('aria-hidden', 'true');
+
+    for (const part of icon.parts) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', part.tag);
+      for (const [key, value] of Object.entries(part.attrs ?? {})) {
+        node.setAttribute(key, value);
+      }
+      svg.appendChild(node);
+    }
+
+    span.appendChild(svg);
+    return span;
+  }
+
   /** 只放行这几种协议，其余按纯文本处理 */
   function safeHref(raw) {
     const value = String(raw).trim();
@@ -333,10 +367,24 @@
       const char = text[index];
 
       // 转义：\* 之类原样输出
-      if (char === '\\' && index + 1 < text.length && /[\\`*_{}[\]()#+\-.!~|>]/.test(text[index + 1])) {
+      if (char === '\\' && index + 1 < text.length && /[\\`*_{}[\]()#+\-.!~|>:]/.test(text[index + 1])) {
         buffer += text[index + 1];
         index += 2;
         continue;
+      }
+
+      // 图标：:name:（名字只能是字母，所以时间 / 网址 / 代码里的冒号不会命中）
+      if (char === ':') {
+        const icon = ICON_SYNTAX.exec(text.slice(index));
+        if (icon) {
+          const node = renderIcon(icon[1]);
+          if (node) {
+            flush();
+            parent.appendChild(node);
+            index += icon[0].length;
+            continue;
+          }
+        }
       }
 
       // 行内代码：里面的内容不再解析
@@ -2233,6 +2281,11 @@
     // 数值型设置（如文字下移）通过 CSS 变量传给便签
     for (const [name, value] of Object.entries(payload.vars ?? {})) {
       worldEl.style.setProperty(name, value);
+    }
+
+    // 图标表：内置 + 文件内嵌（扩展侧已合并好）
+    if (payload.icons && typeof payload.icons === 'object') {
+      iconMap = payload.icons;
     }
 
     applyBackground(payload.background);

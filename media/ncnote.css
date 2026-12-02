@@ -550,6 +550,26 @@ body {
   opacity: 0.65;
 }
 
+/* 行内图标：和文字基线对齐，尺寸跟随字号，颜色跟随文字 */
+.note__text .md-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.12em;
+  vertical-align: -0.16em;
+  color: inherit;
+}
+
+.note__text .md-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: currentColor;
+}
+
 .note__text .md-table-wrap {
   margin: 0 0 0.45em;
   max-width: 100%;

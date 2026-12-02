@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { boardBackground, noteClasses, noteVars, readAppearance, titleStyle } from './appearance';
-import { parseBoard, serializeBoard, upsertRope } from './format';
+import { parseBoard, serializeBoard, upsertRope, type BoardIcon } from './format';
+import { loadIcons } from './icons';
 import { sampleBoard } from './sample';
 import { TextDocumentBoardStore } from './store';
 import { buildWebviewHtml } from './webview';
@@ -30,11 +31,29 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
+  /** 内置图标（media/icons/*.svg），第一次解析时读一次并缓存 */
+  private icons: Record<string, BoardIcon> = {};
+  private iconsLoaded = false;
+
+  private async ensureIcons(): Promise<void> {
+    if (this.iconsLoaded) {
+      return;
+    }
+    this.iconsLoaded = true;
+    try {
+      this.icons = await loadIcons(this.context.extensionUri);
+    } catch {
+      this.icons = {};
+    }
+  }
+
   public async resolveCustomTextEditor(
     document: vscode.TextDocument,
     panel: vscode.WebviewPanel,
     _token: vscode.CancellationToken,
   ): Promise<void> {
+    await this.ensureIcons();
+
     panel.webview.options = {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')],
@@ -108,6 +127,10 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           .toString(),
       );
       const title = titleStyle(appearance);
+      // 内置图标 + 文件内嵌图标（文件里的优先，便于逐板覆盖）
+      const icons: Record<string, BoardIcon> = result.ok
+        ? { ...this.icons, ...result.board.icons }
+        : { ...this.icons };
 
       if (result.ok) {
         void panel.webview.postMessage({
@@ -117,6 +140,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           vars,
           background,
           title,
+          icons,
           barePin: appearance.barePinStyle,
           rope: {
             style: appearance.ropeStyle,
@@ -155,6 +179,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           vars,
           background,
           title,
+          icons,
           barePin: appearance.barePinStyle,
           rope: {
             style: appearance.ropeStyle,

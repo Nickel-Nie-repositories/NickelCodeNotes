@@ -90,6 +90,69 @@ export interface BoardRope {
   width: number;
 }
 
+/** 图标里的一个纯几何元素 */
+export interface IconPart {
+  tag: string;
+  attrs: Record<string, string>;
+}
+
+/** 一个图标：视图盒 + 若干几何元素（全部是纯数据，不含脚本/样式/外部引用） */
+export interface BoardIcon {
+  viewBox: string;
+  parts: IconPart[];
+}
+
+/** 图标名的规则：只用字母，和 `:name:` 的语法一致 */
+export const ICON_NAME_PATTERN = /^[a-z]+$/;
+
+const ICON_TAGS = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon']);
+const ICON_ATTRS = new Set([
+  'd', 'cx', 'cy', 'r', 'x', 'y', 'width', 'height', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2',
+  'points', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-opacity', 'stroke-dasharray', 'opacity', 'transform',
+]);
+
+/** 白名单化：只接受纯几何元素与安全属性，形状不对返回 undefined */
+export function sanitizeIcon(value: unknown): BoardIcon | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const viewBox = typeof value.viewBox === 'string' ? value.viewBox : '';
+  if (!/^-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+$/.test(viewBox)) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value.parts)) {
+    return undefined;
+  }
+
+  const parts: IconPart[] = [];
+  for (const part of value.parts) {
+    if (!isRecord(part) || typeof part.tag !== 'string') {
+      continue;
+    }
+    const tag = part.tag.toLowerCase();
+    if (!ICON_TAGS.has(tag) || !isRecord(part.attrs)) {
+      continue;
+    }
+
+    const attrs: Record<string, string> = {};
+    for (const [name, attrValue] of Object.entries(part.attrs)) {
+      if (ICON_ATTRS.has(name) && typeof attrValue === 'string') {
+        attrs[name] = attrValue;
+      }
+    }
+    parts.push({ tag, attrs });
+  }
+
+  if (parts.length === 0) {
+    return undefined;
+  }
+
+  return { viewBox, parts };
+}
+
 export interface Board {
   version: number;
   camera: BoardCamera;
@@ -102,6 +165,11 @@ export interface Board {
   pins: BoardPin[];
   /** 绳子：两端必须挂在图钉（或便签的伪图钉）上 */
   ropes: BoardRope[];
+  /**
+   * 文件内嵌的图标表（`:name:` 用）。
+   * 内置图标来自 media/icons，这里只存用户自定义的，用来让文件自包含。
+   */
+  icons: Record<string, BoardIcon>;
 }
 
 export const FORMAT_VERSION = 1;
@@ -137,6 +205,7 @@ export function emptyBoard(): Board {
     notes: [],
     pins: [],
     ropes: [],
+    icons: {},
   };
 }
 
@@ -194,6 +263,10 @@ export function serializeBoard(board: Board): string {
   }
   if (board.ropes.length > 0) {
     output.ropes = board.ropes;
+  }
+  // 只有用户自定义图标才写进文件；内置图标不占体积
+  if (Object.keys(board.icons).length > 0) {
+    output.icons = board.icons;
   }
   return `${JSON.stringify(output, null, 2)}\n`;
 }
@@ -280,7 +353,40 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
-  return { ok: true, board: { version, camera, title, description, notes, pins, ropes }, warnings };
+  const icons = parseIcons(raw.icons, warnings);
+
+  return {
+    ok: true,
+    board: { version, camera, title, description, notes, pins, ropes, icons },
+    warnings,
+  };
+}
+
+/** 文件内嵌的图标表：每个条目都过一遍白名单，坏掉的跳过并给警告 */
+function parseIcons(value: unknown, warnings: string[]): Record<string, BoardIcon> {
+  if (value === undefined) {
+    return {};
+  }
+  if (!isRecord(value)) {
+    warnings.push('"icons" 不是对象，已忽略。');
+    return {};
+  }
+
+  const icons: Record<string, BoardIcon> = {};
+  for (const [name, raw] of Object.entries(value)) {
+    if (!ICON_NAME_PATTERN.test(name)) {
+      warnings.push(`图标名 "${name}" 不合法（只能用小写字母），已忽略。`);
+      continue;
+    }
+    const icon = sanitizeIcon(raw);
+    if (icon) {
+      icons[name] = icon;
+    } else {
+      warnings.push(`图标 "${name}" 的数据不完整，已忽略。`);
+    }
+  }
+
+  return icons;
 }
 
 function parseCamera(value: unknown, warnings: string[]): BoardCamera {
