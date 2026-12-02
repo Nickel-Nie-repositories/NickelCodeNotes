@@ -14,6 +14,8 @@ export type AppearanceKey =
   | 'bgTextureSize'
   | 'bgGrid'
   | 'bgGridSize'
+  | 'bgGridWidth'
+  | 'bgGridDepth'
   | 'titleWidth'
   | 'titleAlign'
   | 'titleSize'
@@ -283,6 +285,32 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 4,
     unit: 'px',
     default: 32,
+  },
+  {
+    kind: 'range',
+    section: '背景',
+    key: 'bgGridWidth',
+    config: 'background.gridWidth',
+    title: '网格粗细',
+    description: '网格线的宽度（世界单位，会随画板缩放）。',
+    min: 1,
+    max: 6,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'range',
+    section: '背景',
+    key: 'bgGridDepth',
+    config: 'background.gridDepth',
+    title: '网格深浅',
+    description: '网格线的颜色深度，0 几乎看不见、100 最重。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 35,
   },
   {
     kind: 'range',
@@ -695,13 +723,35 @@ export interface BoardBackground {  /** 底色 */
  * 画布背景：底色 + 网格瓦片 + 纹理瓦片。
  * 尺寸参数会改变瓦片的生成，所以都在这里算好，页面只负责贴上去。
  */
-export function boardBackground(appearance: Appearance): BoardBackground {
+/**
+ * 用 PNG 素材的纹理：文件名放在 media/textures/ 下。
+ * 没列在这里的纹理（fiber / wood / cork）继续走 SVG 生成。
+ */
+export const TEXTURE_ASSETS: Record<string, string> = {
+  grain: 'grain-256.png',
+  speckle: 'speckle-256.png',
+};
+
+export function boardBackground(
+  appearance: Appearance,
+  assetUrl?: (file: string) => string,
+): BoardBackground {
   const color = String(appearance.bgColor);
   const gridCell = Number(appearance.bgGridSize) || GRID_CELL;
   const textureSize = Number(appearance.bgTextureSize) || 12;
 
-  const grid = gridImage(String(appearance.bgGrid), color, gridCell);
-  const texture = textureImage(String(appearance.bgTexture), textureSize);
+  const grid = gridImage(
+    String(appearance.bgGrid),
+    color,
+    gridCell,
+    Number(appearance.bgGridWidth) || 1,
+    Number(appearance.bgGridDepth),
+  );
+
+  const style = String(appearance.bgTexture);
+  const file = TEXTURE_ASSETS[style];
+  const texture =
+    file && assetUrl ? `url("${assetUrl(file)}")` : textureImage(style, textureSize);
 
   return { color, image: `${grid}, ${texture}`, gridCell, textureSize };
 }
@@ -771,20 +821,24 @@ export async function writeAppearance(
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** 网格：一块单元格大小的 SVG 瓦片，按线型设置 dasharray */
-function gridImage(style: string, color: string, cell: number): string {
+function gridImage(style: string, color: string, cell: number, width = 1, depth = 35): string {
   if (style === 'none' || !(style in DASH_PATTERN)) {
     return 'none';
   }
 
-  const stroke = contrastInk(color);
+  const stroke = contrastInk(color, depth);
   const dash = DASH_PATTERN[style];
   const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
 
+  // 线宽取整再除以 2 做偏移，让线落在像素中心，缩放时不容易糊
+  const strokeWidth = Math.min(6, Math.max(0.5, Number(width) || 1));
+  const offset = Number.isFinite(strokeWidth) ? strokeWidth / 2 : 0.5;
+
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${cell}">` +
-    `<g fill="none" stroke="${stroke}" stroke-width="1" stroke-linecap="round">` +
-    `<path d="M0 0.5H${cell}"${dashAttr}/>` +
-    `<path d="M0.5 0V${cell}"${dashAttr}/>` +
+    `<g fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="round">` +
+    `<path d="M0 ${offset}H${cell}"${dashAttr}/>` +
+    `<path d="M${offset} 0V${cell}"${dashAttr}/>` +
     `</g></svg>`;
 
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
@@ -909,14 +963,20 @@ function noiseRects(size: number, layers: Array<[number, number]>): string {
 }
 
 /** 网格线的颜色：底色偏暗就用浅线，反之用深线 */
-function contrastInk(hex: string): string {
+function contrastInk(hex: string, depth = 25): string {
   const parsed = HEX.test(hex) ? hex.slice(1) : '23262d';
   const r = parseInt(parsed.slice(0, 2), 16);
   const g = parseInt(parsed.slice(2, 4), 16);
   const b = parseInt(parsed.slice(4, 6), 16);
   const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
-  return luminance < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.15)';
+  // 深浅滑块 0..100 映射到 0..0.6 的不透明度
+  const amount = (Math.min(100, Math.max(0, Number(depth))) / 100) * 0.6;
+  const alpha = Number.isFinite(amount) ? amount : 0.25;
+
+  return luminance < 0.5
+    ? `rgba(255, 255, 255, ${Math.round(alpha * 1000) / 1000})`
+    : `rgba(0, 0, 0, ${Math.round(alpha * 1000) / 1000})`;
 }
 
 /** 颗粒纹理：一层很淡的 fractal noise（尺寸由 grainSvg 决定） */

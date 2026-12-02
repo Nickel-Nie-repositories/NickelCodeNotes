@@ -156,6 +156,24 @@
           "scope": "application",
           "description": "是否在便签底部加一层压痕。"
         },
+        "nickelCodeNotes.background.gridWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 6,
+          "multipleOf": 1,
+          "default": 2,
+          "scope": "application",
+          "description": "网格线的宽度（世界单位，会随画板缩放）。"
+        },
+        "nickelCodeNotes.background.gridDepth": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 35,
+          "scope": "application",
+          "description": "网格线的颜色深度：0 几乎看不见、100 最重。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "format": "color-hex",

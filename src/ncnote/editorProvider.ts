@@ -95,7 +95,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       const appearance = readAppearance();
       const decoration = noteClasses(appearance);
       const vars = noteVars(appearance);
-      const background = boardBackground(appearance);
+      // PNG 纹理要换成 webview 能加载的 URI（页面拿不到扩展目录）
+      const background = boardBackground(appearance, (file) =>
+        panel.webview
+          .asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'textures', file))
+          .toString(),
+      );
       const title = titleStyle(appearance);
 
       if (result.ok) {

@@ -70,6 +70,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 修复外观面板里的图钉全部消失：`--preview-pin-round` / `--preview-pin-tack` 两个变量被写到了 `:root` 块外面，是非法声明，浏览器直接丢弃（已移回 `:root` 内）。
 - 条带补上「立体」的那一半：带身不再是整块纯色，而是按扭转相位切成 6–20 段、每段一个亮度（正面提亮、侧棱压暗），配合原来的宽窄变化，看起来才是被拧了一个角度。画板和面板示意图同步改了。
 - 条带新增「扭转幅度」设置（`ribbon.twist`，0–100%）：控制带子被拧过的程度，0 是一条平直的纯色带（宽度与颜色都不再变化），越大收窄越深、明暗越强。高光与明暗强度也一起跟着这个值缩放。
+- 背景纹理改走 PNG 素材链路：`grain` / `speckle` 使用 `media/textures/*.png`，扩展侧用 `webview.asWebviewUri` 转成页面可加载的地址（纹理不进消息体），没有素材的纹理继续走 SVG。新增 `tools/make-textures.mjs` 生成自带素材（256×256 RGBA、稀疏锐利颗粒），素材规格与替换方法写进了 README。
+- 网格新增「粗细」与「深浅」两个滑块（`background.gridWidth` 1–6、`background.gridDepth` 0–100%）：线宽默认从 1 调到 2、颜色不透明度默认从 0.16 提到 0.21，解决网格"太细太暗"的问题。线宽会按半宽偏移，保证线落在像素中心，缩放时不容易糊。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

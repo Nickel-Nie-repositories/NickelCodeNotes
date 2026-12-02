@@ -129,6 +129,8 @@
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
 | `nickelCodeNotes.background.grid` | `none` 无 / `solid` 实线 / `dashed` 虚线 / `dotted` 点线 / `dashDot` 点划线 / `dashDotDot` 双点划线 | `dotted` |
 | `nickelCodeNotes.background.gridSize` | 32–384 世界单位（滑块） | `32` |
+| `nickelCodeNotes.background.gridWidth` | 1–6 世界单位（滑块，线的粗细） | `2` |
+| `nickelCodeNotes.background.gridDepth` | 0–100%（滑块，线的深浅；0 几乎看不见） | `35` |
 | `nickelCodeNotes.title.width` | 120–720 像素（滑块） | `320` |
 | `nickelCodeNotes.title.align` | `left` 左对齐 / `center` 居中 | `center` |
 | `nickelCodeNotes.title.size` | 10–40 像素（滑块） | `16` |
@@ -147,6 +149,30 @@
 这样标签页再宽也不会只剩中间一细条。
 
 改动立刻写回 `settings.json` 的**用户设置**，并广播给所有已打开的画板。加设置项只是在数据里加一条，卡片会自动多一行。
+
+### 背景纹理（PNG 素材）
+
+`background.texture` 设为 `grain` 或 `speckle` 时，用的是 `media/textures/` 下的 PNG，而不是现场生成的 SVG：
+
+| 纹理 | 文件 |
+| --- | --- |
+| `grain` | `media/textures/grain-256.png` |
+| `speckle` | `media/textures/speckle-256.png` |
+| `fiber` / `wood` / `cork` | 仍是 SVG 生成（没有对应 PNG） |
+
+文件名登记在 `src/ncnote/appearance.ts` 的 `TEXTURE_ASSETS` 里，扩展侧通过 `webview.asWebviewUri` 把它变成页面能加载的地址——**纹理不进消息体**，所以素材多大都不会拖慢渲染消息。
+
+要换成自己做的纹理，直接覆盖同名文件即可（不用改代码）。素材规格：
+
+| 项 | 要求 |
+| --- | --- |
+| 格式 | PNG，8 位、**RGBA**（透明底） |
+| 尺寸 | **正方形**，建议 256×256（与 `background.textureSize ≈ 256` 时接近 1:1，最锐利） |
+| 无缝 | 必须能**四边无缝平铺**；纯随机点是天然无缝的，有结构的纹理要在生成工具里做 seamless |
+| 颜色 | 只表达"深浅颗粒"：暗点用 `rgba(0,0,0,α)`，亮点用 `rgba(255,255,255,α)`，不要铺底色 |
+| 密度 | 颗粒类建议 **8–18%** 像素不透明、α 在 30–90 之间；太高会变成灰雾 |
+
+`node tools/make-textures.mjs` 会重新生成本仓库自带的两个素材（无依赖，确定性随机，每次结果一致）。替换素材后需要**重启扩展开发宿主**——webview 会缓存资源 URI。
 
 ## 文件格式
 

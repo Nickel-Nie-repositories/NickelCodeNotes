@@ -3,6 +3,7 @@
 examples/**
 src/**
 out/**
+tools/**
 .tmp/**
 node_modules/**
 esbuild.js

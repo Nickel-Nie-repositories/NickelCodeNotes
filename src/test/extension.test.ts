@@ -61,6 +61,8 @@ suite('外观设置', () => {
         'bgTextureSize',
         'bgGrid',
         'bgGridSize',
+        'bgGridWidth',
+        'bgGridDepth',
         'titleWidth',
         'titleAlign',
         'titleSize',
@@ -169,8 +171,28 @@ suite('外观设置', () => {
   test('背景：浅色底使用深色网格线', () => {
     const dark = boardBackground({ ...DEFAULT_APPEARANCE, bgColor: '#111111' });
     const light = boardBackground({ ...DEFAULT_APPEARANCE, bgColor: '#f5f5f5' });
-    assert.ok(dark.image.includes(encodeURIComponent('rgba(255,255,255,0.16)')));
-    assert.ok(light.image.includes(encodeURIComponent('rgba(0,0,0,0.15)')));
+    assert.ok(dark.image.includes(encodeURIComponent('rgba(255, 255, 255, 0.21)')));
+    assert.ok(light.image.includes(encodeURIComponent('rgba(0, 0, 0, 0.21)')));
+  });
+
+  test('背景：网格粗细与深浅可调', () => {
+    const thin = decodeURIComponent(
+      boardBackground({ ...DEFAULT_APPEARANCE, bgGridWidth: 1 }).image,
+    );
+    const thick = decodeURIComponent(
+      boardBackground({ ...DEFAULT_APPEARANCE, bgGridWidth: 5 }).image,
+    );
+    assert.ok(thin.includes('stroke-width="1"'), thin);
+    assert.ok(thick.includes('stroke-width="5"'), thick);
+
+    const faint = decodeURIComponent(
+      boardBackground({ ...DEFAULT_APPEARANCE, bgGridDepth: 0 }).image,
+    );
+    const heavy = decodeURIComponent(
+      boardBackground({ ...DEFAULT_APPEARANCE, bgGridDepth: 100 }).image,
+    );
+    assert.ok(faint.includes('rgba(255, 255, 255, 0)'), faint);
+    assert.ok(heavy.includes('rgba(255, 255, 255, 0.6)'), heavy);
   });
 
   test('标题样式默认值', () => {
