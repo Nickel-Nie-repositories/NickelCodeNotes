@@ -261,6 +261,15 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 标题栏右键：跳到 VS Code 里本扩展的设置页
         if (message?.type === 'openSettings') {
           void openSettings(this.context.extension.id);
+          return;
+        }
+
+        // 便签里的链接：只放行 http/https/mailto，其余忽略
+        if (message?.type === 'openLink') {
+          const url = String((message as { url?: unknown }).url ?? '');
+          if (/^(?:https?:|mailto:)/i.test(url)) {
+            void vscode.env.openExternal(vscode.Uri.parse(url));
+          }
         }
       },
     );

@@ -124,6 +124,7 @@
 | `nickelCodeNotes.note.rotation` | `none` 端正 / `slight` 轻微 / `strong` 明显 | `slight` |
 | `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
 | `nickelCodeNotes.note.press` | `off` / `on` | `on` |
+| `nickelCodeNotes.note.fontScheme` | `board` 便签 / `editor` 跟随 VS Code / `serif` 衬线 / `mono` 等宽 | `board` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
 | `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 / `cork` 软木 | `none` |
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
@@ -173,6 +174,29 @@
 | 密度 | 颗粒类建议 **8–18%** 像素不透明、α 在 30–90 之间；太高会变成灰雾 |
 
 `node tools/make-textures.mjs` 会重新生成本仓库自带的两个素材（无依赖，确定性随机，每次结果一致）。替换素材后需要**重启扩展开发宿主**——webview 会缓存资源 URI。
+
+### 便签里的 Markdown
+
+便签正文按 **Markdown 子集**渲染，认这一套语法：
+
+| 语法 | 效果 |
+| --- | --- |
+| `**粗**` / `*斜*` / `***都有***` | 加粗 / 斜体 / 两者 |
+| `` `代码` `` | 等宽行内代码（内容不再解析） |
+| `~~删除~~` | 删除线 |
+| `# 标题`（1–6 级） | 标题 |
+| `- 项` / `1. 项` | 无序 / 有序列表（单层，不处理嵌套） |
+| `> 引用` | 引用块 |
+| `---` | 分隔线 |
+| `[文字](链接)` | 链接（只放行 http/https/mailto，点击交给系统打开） |
+| `\| 表头 \|` + `\| --- \|` | 表格（支持 `:---` 左 / `---:` 右 / `:---:` 居中） |
+| `\*` | 转义 |
+
+两条刻意的方言差异：**单个换行就是换行**（CommonMark 会折叠成空格）；**`_` 不做强调**（避免和数学下标打架）。
+
+不支持的写法原样显示成文本。渲染全程用 `createElement` / `createTextNode`，**不碰 `innerHTML`**，所以便签里写 `<script>` 也只是文字，不需要额外的消毒步骤。
+
+表格包在一层可横向滚动的容器里，宽表格不会撑破纸面。
 
 ## 文件格式
 

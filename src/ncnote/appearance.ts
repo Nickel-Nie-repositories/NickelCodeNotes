@@ -9,6 +9,7 @@ export type AppearanceKey =
   | 'noteRotate'
   | 'noteFold'
   | 'notePress'
+  | 'noteFontScheme'
   | 'bgColor'
   | 'bgTexture'
   | 'bgTextureSize'
@@ -213,6 +214,22 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     options: [
       { value: 'off', label: '关闭', hint: '' },
       { value: 'on', label: '开启', hint: '' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '便签',
+    key: 'noteFontScheme',
+    prefix: 'font',
+    config: 'note.fontScheme',
+    title: '字体方案',
+    description: '便签正文的字体。都是字体栈，系统缺字体时自动回退。',
+    default: 'board',
+    options: [
+      { value: 'board', label: '便签', hint: '无衬线正文，接近手写便条' },
+      { value: 'editor', label: '跟随 VS Code', hint: '用编辑器的字体设置' },
+      { value: 'serif', label: '衬线', hint: '更像旧档案、报纸' },
+      { value: 'mono', label: '等宽', hint: '像打字稿' },
     ],
   },
   {
@@ -697,6 +714,31 @@ export function noteClasses(appearance: Appearance): string[] {
 }
 
 /** 画板便签需要的 CSS 变量（来自带 cssVar 的数值型设置） */
+/** 「字体方案」的四套字体栈；缺字体时按栈顺序回退 */
+const MONO_STACK = 'ui-monospace, "Cascadia Code", Consolas, "Sarasa Mono SC", monospace';
+const FONT_STACKS: Record<string, { body: string; mono: string }> = {
+  board: {
+    body:
+      '"Inter", system-ui, -apple-system, "Segoe UI", "PingFang SC", ' +
+      '"Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+    mono: MONO_STACK,
+  },
+  editor: {
+    body: 'var(--vscode-font-family, system-ui, sans-serif)',
+    mono: 'var(--vscode-editor-font-family, ui-monospace, monospace)',
+  },
+  serif: {
+    body:
+      '"Iowan Old Style", "Palatino Linotype", Georgia, "Songti SC", SimSun, ' +
+      '"Noto Serif CJK SC", serif',
+    mono: MONO_STACK,
+  },
+  mono: {
+    body: MONO_STACK,
+    mono: MONO_STACK,
+  },
+};
+
 export function noteVars(appearance: Appearance): Record<string, string> {
   const vars: Record<string, string> = {};
 
@@ -705,6 +747,13 @@ export function noteVars(appearance: Appearance): Record<string, string> {
       vars[control.cssVar] = `${appearance[control.key]}${control.unit}`;
     }
   }
+
+  // 字体方案 → 两个变量：正文字体与等宽字体（代码、表格数字）
+  const scheme = String(appearance.noteFontScheme ?? 'board');
+  const stack = FONT_STACKS[scheme] ?? FONT_STACKS.board;
+
+  vars['--note-font-body'] = stack.body;
+  vars['--note-font-mono'] = stack.mono;
 
   return vars;
 }

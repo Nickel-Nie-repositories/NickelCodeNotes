@@ -174,6 +174,24 @@
           "scope": "application",
           "description": "网格线的颜色深度：0 几乎看不见、100 最重。"
         },
+        "nickelCodeNotes.note.fontScheme": {
+          "type": "string",
+          "default": "board",
+          "scope": "application",
+          "enum": [
+            "board",
+            "editor",
+            "serif",
+            "mono"
+          ],
+          "enumDescriptions": [
+            "无衬线正文，接近手写便条",
+            "跟随 VS Code 的字体设置",
+            "更像旧档案、报纸",
+            "像打字稿"
+          ],
+          "description": "便签正文的字体方案。都是字体栈，系统缺字体时自动回退。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "format": "color-hex",

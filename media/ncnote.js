@@ -252,6 +252,334 @@
 
   // ---------- 渲染 ----------
 
+  // ---------- Markdown（子集） ----------
+  //
+  // 只认这一套语法：**粗** *斜* `代码` ~~删除~~ # 标题、- 列表 / 1. 列表、
+  // > 引用、---、[文字](链接)、| 表格 |。
+  // 全程用 createElement / createTextNode 构建，不碰 innerHTML：
+  // 用户写进来的 <script> 之类天然是文本，不需要额外的消毒步骤。
+
+  /** 只放行这几种协议，其余按纯文本处理 */
+  function safeHref(raw) {
+    const value = String(raw).trim();
+    if (/^(?:https?:|mailto:)/i.test(value)) {
+      return value;
+    }
+    if (value.startsWith('#')) {
+      return value;
+    }
+    return null;
+  }
+
+  /** 找 ** 的收尾：连续星号里取最后两颗，这样 ***x*** 能拆成加粗+斜体 */
+  function findBoldClose(text, from) {
+    let index = from;
+    while (index < text.length) {
+      if (text[index] !== '*') {
+        index += 1;
+        continue;
+      }
+      let end = index;
+      while (end < text.length && text[end] === '*') {
+        end += 1;
+      }
+      if (end - index >= 2) {
+        return end - 2;
+      }
+      index = end;
+    }
+    return -1;
+  }
+
+  /** 找单个 * 的收尾（跳过成对的星号） */
+  function findItalicClose(text, from) {
+    let index = from;
+    while (index < text.length) {
+      if (text[index] !== '*') {
+        index += 1;
+        continue;
+      }
+      let end = index;
+      while (end < text.length && text[end] === '*') {
+        end += 1;
+      }
+      if (end - index === 1) {
+        return index;
+      }
+      index = end;
+    }
+    return -1;
+  }
+
+  /** 行内：粗体、斜体、代码、删除线、链接、转义 */
+  function renderInline(source, parent) {
+    const text = String(source ?? '');
+    let index = 0;
+    let buffer = '';
+
+    const flush = () => {
+      if (buffer) {
+        parent.appendChild(document.createTextNode(buffer));
+        buffer = '';
+      }
+    };
+
+    while (index < text.length) {
+      const char = text[index];
+
+      // 转义：\* 之类原样输出
+      if (char === '\\' && index + 1 < text.length && /[\\`*_{}[\]()#+\-.!~|>]/.test(text[index + 1])) {
+        buffer += text[index + 1];
+        index += 2;
+        continue;
+      }
+
+      // 行内代码：里面的内容不再解析
+      if (char === '`') {
+        const end = text.indexOf('`', index + 1);
+        if (end > index) {
+          flush();
+          const code = document.createElement('code');
+          code.className = 'md-code';
+          code.textContent = text.slice(index + 1, end);
+          parent.appendChild(code);
+          index = end + 1;
+          continue;
+        }
+      }
+
+      // 链接
+      if (char === '[') {
+        const match = /^\[([^\]]*)\]\(([^)\s]+)\)/.exec(text.slice(index));
+        if (match) {
+          const href = safeHref(match[2]);
+          if (href) {
+            flush();
+            const link = document.createElement('a');
+            link.className = 'md-link';
+            link.dataset.href = href;
+            link.title = href;
+            link.setAttribute('role', 'link');
+            renderInline(match[1], link);
+            parent.appendChild(link);
+            index += match[0].length;
+            continue;
+          }
+        }
+      }
+
+      // 粗体 / 删除线
+      if (text.startsWith('**', index)) {
+        const end = findBoldClose(text, index + 2);
+        if (end > index + 2) {
+          flush();
+          const element = document.createElement('strong');
+          renderInline(text.slice(index + 2, end), element);
+          parent.appendChild(element);
+          index = end + 2;
+          continue;
+        }
+      }
+
+      if (text.startsWith('~~', index)) {
+        const end = text.indexOf('~~', index + 2);
+        if (end > index + 2) {
+          flush();
+          const element = document.createElement('del');
+          renderInline(text.slice(index + 2, end), element);
+          parent.appendChild(element);
+          index = end + 2;
+          continue;
+        }
+      }
+
+      // 斜体：单独的 *（不能是 ** 的一半）
+      if (char === '*') {
+        const end = findItalicClose(text, index + 1);
+        if (end > index + 1) {
+          flush();
+          const em = document.createElement('em');
+          renderInline(text.slice(index + 1, end), em);
+          parent.appendChild(em);
+          index = end + 1;
+          continue;
+        }
+      }
+
+      buffer += char;
+      index += 1;
+    }
+
+    flush();
+    return parent;
+  }
+
+  /** 表格单元格：去掉首尾竖线后按 | 切分 */
+  function splitRow(line) {
+    let text = String(line).trim();
+    if (text.startsWith('|')) {
+      text = text.slice(1);
+    }
+    if (text.endsWith('|')) {
+      text = text.slice(0, -1);
+    }
+    return text.split('|').map((cell) => cell.trim());
+  }
+
+  function isTableStart(lines, index) {
+    if (!String(lines[index] ?? '').includes('|')) {
+      return false;
+    }
+    const next = lines[index + 1];
+    if (!next || !next.includes('-')) {
+      return false;
+    }
+    const cells = splitRow(next);
+    return cells.length > 0 && cells.every((cell) => /^:?-{1,}:?$/.test(cell));
+  }
+
+  function renderTable(lines, start) {
+    const header = splitRow(lines[start]);
+    const align = splitRow(lines[start + 1]).map((cell) => {
+      const left = cell.startsWith(':');
+      const right = cell.endsWith(':');
+      return left && right ? 'center' : right ? 'right' : left ? 'left' : '';
+    });
+
+    const table = document.createElement('table');
+    table.className = 'md-table';
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    header.forEach((cell, index) => {
+      const th = document.createElement('th');
+      th.className = 'md-cell';
+      if (align[index]) {
+        th.style.textAlign = align[index];
+      }
+      renderInline(cell, th);
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    let index = start + 2;
+    while (index < lines.length && String(lines[index]).includes('|') && String(lines[index]).trim()) {
+      const row = document.createElement('tr');
+      splitRow(lines[index]).forEach((cell, cellIndex) => {
+        const td = document.createElement('td');
+        td.className = 'md-cell';
+        if (align[cellIndex]) {
+          td.style.textAlign = align[cellIndex];
+        }
+        renderInline(cell, td);
+        row.appendChild(td);
+      });
+      tbody.appendChild(row);
+      index += 1;
+    }
+    table.appendChild(tbody);
+
+    // 便签很窄，宽表格要能横向滚动而不是撑破纸面
+    const wrap = document.createElement('div');
+    wrap.className = 'md-table-wrap';
+    wrap.appendChild(table);
+
+    return { table: wrap, next: index };
+  }
+
+  /** 块级：标题、列表、引用、分隔线、表格、普通行（单换行 = 换行） */
+  function renderMarkdown(source) {
+    const fragment = document.createDocumentFragment();
+    const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
+    let index = 0;
+
+    while (index < lines.length) {
+      const line = lines[index];
+
+      if (!line.trim()) {
+        index += 1;
+        continue;
+      }
+
+      // 分隔线
+      if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+        const hr = document.createElement('hr');
+        hr.className = 'md-hr';
+        fragment.appendChild(hr);
+        index += 1;
+        continue;
+      }
+
+      // 标题
+      const heading = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        const element = document.createElement('div');
+        element.className = `md-h${level}`;
+        renderInline(heading[2].trim(), element);
+        fragment.appendChild(element);
+        index += 1;
+        continue;
+      }
+
+      // 引用
+      if (/^\s{0,3}>\s?/.test(line)) {
+        const quote = document.createElement('blockquote');
+        quote.className = 'md-quote';
+        while (index < lines.length && /^\s{0,3}>\s?/.test(lines[index])) {
+          const content = lines[index].replace(/^\s{0,3}>\s?/, '');
+          if (content.trim()) {
+            const paragraph = document.createElement('div');
+            paragraph.className = 'md-p';
+            renderInline(content, paragraph);
+            quote.appendChild(paragraph);
+          }
+          index += 1;
+        }
+        fragment.appendChild(quote);
+        continue;
+      }
+
+      // 表格
+      if (isTableStart(lines, index)) {
+        const result = renderTable(lines, index);
+        fragment.appendChild(result.table);
+        index = result.next;
+        continue;
+      }
+
+      // 列表（一层，不处理嵌套缩进）
+      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+        const ordered = /^\s*\d/.test(line);
+        const list = document.createElement(ordered ? 'ol' : 'ul');
+        list.className = 'md-list';
+        while (index < lines.length) {
+          const item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(lines[index]);
+          if (!item) {
+            break;
+          }
+          const li = document.createElement('li');
+          renderInline(item[1], li);
+          list.appendChild(li);
+          index += 1;
+        }
+        fragment.appendChild(list);
+        continue;
+      }
+
+      // 普通行：一行一段，单换行就是换行
+      const paragraph = document.createElement('div');
+      paragraph.className = 'md-p';
+      renderInline(line, paragraph);
+      fragment.appendChild(paragraph);
+      index += 1;
+    }
+
+    return fragment;
+  }
+
   /**
    * @param {Array<{id:string,x:number,y:number,w:number,color:string,text:string}>} notes
    * @param {string[]} decoration 扩展侧算好的装饰 class
@@ -278,8 +606,8 @@
 
       const text = document.createElement('span');
       text.className = 'note__text';
-      // 只用 textContent：便签里出现 <b>、</script> 之类都当纯文本，避免注入
-      text.textContent = note.text;
+      // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
+      text.appendChild(renderMarkdown(note.text));
 
       el.appendChild(ring);
       el.appendChild(grip);
@@ -2785,6 +3113,20 @@
 
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
+
+  // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
+  viewportEl.addEventListener('click', (event) => {
+    const link = event.target?.closest?.('.md-link');
+    if (!link) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const url = link.dataset.href;
+    if (url) {
+      vscode.postMessage({ type: 'openLink', url });
+    }
+  });
 
   // ---------- 交互：滚轮缩放 ----------
 

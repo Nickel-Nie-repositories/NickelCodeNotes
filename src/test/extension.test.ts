@@ -56,6 +56,7 @@ suite('外观设置', () => {
         'noteRotate',
         'noteFold',
         'notePress',
+        'noteFontScheme',
         'bgColor',
         'bgTexture',
         'bgTextureSize',
@@ -135,7 +136,18 @@ suite('外观设置', () => {
   });
 
   test('默认外观对应的 CSS 变量完整', () => {
-    assert.deepEqual(noteVars(DEFAULT_APPEARANCE), { '--text-offset': '14px' });
+    assert.deepEqual(noteVars(DEFAULT_APPEARANCE), {
+      '--text-offset': '14px',
+      '--note-font-body':
+        '"Inter", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+      '--note-font-mono': 'ui-monospace, "Cascadia Code", Consolas, "Sarasa Mono SC", monospace',
+    });
+
+    const mono = noteVars({ ...DEFAULT_APPEARANCE, noteFontScheme: 'mono' });
+    assert.equal(mono['--note-font-body'], mono['--note-font-mono'], '等宽方案正文也用等宽字体');
+
+    const editor = noteVars({ ...DEFAULT_APPEARANCE, noteFontScheme: 'editor' });
+    assert.ok(editor['--note-font-body'].includes('--vscode-font-family'), editor['--note-font-body']);
   });
 
   test('背景：默认是两层瓦片（网格 + 纹理）', () => {
