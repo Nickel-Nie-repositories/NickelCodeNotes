@@ -124,6 +124,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             curve: appearance.ribbonCurve,
             sag: appearance.ribbonSag,
             gloss: appearance.ribbonGloss,
+            twist: appearance.ribbonTwist,
             shadow: appearance.ribbonShadow,
           },
           chain: {
@@ -161,6 +162,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             curve: appearance.ribbonCurve,
             sag: appearance.ribbonSag,
             gloss: appearance.ribbonGloss,
+            twist: appearance.ribbonTwist,
             shadow: appearance.ribbonShadow,
           },
           chain: {

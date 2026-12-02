@@ -82,6 +82,7 @@ suite('外观设置', () => {
         'ribbonCurve',
         'ribbonSag',
         'ribbonGloss',
+        'ribbonTwist',
         'ribbonShadow',
         'chainCurve',
         'chainSag',

@@ -29,7 +29,7 @@
   let titlePreview = null;
   let barePinPreview = null;
   let ropePreview = null;
-  let ropePreviewLine = null;
+  let ropePreviewGroup = null;
   let braidPreview = null;
   let ribbonPreview = null;
   let chainPreview = null;
@@ -131,14 +131,12 @@
     }
 
     if (name === '绳子（默认）') {
-      const rope = document.createElement('div');
-      rope.className = 'preview-rope preview-rope--braid';
-      const line = document.createElement('span');
-      line.className = 'preview-rope__line';
-      rope.appendChild(line);
-      container.appendChild(rope);
-      ropePreview = rope;
-      ropePreviewLine = line;
+      const svg = svgEl('svg', { class: 'preview-rope', viewBox: '0 0 220 96' });
+      const group = svgEl('g', {});
+      svg.appendChild(group);
+      container.appendChild(svg);
+      ropePreview = svg;
+      ropePreviewGroup = group;
       return;
     }
 
@@ -254,69 +252,30 @@
   /** 条带示意图：薄带 + 两侧窄边 + 会摆动的高光 */
   function buildRibbonPreview() {
     const svg = svgEl('svg', { class: 'preview-ribbon', viewBox: '0 0 220 96' });
-
-    const body = svgEl('path', { fill: '#b98b5e', stroke: '#b98b5e', 'stroke-width': '1', 'stroke-linejoin': 'round' });
-    const edgeLeft = svgEl('path', { fill: 'none', stroke: '#7a5232', 'stroke-width': '2.6', 'stroke-linecap': 'round' });
-    const edgeRight = svgEl('path', { fill: 'none', stroke: '#7a5232', 'stroke-width': '2.6', 'stroke-linecap': 'round' });
-    const glint = svgEl('path', { fill: 'none', stroke: '#ffffff', 'stroke-width': '2.2', 'stroke-linecap': 'round' });
-
-    svg.appendChild(body);
-    svg.appendChild(edgeLeft);
-    svg.appendChild(edgeRight);
-    svg.appendChild(glint);
-
-    ribbonPreview = { body, edgeLeft, edgeRight, glint };
+    const group = svgEl('g', {});
+    svg.appendChild(group);
+    ribbonPreview = { group };
     return svg;
   }
 
-  /** 和画板同一套扭转几何：中心线 → 两条边缘 → 高光 */
-  function ribbonPreviewPaths(sagPercent, curve) {
-    const x0 = 16;
-    const x1 = 204;
-    const y = 40;
-    const width = 13;
-    const sag = (Math.max(0, Math.min(100, Number(sagPercent) || 0)) / 100) * 30;
+  /** 两个颜色按比例混合（条带的明暗分段用） */
+  function mixPreviewColor(color, target, amount) {
+    const parse = (value) => {
+      const match = /^#?([0-9a-f]{6})$/i.exec(String(value));
+      if (!match) {
+        return [128, 128, 128];
+      }
+      const int = parseInt(match[1], 16);
+      return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
+    };
 
-    const center = [];
-    for (let i = 0; i <= 24; i += 1) {
-      const s = i / 24;
-      const f =
-        curve === 'parabola'
-          ? 4 * s * (1 - s)
-          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
-      center.push({ x: x0 + (x1 - x0) * s, y: y + sag * f });
-    }
-
-    const turns = 2;
-    const left = [];
-    const right = [];
-    const glint = [];
-
-    for (let i = 0; i < center.length; i += 1) {
-      const prev = center[Math.max(0, i - 1)];
-      const next = center[Math.min(center.length - 1, i + 1)];
-      const tx = next.x - prev.x;
-      const ty = next.y - prev.y;
-      const len = Math.hypot(tx, ty) || 1;
-      const nx = -ty / len;
-      const ny = tx / len;
-
-      const s = i / (center.length - 1);
-      const phase = s * Math.PI * 2 * turns;
-      const half = (width / 2) * (0.72 + 0.28 * Math.cos(phase));
-
-      left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
-      right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
-
-      const offset = half * 0.55 * Math.cos(phase);
-      glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
-    }
-
-    const toPath = (points) =>
-      points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
-
-    const body = `${toPath(left)}${toPath(right.slice().reverse()).replace(/^M/, 'L')}Z`;
-    return { body, left: toPath(left), right: toPath(right), glint: toPath(glint) };
+    const from = parse(color);
+    const to = parse(target);
+    const k = Math.max(0, Math.min(1, amount));
+    const r = Math.round(from[0] + (to[0] - from[0]) * k);
+    const g = Math.round(from[1] + (to[1] - from[1]) * k);
+    const b = Math.round(from[2] + (to[2] - from[2]) * k);
+    return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
   }
 
   /** 锁链示意图：一串交替主辅色的椭圆环 */
@@ -518,33 +477,265 @@
 
   /** 切换抖动方式时，让上面的示意图抖一下 */
   function playRopeWobble(mode) {
-    if (!ropePreviewLine || mode === 'none') {
+    if (!ropePreview || mode === 'none') {
       return;
     }
 
-    ropePreviewLine.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
+    ropePreview.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
     // 强制回流一次，动画才能从头重播
-    void ropePreviewLine.offsetWidth;
-    ropePreviewLine.classList.add(mode === 'chain' ? 'is-wobbling-chain' : 'is-wobbling-spring');
+    void ropePreview.offsetWidth;
+    ropePreview.classList.add(mode === 'chain' ? 'is-wobbling-chain' : 'is-wobbling-spring');
 
     if (wobbleTimer) {
       clearTimeout(wobbleTimer);
     }
     wobbleTimer = setTimeout(() => {
       wobbleTimer = null;
-      ropePreviewLine.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
+      ropePreview.classList.remove('is-wobbling-spring', 'is-wobbling-chain');
     }, 900);
   }
 
+  /** 预览用的中心线：一条带下垂的水平线 */
+  function previewCenterline(sagPercent, curve) {
+    const x0 = 18;
+    const x1 = 202;
+    const y = 46;
+    const sag = (Math.max(0, Math.min(100, Number(sagPercent) || 0)) / 100) * 26;
+    const points = [];
+
+    for (let i = 0; i <= 24; i += 1) {
+      const s = i / 24;
+      const f =
+        curve === 'parabola'
+          ? 4 * s * (1 - s)
+          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
+      points.push({ x: x0 + (x1 - x0) * s, y: y + sag * f });
+    }
+
+    return points;
+  }
+
+  /** 默认绳子示意图：按当前样式画成真正绳子的样子 */
   function applyRopePreview(values) {
-    if (!ropePreview) {
+    if (!ropePreviewGroup) {
       return;
     }
+
     const style = ['braid', 'ribbon', 'chain'].includes(values.ropeStyle) ? values.ropeStyle : 'braid';
-    ropePreview.className = `preview-rope preview-rope--${style}`;
-    ropePreview.style.setProperty('--rope-color', String(values.ropeColor));
-    ropePreview.style.setProperty('--rope-accent', String(values.ropeAccent));
-    ropePreview.style.setProperty('--rope-width', `${values.ropeWidth}px`);
+    const width = Math.max(6, Math.min(22, (Number(values.ropeWidth) || 5) * 1.9));
+    const color = String(values.ropeColor ?? '#b98b5e');
+    const accent = String(values.ropeAccent ?? '#7a5232');
+
+    const sagPercent =
+      style === 'ribbon' ? values.ribbonSag : style === 'chain' ? values.chainSag : values.ropeSag;
+    const curve =
+      style === 'ribbon' ? values.ribbonCurve : style === 'chain' ? values.chainCurve : values.ropeCurve;
+
+    const center = previewCenterline(sagPercent, curve);
+    const gloss = Math.max(0, Math.min(100, Number(values.ribbonGloss) || 0)) / 100;
+    const twist = Math.max(0, Math.min(100, Number(values.ribbonTwist) || 0)) / 100;
+
+    let nodes;
+    if (style === 'chain') {
+      nodes = previewChainNodes(center, width, color, accent);
+    } else if (style === 'ribbon') {
+      nodes = previewRibbonNodes(center, width, color, accent, gloss, twist);
+    } else {
+      nodes = previewBraidNodes(center, width, color, accent);
+    }
+
+    ropePreviewGroup.replaceChildren(...nodes);
+  }
+
+  /** 麻绳：之字形折线，奇偶段交替主色 / 辅色 */
+  function previewBraidNodes(center, width, color, accent) {
+    const amp = width * 0.15;
+    const step = Math.max(4, width * 1.3);
+    const verts = [{ x: center[0].x, y: center[0].y }];
+    let total = 0;
+    let nextAt = step;
+    let sign = 1;
+
+    for (let i = 1; i < center.length; i += 1) {
+      const a = center[i - 1];
+      const b = center[i];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < 1e-6) {
+        continue;
+      }
+      const tx = (b.x - a.x) / segLen;
+      const ty = (b.y - a.y) / segLen;
+      while (nextAt <= total + segLen) {
+        const d = nextAt - total;
+        verts.push({ x: a.x + tx * d - ty * amp * sign, y: a.y + ty * d + tx * amp * sign });
+        sign = -sign;
+        nextAt += step;
+      }
+      total += segLen;
+    }
+    verts.push({ x: center[center.length - 1].x, y: center[center.length - 1].y });
+
+    const even = [];
+    const odd = [];
+    for (let i = 0; i < verts.length - 1; i += 1) {
+      const seg = `M${verts[i].x.toFixed(1)} ${verts[i].y.toFixed(1)}L${verts[i + 1].x.toFixed(1)} ${verts[i + 1].y.toFixed(1)}`;
+      (i % 2 === 0 ? even : odd).push(seg);
+    }
+
+    const strokeWidth = Math.max(2, width * 0.8);
+    return [
+      svgEl('path', {
+        d: odd.join(''),
+        fill: 'none',
+        stroke: accent,
+        'stroke-width': strokeWidth,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+      svgEl('path', {
+        d: even.join(''),
+        fill: 'none',
+        stroke: color,
+        'stroke-width': strokeWidth,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    ];
+  }
+
+  /** 条带：薄带 + 两侧窄边 + 高光 */
+  function previewRibbonNodes(center, width, color, accent, gloss, twist) {
+    const paths = ribbonPreviewPathsFrom(center, width, twist);
+    const edgeWidth = Math.max(1.5, width * 0.2);
+
+    // 带身分段上色：亮段向白提、暗段压黑，读起来才是扭转
+    const nodes = paths.segments.map((segment) => {
+      const fill =
+        segment.shade >= 0.5
+          ? mixPreviewColor(color, '#ffffff', segment.strength * 0.275)
+          : mixPreviewColor(color, '#000000', segment.strength * 0.3);
+      return svgEl('path', { d: segment.d, fill, stroke: fill, 'stroke-width': '0.6' });
+    });
+
+    nodes.push(
+      svgEl('path', {
+        d: paths.left,
+        fill: 'none',
+        stroke: accent,
+        'stroke-width': edgeWidth,
+        'stroke-linecap': 'round',
+      }),
+      svgEl('path', {
+        d: paths.right,
+        fill: 'none',
+        stroke: accent,
+        'stroke-width': edgeWidth,
+        'stroke-linecap': 'round',
+      }),
+    );
+
+    if (gloss > 0) {
+      nodes.push(
+        svgEl('path', {
+          d: paths.glint,
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-width': Math.max(1, width * 0.16),
+          'stroke-linecap': 'round',
+          opacity: String(Math.round(gloss * 55) / 100),
+        }),
+      );
+    }
+
+    return nodes;
+  }
+
+  /** 锁链：沿中心线排布的椭圆环，主辅色交替 */
+  function previewChainNodes(center, width, color, accent) {
+    const linkLength = Math.max(8, width * 2.2);
+    const step = Math.max(5, linkLength * 0.62);
+    const total = center.length - 1;
+    const count = Math.max(2, Math.round((196 / step)));
+    const nodes = [];
+
+    for (let i = 0; i <= count; i += 1) {
+      const t = i / count;
+      const scaled = t * total;
+      const index = Math.min(center.length - 2, Math.floor(scaled));
+      const frac = scaled - index;
+      const a = center[index];
+      const b = center[index + 1];
+      const cx = a.x + (b.x - a.x) * frac;
+      const cy = a.y + (b.y - a.y) * frac;
+      const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const even = i % 2 === 0;
+
+      nodes.push(
+        svgEl('ellipse', {
+          cx: cx.toFixed(1),
+          cy: cy.toFixed(1),
+          rx: ((linkLength / 2) * (even ? 1 : 0.8)).toFixed(1),
+          ry: (width / 2).toFixed(1),
+          fill: 'none',
+          stroke: even ? color : accent,
+          'stroke-width': Math.max(2, width * 0.3),
+          transform: `rotate(${angle.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})`,
+        }),
+      );
+    }
+
+    return nodes;
+  }
+
+  /** 给定中心线，算出条带的带身分段 / 两侧边缘 / 高光路径 */
+  function ribbonPreviewPathsFrom(center, width, twist) {
+    const drop = 0.6 * twist;
+    const left = [];
+    const right = [];
+    const glint = [];
+
+    for (let i = 0; i < center.length; i += 1) {
+      const prev = center[Math.max(0, i - 1)];
+      const next = center[Math.min(center.length - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      const nx = -ty / len;
+      const ny = tx / len;
+
+      const s = i / (center.length - 1);
+      const phase = s * Math.PI * 2 * 2;
+      const half = (width / 2) * (1 - drop + drop * Math.cos(phase));
+
+      left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
+      right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
+
+      const offset = half * 0.55 * Math.cos(phase) * twist;
+      glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
+    }
+
+    const toPath = (points) =>
+      points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+
+    // 带身按扭转相位分段，每段一个亮度（和画板一致）
+    const segments = [];
+    const span = Math.max(1, Math.floor((center.length - 1) / 10));
+    for (let start = 0; start < center.length - 1; start += span) {
+      const end = Math.min(center.length - 1, start + span);
+      const mid = (start + end) / 2 / (center.length - 1);
+      const shade = 0.5 + 0.5 * Math.cos(mid * Math.PI * 2 * 2);
+      segments.push({
+        shade,
+        strength: Math.abs(shade - 0.5) * 2 * twist,
+        d:
+          `M${left[start].x.toFixed(1)} ${left[start].y.toFixed(1)}` +
+          `L${left[end].x.toFixed(1)} ${left[end].y.toFixed(1)}` +
+          `L${right[end].x.toFixed(1)} ${right[end].y.toFixed(1)}` +
+          `L${right[start].x.toFixed(1)} ${right[start].y.toFixed(1)}Z`,
+      });
+    }
+
+    return { segments, left: toPath(left), right: toPath(right), glint: toPath(glint) };
   }
 
   function applyRibbonPreview(values) {
@@ -552,21 +743,14 @@
       return;
     }
 
-    const paths = ribbonPreviewPaths(values.ribbonSag, values.ribbonCurve);
-    ribbonPreview.body.setAttribute('d', paths.body);
-    ribbonPreview.edgeLeft.setAttribute('d', paths.left);
-    ribbonPreview.edgeRight.setAttribute('d', paths.right);
-    ribbonPreview.glint.setAttribute('d', paths.glint);
-
     const color = String(values.ropeColor ?? '#b98b5e');
     const accent = String(values.ropeAccent ?? '#7a5232');
-    ribbonPreview.body.setAttribute('fill', color);
-    ribbonPreview.body.setAttribute('stroke', color);
-    ribbonPreview.edgeLeft.setAttribute('stroke', accent);
-    ribbonPreview.edgeRight.setAttribute('stroke', accent);
-
     const gloss = Math.max(0, Math.min(100, Number(values.ribbonGloss) || 0)) / 100;
-    ribbonPreview.glint.setAttribute('opacity', String(Math.round(gloss * 55) / 100));
+    const twist = Math.max(0, Math.min(100, Number(values.ribbonTwist) || 0)) / 100;
+
+    const center = previewCenterline(values.ribbonSag, values.ribbonCurve);
+    const nodes = previewRibbonNodes(center, 13, color, accent, gloss, twist);
+    ribbonPreview.group.replaceChildren(...nodes);
   }
 
   function applyBraidPreview(values) {

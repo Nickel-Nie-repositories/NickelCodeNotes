@@ -125,7 +125,7 @@
   /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
   let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
   /** 条带的形状与光泽（来自「条带」这组设置） */
-  let ribbonSettings = { curve: 'catenary', sag: 45, gloss: 45 };
+  let ribbonSettings = { curve: 'catenary', sag: 45, gloss: 45, twist: 45 };
   /** 锁链的下垂形状（来自「锁链」这组设置） */
   let chainSettings = { curve: 'catenary', sag: 45 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
@@ -674,6 +674,26 @@
     return parts;
   }
 
+  /** 两个颜色按比例混合（用于条带的明暗分段） */
+  function mixHex(color, target, amount) {
+    const parse = (value) => {
+      const match = /^#?([0-9a-f]{6})$/i.exec(String(value));
+      if (!match) {
+        return [128, 128, 128];
+      }
+      const int = parseInt(match[1], 16);
+      return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
+    };
+
+    const from = parse(color);
+    const to = parse(target);
+    const k = Math.max(0, Math.min(1, amount));
+    const r = Math.round(from[0] + (to[0] - from[0]) * k);
+    const g = Math.round(from[1] + (to[1] - from[1]) * k);
+    const b = Math.round(from[2] + (to[2] - from[2]) * k);
+    return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+  }
+
   /**
    * 条带：一层光滑的薄带 + 两条窄边（辅色）+ 随扭转摆动的高光。
    * 带的宽度沿长度轻微变化，看起来像被拧过一个角度。
@@ -686,6 +706,9 @@
     }
 
     const gloss = Math.max(0, Math.min(100, Number(ribbonSettings.gloss) || 0)) / 100;
+    // 扭转幅度：0 = 平直的一条，1 = 收窄到 0.4 倍宽
+    const twist = Math.max(0, Math.min(100, Number(ribbonSettings.twist) || 0)) / 100;
+    const drop = 0.6 * twist;
 
     let total = 0;
     for (let i = 1; i < count; i += 1) {
@@ -710,30 +733,48 @@
       const s = i / (count - 1);
       const phase = s * Math.PI * 2 * turns;
       // 扭转：这个位置带子收窄或放回，两侧边缘因此有宽窄变化
-      const half = (width / 2) * (0.72 + 0.28 * Math.cos(phase));
+      const half = (width / 2) * (1 - drop + drop * Math.cos(phase));
 
       left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
       right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
-      // 高光跟着扭转在两侧之间摆动
-      const offset = half * 0.55 * Math.cos(phase);
+      // 高光跟着扭转在两侧之间摆动；扭转关掉时光滑地走在中间
+      const offset = half * 0.55 * Math.cos(phase) * twist;
       glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
     }
 
-    // 带身：上下两条边缘围成的封闭多边形
-    const bodyPath =
-      polylinePath(left) +
-      polylinePath(right.slice().reverse()).replace(/^M/, 'L') +
-      'Z';
+    /*
+     * 带身：切成若干段，每段按扭转相位给不同亮度。
+     * 只有「宽窄变化」看起来只是细了一点；只有明暗交替才读得出"带子被拧了一个角度"。
+     */
+    const segmentCount = Math.max(6, Math.min(20, Math.round((count - 1) / 4)));
+    const span = Math.max(1, Math.floor((count - 1) / segmentCount));
 
-    parts.push(
-      svgNode('path', {
-        d: bodyPath,
-        fill: rope.color,
-        stroke: rope.color,
-        'stroke-width': 1,
-        'stroke-linejoin': 'round',
-      }),
-    );
+    for (let start = 0; start < count - 1; start += span) {
+      const end = Math.min(count - 1, start + span);
+      const mid = (start + end) / 2 / (count - 1);
+      const phase = mid * Math.PI * 2 * turns;
+      const shade = 0.5 + 0.5 * Math.cos(phase); // 1 = 正对光，0 = 侧棱
+      // 明暗强度也跟着扭转幅度走：扭转 0 时是一条纯色平带
+      const strength = Math.abs(shade - 0.5) * 2 * twist;
+
+      const fill =
+        shade >= 0.5
+          ? mixHex(rope.color, '#ffffff', strength * 0.275)
+          : mixHex(rope.color, '#000000', strength * 0.3);
+
+      parts.push(
+        svgNode('path', {
+          d:
+            `M${num(left[start].x)} ${num(left[start].y)}` +
+            `L${num(left[end].x)} ${num(left[end].y)}` +
+            `L${num(right[end].x)} ${num(right[end].y)}` +
+            `L${num(right[start].x)} ${num(right[start].y)}Z`,
+          fill,
+          stroke: fill,
+          'stroke-width': 0.6,
+        }),
+      );
+    }
 
     // 两端收圆，避免出现齐口的硬边
     for (const point of [center[0], center[count - 1]]) {
@@ -1725,6 +1766,7 @@
         curve: payload.ribbon.curve === 'parabola' ? 'parabola' : 'catenary',
         sag: Number.isFinite(payload.ribbon.sag) ? payload.ribbon.sag : ribbonSettings.sag,
         gloss: Number.isFinite(payload.ribbon.gloss) ? payload.ribbon.gloss : ribbonSettings.gloss,
+        twist: Number.isFinite(payload.ribbon.twist) ? payload.ribbon.twist : ribbonSettings.twist,
         shadow: payload.ribbon.shadow !== 'none',
       };
     }

@@ -11,9 +11,9 @@
   --light-hl-soft: rgba(255, 255, 255, 0.28);
   --light-shade: rgba(0, 0, 0, 0.38);
   --light-cast: rgba(0, 0, 0, 0.45);
-}
   --preview-pin-round: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2028'%3E%3Cdefs%3E%3CradialGradient%20id%3D'h'%20cx%3D'38%25'%20cy%3D'32%25'%20r%3D'68%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ffd6cf'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23e0483a'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%237a1414'%2F%3E%3C%2FradialGradient%3E%3CradialGradient%20id%3D's'%20cx%3D'50%25'%20cy%3D'50%25'%20r%3D'50%25'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23000'%20stop-opacity%3D'.42'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%23000'%20stop-opacity%3D'0'%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M10.4%2014.5L14.6%2014.5L15.8%2027.5Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'15'%20cy%3D'15'%20rx%3D'6.6'%20ry%3D'3.6'%20fill%3D'url(%23s)'%2F%3E%3Ccircle%20cx%3D'12'%20cy%3D'11'%20r%3D'8'%20fill%3D'url(%23h)'%2F%3E%3Cellipse%20cx%3D'9.2'%20cy%3D'7.6'%20rx%3D'3.2'%20ry%3D'2'%20fill%3D'%23fff'%20opacity%3D'.45'%2F%3E%3C%2Fsvg%3E");
   --preview-pin-tack: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2020%2032'%3E%3Cdefs%3E%3ClinearGradient%20id%3D't'%20x1%3D'0'%20y1%3D'0'%20x2%3D'0'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23ff9a86'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23d63a2f'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%238f1b1b'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'c'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'0'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%237d1414'%2F%3E%3Cstop%20offset%3D'.35'%20stop-color%3D'%23cf3a2c'%2F%3E%3Cstop%20offset%3D'.7'%20stop-color%3D'%23a02118'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%236d1212'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D'n'%20x1%3D'0'%20y1%3D'0'%20x2%3D'1'%20y2%3D'1'%3E%3Cstop%20offset%3D'0'%20stop-color%3D'%23f6f8fb'%2F%3E%3Cstop%20offset%3D'.45'%20stop-color%3D'%23c3cad2'%2F%3E%3Cstop%20offset%3D'1'%20stop-color%3D'%2379808a'%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D'M8.2%2022.2L11.8%2022.2L11.4%2031.6Z'%20fill%3D'url(%23n)'%20stroke%3D'%233d424a'%20stroke-width%3D'.8'%20stroke-opacity%3D'.8'%20stroke-linejoin%3D'round'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'22.6'%20rx%3D'8.2'%20ry%3D'2.6'%20fill%3D'%236d1212'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'21.6'%20rx%3D'8.2'%20ry%3D'2.4'%20fill%3D'%23a8231c'%2F%3E%3Crect%20x%3D'6.4'%20y%3D'13'%20width%3D'7.2'%20height%3D'9'%20fill%3D'url(%23c)'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'13'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'%238f1b1b'%2F%3E%3Crect%20x%3D'2'%20y%3D'8.5'%20width%3D'16'%20height%3D'4.5'%20fill%3D'%23b3271f'%2F%3E%3Cellipse%20cx%3D'10'%20cy%3D'8.5'%20rx%3D'8'%20ry%3D'3.4'%20fill%3D'url(%23t)'%2F%3E%3Cellipse%20cx%3D'7'%20cy%3D'7.2'%20rx%3D'3'%20ry%3D'1.2'%20fill%3D'%23fff'%20opacity%3D'.5'%2F%3E%3C%2Fsvg%3E");
+}
 
 html,
 body {
@@ -634,51 +634,11 @@ main {
   padding: 0 18px;
 }
 
+/* 默认绳子示意图：直接画成当前样式（麻绳 / 条带 / 锁链）的样子 */
 .preview-rope {
-  display: flex;
-  align-items: center;
+  display: block;
   width: 100%;
-  height: 56px;
-}
-
-.preview-rope__line {
-  width: 100%;
-  /* 预览里比实际粗一些，2px 的细绳在面板里看不清 */
-  height: calc(var(--rope-width, 5px) * 2.4);
-  border-radius: 999px;
-  background-color: var(--rope-color, #b98b5e);
-}
-
-/* 编织麻绳：两色斜纹 + 上下暗边，做出绳股的起伏 */
-.preview-rope--braid .preview-rope__line {
-  background-image: repeating-linear-gradient(
-    -35deg,
-    var(--rope-accent, #7a5232) 0 30%,
-    transparent 30% 60%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
-}
-
-/* 条带：实心 + 明暗边 */
-.preview-rope--ribbon .preview-rope__line {
-  border-radius: 2px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
-    0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-/* 锁链：一节一节的环（示意图用，正式渲染后面用 SVG 画） */
-.preview-rope--chain .preview-rope__line {
-  background-color: transparent;
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--rope-color, #b98b5e) 0 calc(var(--rope-width, 5px) * 1.6),
-    transparent calc(var(--rope-width, 5px) * 1.6) calc(var(--rope-width, 5px) * 2.6)
-  );
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+  height: 130px;
 }
 
 /* ---------- 示意图：编织麻绳 ---------- */
@@ -749,10 +709,10 @@ main {
   100% { transform: translateY(0) rotate(0); }
 }
 
-.preview-rope__line.is-wobbling-spring {
+.preview-rope.is-wobbling-spring {
   animation: rope-wobble-spring 720ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
 
-.preview-rope__line.is-wobbling-chain {
+.preview-rope.is-wobbling-chain {
   animation: rope-wobble-chain 820ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }

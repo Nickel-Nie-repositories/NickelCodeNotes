@@ -34,6 +34,7 @@ export type AppearanceKey =
   | 'ribbonCurve'
   | 'ribbonSag'
   | 'ribbonGloss'
+  | 'ribbonTwist'
   | 'ribbonShadow'
   | 'chainCurve'
   | 'chainSag'
@@ -552,6 +553,19 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     config: 'ribbon.gloss',
     title: '光泽度',
     description: '沿条带边缘打多少高光；越大越亮、扭转感越明显。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '条带',
+    key: 'ribbonTwist',
+    config: 'ribbon.twist',
+    title: '扭转幅度',
+    description: '带子被拧过的程度：0 是平直的一条，越大宽窄与明暗的变化越明显。',
     min: 0,
     max: 100,
     step: 5,

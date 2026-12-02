@@ -409,6 +409,15 @@
           ],
           "description": "编织麻绳的阴影。"
         },
+        "nickelCodeNotes.ribbon.twist": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "条带被拧过的程度：0 是平直的一条，越大宽窄与明暗变化越明显。"
+        },
         "nickelCodeNotes.ribbon.shadow": {
           "type": "string",
           "default": "soft",
