@@ -72,6 +72,13 @@
           "kind": "label"
         },
         {
+          "id": "tag-mx6a6hdq-3",
+          "text": "标签4",
+          "color": "#d9d4c5",
+          "side": "bottom",
+          "kind": "label"
+        },
+        {
           "id": "tag-mx6a6ef8-1",
           "text": "标签2",
           "color": "#d9d4c5",
@@ -83,13 +90,6 @@
           "text": "标签3",
           "color": "#d9d4c5",
           "side": "left",
-          "kind": "label"
-        },
-        {
-          "id": "tag-mx6a6hdq-3",
-          "text": "标签4",
-          "color": "#d9d4c5",
-          "side": "bottom",
           "kind": "label"
         }
       ]
@@ -133,15 +133,15 @@
           "kind": "label"
         },
         {
-          "id": "tag-mx6a04af-4",
-          "text": "右标签3",
+          "id": "tag-mx6a06ff-5",
+          "text": "右标签4",
           "color": "#d9d4c5",
           "side": "right",
           "kind": "label"
         },
         {
-          "id": "tag-mx6a06ff-5",
-          "text": "右标签4",
+          "id": "tag-mx6a04af-4",
+          "text": "右标签3",
           "color": "#d9d4c5",
           "side": "right",
           "kind": "label"

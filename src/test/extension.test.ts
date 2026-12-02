@@ -95,6 +95,7 @@ suite('外观设置', () => {
         'chainShadow',
         'tagLength',
         'tagThickness',
+        'tagGap',
         'tagAlignLeft',
         'tagAlignRight',
         'tagAlignBottom',

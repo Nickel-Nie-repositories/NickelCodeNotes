@@ -274,6 +274,7 @@
   /** 附属标签的尺寸（来自「标签」这组设置） */
   let tagWidth = 88;
   let tagHeight = 22;
+  let tagGap = 6;
   /** 每次渲染后要重新摆放的标签层 */
   let tagLayers = [];
 
@@ -912,10 +913,9 @@
 
   /** 沿每条边依次摆放标签；放不下的直接隐藏（只存不显示） */
   function layoutNoteTags() {
-    const gap = 6;
     const margin = 10;
     const overlap = 6;
-    const thickness = tagHeight + gap;
+    const thickness = tagHeight + tagGap;
 
     for (const entry of tagLayers) {
       const width = entry.el.offsetWidth || 220;
@@ -923,9 +923,9 @@
 
       // 左右是横条：沿高度方向往下排；下边是竖条：沿宽度方向往右排
       const caps = {
-        left: Math.max(0, Math.floor((height - margin * 2 + gap) / thickness)),
-        right: Math.max(0, Math.floor((height - margin * 2 + gap) / thickness)),
-        bottom: Math.max(0, Math.floor((width - margin * 2 + gap) / thickness)),
+        left: Math.max(0, Math.floor((height - margin * 2 + tagGap) / thickness)),
+        right: Math.max(0, Math.floor((height - margin * 2 + tagGap) / thickness)),
+        bottom: Math.max(0, Math.floor((width - margin * 2 + tagGap) / thickness)),
       };
       const used = { left: 0, right: 0, bottom: 0 };
 
@@ -2391,6 +2391,9 @@
       if (Number.isFinite(payload.tag.height)) {
         tagHeight = payload.tag.height;
       }
+      if (Number.isFinite(payload.tag.gap)) {
+        tagGap = Math.max(0, Math.min(8, payload.tag.gap));
+      }
     }
 
     applyBackground(payload.background);
@@ -2898,10 +2901,16 @@
   const TAG_SIDE_CYCLE = { right: 'bottom', bottom: 'left', left: 'right' };
   const DEFAULT_TAG_COLOR = '#d9d4c5';
 
-  /** 创建一行标签编辑控件：文本框 + 方位切换 + 颜色 + 删除 */
+  /** 创建一行标签编辑控件：拖拽把手 + 文本框 + 方位切换 + 颜色 + 删除 */
   function makeTagRow(tag, index) {
     const row = document.createElement('div');
     row.className = 'tag-row';
+
+    // 左侧把手：按住拖动可以调整顺序
+    const grip = document.createElement('span');
+    grip.className = 'tag-row__grip';
+    grip.textContent = '⋮⋮';
+    grip.title = '拖动调整顺序';
 
     const text = document.createElement('input');
     text.type = 'text';
@@ -2947,12 +2956,61 @@
       row.remove();
     });
 
+    row.appendChild(grip);
     row.appendChild(text);
     row.appendChild(side);
     row.appendChild(color);
     row.appendChild(remove);
 
+    attachRowDrag(record, grip);
+
     return record;
+  }
+
+  /** 按住把手拖动：按指针位置把这一行插到合适的位置，松手后同步数组顺序 */
+  function attachRowDrag(record, grip) {
+    grip.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      const row = record.row;
+      row.classList.add('tag-row--dragging');
+
+      const move = (moveEvent) => {
+        const siblings = Array.from(tagEditorListEl.children).filter((child) => child !== row);
+        let before = null;
+        for (const sibling of siblings) {
+          const rect = sibling.getBoundingClientRect();
+          if (moveEvent.clientY < rect.top + rect.height / 2) {
+            before = sibling;
+            break;
+          }
+        }
+        if (before) {
+          tagEditorListEl.insertBefore(row, before);
+        } else {
+          tagEditorListEl.appendChild(row);
+        }
+      };
+
+      const finish = () => {
+        row.classList.remove('tag-row--dragging');
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        syncTagRows();
+      };
+
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    });
+  }
+
+  /** DOM 顺序变了以后，把 tagRows 按新顺序重排，提交时顺序才对 */
+  function syncTagRows() {
+    const order = Array.from(tagEditorListEl.children);
+    tagRows = order
+      .map((row) => tagRows.find((entry) => entry.row === row))
+      .filter(Boolean);
   }
 
   /** 用一组标签重建编辑器列表 */

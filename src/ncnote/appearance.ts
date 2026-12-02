@@ -47,6 +47,7 @@ export type AppearanceKey =
   | 'chainShadow'
   | 'tagLength'
   | 'tagThickness'
+  | 'tagGap'
   | 'tagAlignLeft'
   | 'tagAlignRight'
   | 'tagAlignBottom'
@@ -754,6 +755,19 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     unit: 'px',
     cssVar: '--tag-h',
     default: 22,
+  },
+  {
+    kind: 'range',
+    section: '标签',
+    key: 'tagGap',
+    config: 'tag.gap',
+    title: '标签间隔',
+    description: '同一条边上相邻两个标签之间的空隙。',
+    min: 0,
+    max: 8,
+    step: 1,
+    unit: 'px',
+    default: 6,
   },
   {
     kind: 'select',

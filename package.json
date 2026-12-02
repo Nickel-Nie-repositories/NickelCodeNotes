@@ -237,6 +237,15 @@
           "scope": "application",
           "description": "便签附属标签的厚度。"
         },
+        "nickelCodeNotes.tag.gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8,
+          "multipleOf": 1,
+          "default": 6,
+          "scope": "application",
+          "description": "同一条边上相邻两个标签之间的空隙。"
+        },
         "nickelCodeNotes.tag.alignLeft": {
           "type": "string",
           "default": "center",

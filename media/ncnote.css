@@ -847,14 +847,14 @@ body {
 
 .note__tag--left .note__tag-text {
   text-align: var(--tag-align-left, center);
-  /* 右端压在便签下面，留出这段距离，字不会被盖住 */
-  padding-right: 6px;
+  /* 右端压在便签下面：留出压住的 6px 再多 1px，贴太紧不好看 */
+  padding-right: 7px;
 }
 
 .note__tag--right .note__tag-text {
   text-align: var(--tag-align-right, center);
   /* 左端压在便签下面 */
-  padding-left: 6px;
+  padding-left: 7px;
 }
 
 /*
@@ -869,10 +869,10 @@ body {
   max-width: 100%;
   text-align: var(--tag-align-bottom, center);
   /* 上端压在便签下面 */
-  padding-top: 6px;
+  padding-top: 7px;
 }
 
-/* 只有下边的竖条需要把文字转过来 */
+/* 拖拽排序时把整个标签条隐藏掉 */
 .note__tag[hidden] {
   display: none !important;
 }
@@ -892,6 +892,26 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* 拖拽把手 */
+.tag-row__grip {
+  flex: 0 0 auto;
+  width: 14px;
+  text-align: center;
+  color: var(--vscode-descriptionForeground, #9a9a9a);
+  font-size: 12px;
+  letter-spacing: -2px;
+  cursor: grab;
+  user-select: none;
+}
+
+.tag-row--dragging {
+  opacity: 0.6;
+}
+
+.tag-row--dragging .tag-row__grip {
+  cursor: grabbing;
 }
 
 .tag-row__text {
