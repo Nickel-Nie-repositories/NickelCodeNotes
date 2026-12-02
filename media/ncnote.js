@@ -75,6 +75,13 @@
   const dialogDescEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-desc'));
   const dialogImageField = /** @type {HTMLElement} */ (document.getElementById('dialog-image-field'));
   const dialogImage = /** @type {HTMLElement} */ (document.getElementById('dialog-image'));
+  const dialogTagsField = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-field'));
+  const dialogTagsEditEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-edit'));
+  const dialogTagEditorEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tag-editor'));
+  const tagEditorListEl = /** @type {HTMLElement} */ (document.getElementById('tag-editor-list'));
+  const tagEditorAddEl = /** @type {HTMLElement} */ (document.getElementById('tag-editor-add'));
+  const tagEditorBackEl = /** @type {HTMLElement} */ (document.getElementById('tag-editor-back'));
+  const dialogActionsEl = /** @type {HTMLElement} */ (document.getElementById('dialog-actions'));
   const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
   const tipEl = /** @type {HTMLElement} */ (document.getElementById('title-tip'));
@@ -263,6 +270,12 @@
   // > 引用、---、[文字](链接)、| 表格 |。
   // 全程用 createElement / createTextNode 构建，不碰 innerHTML：
   // 用户写进来的 <script> 之类天然是文本，不需要额外的消毒步骤。
+
+  /** 附属标签的尺寸（来自「标签」这组设置） */
+  let tagWidth = 88;
+  let tagHeight = 22;
+  /** 每次渲染后要重新摆放的标签层 */
+  let tagLayers = [];
 
   /** 图标表：内置的来自扩展侧的 media/icons，文件内嵌的会被合并进来 */
   let iconMap = {};
@@ -756,6 +769,7 @@
   function renderNotes(notes, decoration) {
     const fragment = document.createDocumentFragment();
     const extra = decoration.join(' ');
+    tagLayers = [];
 
     for (const note of notes) {
       const isTable = note.kind === 'table';
@@ -849,13 +863,94 @@
       el.appendChild(ring);
       el.appendChild(grip);
       el.appendChild(text);
+      renderTags(note, el);
       noteTexts.set(el, note.text);
       fragment.appendChild(el);
     }
 
     notesLayerEl.replaceChildren(fragment);
+    // 标签位置依赖便签的实际尺寸，画完再量
+    layoutNoteTags();
+    requestAnimationFrame(layoutNoteTags);
     // 刚建好的图片节点也要按当前缩放决定用显示版还是原图版
     updatePhotoLod();
+  }
+
+  /**
+   * 附属标签：贴在便签左/右/下三边的短窄条。
+   * 先全部建出来，尺寸量完再由 layoutNoteTags 决定谁摆在哪、谁放不下不显示。
+   */
+  function renderTags(note, el) {
+    if (!Array.isArray(note.tags) || note.tags.length === 0) {
+      return;
+    }
+
+    const layer = document.createElement('div');
+    layer.className = 'note__tags';
+
+    const items = [];
+    const sides = [];
+
+    for (const tag of note.tags) {
+      const strip = document.createElement('span');
+      strip.className = `note__tag note__tag--${tag.side}`;
+      strip.style.background = tag.color;
+
+      const label = document.createElement('span');
+      label.className = 'note__tag-text';
+      label.textContent = tag.text;
+      strip.appendChild(label);
+
+      layer.appendChild(strip);
+      items.push(strip);
+      sides.push(tag.side);
+    }
+
+    el.appendChild(layer);
+    tagLayers.push({ el, items, sides });
+  }
+
+  /** 沿每条边依次摆放标签；放不下的直接隐藏（只存不显示） */
+  function layoutNoteTags() {
+    const gap = 6;
+    const margin = 10;
+    const overlap = 6;
+    const thickness = tagHeight + gap;
+
+    for (const entry of tagLayers) {
+      const width = entry.el.offsetWidth || 220;
+      const height = entry.el.offsetHeight || 160;
+
+      // 左右是横条：沿高度方向往下排；下边是竖条：沿宽度方向往右排
+      const caps = {
+        left: Math.max(0, Math.floor((height - margin * 2 + gap) / thickness)),
+        right: Math.max(0, Math.floor((height - margin * 2 + gap) / thickness)),
+        bottom: Math.max(0, Math.floor((width - margin * 2 + gap) / thickness)),
+      };
+      const used = { left: 0, right: 0, bottom: 0 };
+
+      entry.items.forEach((strip, index) => {
+        const side = entry.sides[index] ?? 'right';
+        const slot = used[side];
+
+        if (slot >= caps[side]) {
+          strip.hidden = true;
+          return;
+        }
+        used[side] += 1;
+        strip.hidden = false;
+
+        if (side === 'bottom') {
+          // 竖条从下边挂下来：沿宽度排列，探出下边 overlap 之外
+          strip.style.left = `${margin + slot * thickness}px`;
+          strip.style.top = `${height - overlap}px`;
+        } else {
+          // 横条从左右探出：沿高度排列，探出侧边
+          strip.style.top = `${margin + slot * thickness}px`;
+          strip.style.left = side === 'left' ? `${overlap - tagWidth}px` : `${width - overlap}px`;
+        }
+      });
+    }
   }
 
   /**
@@ -2288,6 +2383,16 @@
       iconMap = payload.icons;
     }
 
+    // 标签尺寸（用于沿边摆放）
+    if (payload.tag) {
+      if (Number.isFinite(payload.tag.width)) {
+        tagWidth = payload.tag.width;
+      }
+      if (Number.isFinite(payload.tag.height)) {
+        tagHeight = payload.tag.height;
+      }
+    }
+
     applyBackground(payload.background);
 
     if (!board) {
@@ -2783,6 +2888,128 @@
   /** 打开时记下的原值，用于「重置」 */
   let dialogOriginalTitle = '';
   let dialogOriginalText = '';
+  let dialogOriginalTags = [];
+  /** 标签编辑器的行（每行持有输入框与当前方位） */
+  let tagRows = [];
+  /** 进入标签编辑前，主表单各字段的显示状态 */
+  let dialogMainHidden = [];
+
+  const TAG_SIDE_LABEL = { left: '左', bottom: '下', right: '右' };
+  const TAG_SIDE_CYCLE = { right: 'bottom', bottom: 'left', left: 'right' };
+  const DEFAULT_TAG_COLOR = '#d9d4c5';
+
+  /** 创建一行标签编辑控件：文本框 + 方位切换 + 颜色 + 删除 */
+  function makeTagRow(tag, index) {
+    const row = document.createElement('div');
+    row.className = 'tag-row';
+
+    const text = document.createElement('input');
+    text.type = 'text';
+    text.className = 'tag-row__text';
+    text.placeholder = '标签文字';
+    text.maxLength = 40;
+    text.value = tag?.text ?? '';
+
+    let sideValue = tag?.side ?? 'right';
+
+    const side = document.createElement('button');
+    side.type = 'button';
+    side.className = 'tag-row__side';
+    side.title = '切换贴在哪条边';
+    side.textContent = TAG_SIDE_LABEL[sideValue];
+    side.addEventListener('click', () => {
+      sideValue = TAG_SIDE_CYCLE[sideValue];
+      side.textContent = TAG_SIDE_LABEL[sideValue];
+    });
+
+    const color = document.createElement('input');
+    color.type = 'color';
+    color.className = 'tag-row__color';
+    color.value = tag?.color ?? DEFAULT_TAG_COLOR;
+
+    const record = {
+      id: tag?.id ?? `tag-${Date.now().toString(36)}-${index}`,
+      row,
+      text,
+      color,
+      get side() {
+        return sideValue;
+      },
+    };
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'tag-row__remove';
+    remove.textContent = '×';
+    remove.title = '删除这条标签';
+    remove.addEventListener('click', () => {
+      tagRows = tagRows.filter((entry) => entry !== record);
+      row.remove();
+    });
+
+    row.appendChild(text);
+    row.appendChild(side);
+    row.appendChild(color);
+    row.appendChild(remove);
+
+    return record;
+  }
+
+  /** 用一组标签重建编辑器列表 */
+  function renderTagRows(tags) {
+    if (!tagEditorListEl) {
+      return;
+    }
+    tagEditorListEl.replaceChildren();
+    tagRows = [];
+
+    for (const tag of tags) {
+      const record = makeTagRow(tag, tagRows.length);
+      tagRows.push(record);
+      tagEditorListEl.appendChild(record.row);
+    }
+  }
+
+  /** 把编辑器里的行读成标签数组（空文字的行丢掉） */
+  function collectTags() {
+    return tagRows
+      .map((entry) => ({
+        id: entry.id,
+        text: entry.text.value.trim(),
+        side: entry.side,
+        color: entry.color.value,
+        kind: 'label',
+      }))
+      .filter((tag) => tag.text);
+  }
+
+  /** 主表单的所有块，切换标签编辑时整体隐藏 */
+  function dialogMainNodes() {
+    return [dialogNameField, dialogTextField, dialogDescField, dialogImageField, dialogTagsField, dialogActionsEl];
+  }
+
+  function openTagEditor() {
+    dialogMainHidden = dialogMainNodes().map((node) => Boolean(node?.hidden));
+    for (const node of dialogMainNodes()) {
+      if (node) {
+        node.hidden = true;
+      }
+    }
+    if (dialogTagEditorEl) {
+      dialogTagEditorEl.hidden = false;
+    }
+  }
+
+  function closeTagEditor() {
+    if (dialogTagEditorEl) {
+      dialogTagEditorEl.hidden = true;
+    }
+    dialogMainNodes().forEach((node, index) => {
+      if (node) {
+        node.hidden = dialogMainHidden[index] ?? false;
+      }
+    });
+  }
 
   /** 便签模式只显示内容框；标题模式显示「标题 + 简介」两个框 */
   function showDialog(target) {
@@ -2816,6 +3043,20 @@
     }
     if (dialogTextLabelEl) {
       dialogTextLabelEl.textContent = isTableNote ? '表格内容（Markdown）' : isPhotoNote ? '说明' : '内容';
+    }
+
+    // 附属标签：便签才有，进弹窗时把当前标签拷一份到编辑器
+    dialogTagsField.hidden = isTitle;
+    if (dialogTagEditorEl) {
+      dialogTagEditorEl.hidden = true;
+    }
+    if (isTitle || !target.el) {
+      dialogOriginalTags = [];
+      renderTagRows([]);
+    } else {
+      const note = (lastBoard?.notes ?? []).find((item) => item.id === target.el.dataset.id);
+      dialogOriginalTags = Array.isArray(note?.tags) ? note.tags.map((tag) => ({ ...tag })) : [];
+      renderTagRows(dialogOriginalTags);
     }
 
     cancelAnimation();
@@ -2862,6 +3103,10 @@
     dialogTarget = null;
     dialogOriginalTitle = '';
     dialogOriginalText = '';
+    dialogOriginalTags = [];
+    if (dialogTagEditorEl) {
+      dialogTagEditorEl.hidden = true;
+    }
     // 焦点还给画布，键盘操作才继续有效
     viewportEl.focus();
   }
@@ -2887,15 +3132,17 @@
     if (id) {
       const isTable = target.el.classList?.contains('note--table');
       const isPhoto = target.el.classList?.contains('note--photo');
+      const tags = collectTags();
       if (isPhoto) {
         // 图片便签：标题 + 说明，正文不参与
-        vscode.postMessage({ type: 'setText', id, title, caption: text });
+        vscode.postMessage({ type: 'setText', id, title, caption: text, tags });
         return;
       }
       vscode.postMessage({
         type: 'setText',
         id,
         text,
+        tags,
         ...(isTable ? { title } : {}),
       });
     }
@@ -2912,12 +3159,23 @@
 
     dialogTextEl.value = dialogOriginalText;
     dialogNameEl.value = dialogOriginalTitle;
+    renderTagRows(dialogOriginalTags);
     dialogTextEl.focus();
   }
 
   backdropEl.addEventListener('click', () => closeEditor());
   dialogSaveEl.addEventListener('click', () => saveEditor());
   dialogResetEl.addEventListener('click', () => resetEditor());
+
+  // 进入 / 退出标签编辑（同一个弹窗内的视图切换）
+  dialogTagsEditEl?.addEventListener('click', () => openTagEditor());
+  tagEditorBackEl?.addEventListener('click', () => closeTagEditor());
+  tagEditorAddEl?.addEventListener('click', () => {
+    const record = makeTagRow(null, tagRows.length);
+    tagRows.push(record);
+    tagEditorListEl.appendChild(record.row);
+    record.text.focus();
+  });
 
   // 点图片框：换图 / 选图
   if (dialogImage) {

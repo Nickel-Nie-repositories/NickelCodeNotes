@@ -798,6 +798,152 @@ body {
   height: auto;
 }
 
+/* ---------- 附属标签 ---------- */
+
+.note__tags {
+  position: absolute;
+  inset: 0;
+  /* 压到纸面之下：探出去的部分露在外面，被便签盖住的那一截就看不见了 */
+  z-index: -2;
+  pointer-events: none;
+}
+
+.note__tag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--tag-radius, 3px);
+  color: #23262d;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* 左右两条边是横条：长边水平；下边是竖条：长边垂直 */
+.note__tag--left,
+.note__tag--right {
+  width: var(--tag-w, 88px);
+  height: var(--tag-h, 22px);
+}
+
+.note__tag--bottom {
+  width: var(--tag-h, 22px);
+  height: var(--tag-w, 88px);
+}
+
+/* 字号跟着正文走，比正文小一号；对齐方式按所在边分别配置 */
+.note__tag-text {
+  display: block;
+  box-sizing: border-box;
+  width: var(--tag-w, 88px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(1em - 1px);
+  line-height: 1.2;
+  text-align: center;
+  transform-origin: center center;
+}
+
+.note__tag--left .note__tag-text {
+  text-align: var(--tag-align-left, center);
+  /* 右端压在便签下面，留出这段距离，字不会被盖住 */
+  padding-right: 6px;
+}
+
+.note__tag--right .note__tag-text {
+  text-align: var(--tag-align-right, center);
+  /* 左端压在便签下面 */
+  padding-left: 6px;
+}
+
+/*
+ * 下边的竖条用真正的竖排：中文正立、英文自动转 90°（text-orientation: mixed），
+ * 比整体 rotate 一个角度更像真实的竖标签。
+ */
+.note__tag--bottom .note__tag-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  width: auto;
+  height: var(--tag-w, 88px);
+  max-width: 100%;
+  text-align: var(--tag-align-bottom, center);
+  /* 上端压在便签下面 */
+  padding-top: 6px;
+}
+
+/* 只有下边的竖条需要把文字转过来 */
+.note__tag[hidden] {
+  display: none !important;
+}
+
+/* ---------- 标签编辑（弹窗内的第二层视图） ---------- */
+
+.tag-editor__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  margin-bottom: 8px;
+  overflow-y: auto;
+}
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tag-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, #555555);
+  border-radius: 3px;
+  background: var(--vscode-input-background, #1e1e1e);
+  color: var(--vscode-input-foreground, #eeeeee);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.tag-row__side,
+.tag-row__remove {
+  flex: 0 0 auto;
+  width: 34px;
+  padding: 4px 0;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #ffffff);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tag-row__remove {
+  width: 26px;
+}
+
+.tag-row__side:hover,
+.tag-row__remove:hover {
+  background: var(--vscode-button-secondaryHoverBackground, #45494e);
+}
+
+.tag-row__color {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--vscode-input-border, #555555);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.tag-editor__add {
+  width: 100%;
+}
+
 /*
  * 光圈：单独一个元素，不用 box-shadow 直接加在 .note 上——
  * 因为投影是由 note--shadow-* 整条替换的，叠不上去。

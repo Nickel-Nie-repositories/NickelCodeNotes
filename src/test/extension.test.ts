@@ -93,6 +93,12 @@ suite('外观设置', () => {
         'chainCurve',
         'chainSag',
         'chainShadow',
+        'tagLength',
+        'tagThickness',
+        'tagAlignLeft',
+        'tagAlignRight',
+        'tagAlignBottom',
+        'tagShape',
       ],
     );
   });

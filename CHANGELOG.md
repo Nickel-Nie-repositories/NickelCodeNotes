@@ -79,6 +79,9 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 新增「图片便签」：空状态是虚线方框 + 加号，点击调系统文件对话框选图（也支持弹窗内 Ctrl+V 粘贴），导入时用 canvas 压到长边 1200px（透明图存 PNG、照片存 JPEG 0.85），显示时小图原尺寸、大图封顶 `note.photoMaxWidth`；弹窗里可以填标题与说明，字体固定不解析 markdown。数据存 `image: { mime, width, height, data }`，并预留 `image.full` 作为"放大到 1.6 倍换原图"的钩子。
 - 写入改为**最小范围替换**：算新旧文本的公共前缀/后缀，只替换真正变化的那一段（拖一次便签只改几个字符），撤销栈和写盘开销不再与整篇文档成正比。同时抽出 `src/ncnote/store.ts` 的存储接口（`BoardStore`），为将来换成二进制容器留出替换点。
 - 新增行内图标语法 `:name:`：名字只能是纯字母（自动排除时间、网址、普通冒号），只匹配当前图标表里存在的名字，行内代码里不解析，`\:name:` 转义。内置图标来自 `media/icons/*.svg`（随扩展打包，导入时白名单化：只留几何元素与样式属性，脚本/事件/style 全部丢弃），图标用 `currentColor` 跟随文字颜色。文件格式预留顶层 `icons` 表用于以后的自定义图标导入，同名覆盖内置，为空时不写入。
+- 新增便签**附属标签**：贴在左/右/下三边的短窄条，可设文字、颜色、方位；编辑弹窗里「编辑标签」进入同一弹窗的第二层视图（文字 / 方位循环 / 颜色 / 删除 + 添加一行）。左右两边是横条、下边是竖条（文字转到沿边方向），长度固定、超出省略号；渲染时按便签实际尺寸计算每条边的容量，贴不下的标签只存不显示。新增「标签」设置组（长度 / 厚度 / 对齐 / 形状），数据存为便签上的 `tags` 数组（`kind` 预留为 `label`）。
+- 标签细化：字号改为跟随正文（`calc(1em - 1px)`），从设置里移除了字号选项；标签图层降到纸面之下（`z-index: -2`），被便签压住的那一截看不见，探出的部分仍可见；新增左/右/下三条边**分别**的文字对齐设置（`tag.alignLeft` / `tag.alignRight` / `tag.alignBottom`）与形状设置（`tag.shape`：圆角 / 直角），下拉型设置现在也支持映射成 CSS 变量。
+- 标签排版再调：被纸压住的那一侧给文字留 6px（左标签右留白、右标签左留白、下标签上留白），左右对齐时字不会被盖住；下边的竖条从"整体旋转 90°"改成真正的竖排 `writing-mode: vertical-rl` + `text-orientation: mixed`，中文保持正立、英文数字自动转 90°，对齐值也相应映射成 `start` / `end`。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

@@ -103,7 +103,20 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         <button type="button" id="dialog-image" class="dialog__image"></button>
       </div>
 
-      <div class="dialog__actions">
+      <div class="dialog__field" id="dialog-tags-field" hidden>
+        <span class="dialog__label">附属标签</span>
+        <button type="button" id="dialog-tags-edit" class="dialog__button">编辑标签</button>
+      </div>
+
+      <div id="dialog-tag-editor" hidden>
+        <div class="tag-editor__list" id="tag-editor-list"></div>
+        <button type="button" id="tag-editor-add" class="dialog__button tag-editor__add">+ 添加标签</button>
+        <div class="dialog__actions">
+          <button type="button" id="tag-editor-back" class="dialog__button">返回</button>
+        </div>
+      </div>
+
+      <div class="dialog__actions" id="dialog-actions">
         <button id="dialog-reset" class="dialog__button" type="button">重置</button>
         <button id="dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
       </div>
@@ -141,6 +154,10 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           background,
           title,
           icons,
+          tag: {
+            width: Number(appearance.tagLength) || 88,
+            height: Number(appearance.tagThickness) || 22,
+          },
           barePin: appearance.barePinStyle,
           rope: {
             style: appearance.ropeStyle,
@@ -180,6 +197,10 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           background,
           title,
           icons,
+          tag: {
+            width: Number(appearance.tagLength) || 88,
+            height: Number(appearance.tagThickness) || 22,
+          },
           barePin: appearance.barePinStyle,
           rope: {
             style: appearance.ropeStyle,
@@ -246,6 +267,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         title?: unknown;
         caption?: unknown;
         image?: unknown;
+        tags?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -264,6 +286,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             text: message.text,
             title: message.title,
             caption: message.caption,
+            tags: message.tags,
           });
           return;
         }
@@ -354,7 +377,15 @@ async function seed(document: vscode.TextDocument): Promise<void> {
 async function updateNote(
   document: vscode.TextDocument,
   id: unknown,
-  patch: { x?: unknown; y?: unknown; text?: unknown; title?: unknown; caption?: unknown; image?: unknown },
+  patch: {
+    x?: unknown;
+    y?: unknown;
+    text?: unknown;
+    title?: unknown;
+    caption?: unknown;
+    image?: unknown;
+    tags?: unknown;
+  },
 ): Promise<void> {
   if (typeof id !== 'string') {
     return;
@@ -427,6 +458,22 @@ async function updateNote(
     }
   }
 
+  // 附属标签：整份替换，空数组就删掉字段
+  if (patch.tags !== undefined) {
+    const tags = normalizeTags(patch.tags);
+    if (tags) {
+      const next = JSON.stringify(tags);
+      if (JSON.stringify(target.tags ?? []) !== next) {
+        if (tags.length > 0) {
+          target.tags = tags;
+        } else {
+          delete target.tags;
+        }
+        changed = true;
+      }
+    }
+  }
+
   if (!changed) {
     return;
   }
@@ -490,6 +537,42 @@ function normalizeImage(value: unknown): Record<string, unknown> | undefined {
   }
 
   return image;
+}
+
+/** 附属标签的形状校验；不是数组就返回 undefined（表示这次不改） */
+function normalizeTags(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const tags: Record<string, unknown>[] = [];
+  for (const raw of value) {
+    if (tags.length >= 12) {
+      break;
+    }
+    if (raw === null || typeof raw !== 'object') {
+      continue;
+    }
+
+    const tag = raw as { id?: unknown; text?: unknown; color?: unknown; side?: unknown };
+    if (typeof tag.text !== 'string' || !tag.text.trim()) {
+      continue;
+    }
+
+    const side = tag.side === 'left' || tag.side === 'bottom' ? tag.side : 'right';
+    const color =
+      typeof tag.color === 'string' && /^#[0-9a-f]{6}$/i.test(tag.color) ? tag.color : '#d9d4c5';
+
+    tags.push({
+      id: typeof tag.id === 'string' && tag.id ? tag.id : `tag-${tags.length + 1}`,
+      text: tag.text.trim().slice(0, 40),
+      color,
+      side,
+      kind: 'label',
+    });
+  }
+
+  return tags;
 }
 
 /** 单张源图的体积上限：再大就会让 webview 解码卡死 */

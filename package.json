@@ -219,6 +219,86 @@
           "scope": "application",
           "description": "图片便签里图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。"
         },
+        "nickelCodeNotes.tag.length": {
+          "type": "number",
+          "minimum": 40,
+          "maximum": 160,
+          "multipleOf": 4,
+          "default": 88,
+          "scope": "application",
+          "description": "便签附属标签的长度；文字超出显示省略号。"
+        },
+        "nickelCodeNotes.tag.height": {
+          "type": "number",
+          "minimum": 16,
+          "maximum": 36,
+          "multipleOf": 2,
+          "default": 22,
+          "scope": "application",
+          "description": "便签附属标签的厚度。"
+        },
+        "nickelCodeNotes.tag.alignLeft": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "文字靠左",
+            "文字居中",
+            "文字靠右"
+          ],
+          "description": "贴在左侧的标签，文字怎么对齐。"
+        },
+        "nickelCodeNotes.tag.alignRight": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "文字靠左",
+            "文字居中",
+            "文字靠右"
+          ],
+          "description": "贴在右侧的标签，文字怎么对齐。"
+        },
+        "nickelCodeNotes.tag.alignBottom": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "文字靠左",
+            "文字居中",
+            "文字靠右"
+          ],
+          "description": "贴在下侧的标签，文字怎么对齐（沿条子方向）。"
+        },
+        "nickelCodeNotes.tag.shape": {
+          "type": "string",
+          "default": "round",
+          "scope": "application",
+          "enum": [
+            "round",
+            "square"
+          ],
+          "enumDescriptions": [
+            "两端圆角",
+            "两端直角"
+          ],
+          "description": "标签短窄条的两端是圆角还是直角。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "format": "color-hex",

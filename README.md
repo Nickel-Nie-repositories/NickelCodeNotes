@@ -128,6 +128,12 @@
 | `nickelCodeNotes.note.tableMaxWidth` | 240–960 世界单位（滑块） | `460` |
 | `nickelCodeNotes.note.tableMaxHeight` | 160–800 世界单位（滑块） | `380` |
 | `nickelCodeNotes.note.photoMaxWidth` | 240–720 世界单位（滑块，图片显示宽度上限） | `420` |
+| `nickelCodeNotes.tag.length` | 40–160 世界单位（滑块，标签长度） | `88` |
+| `nickelCodeNotes.tag.height` | 16–36 世界单位（滑块，标签厚度） | `22` |
+| `nickelCodeNotes.tag.alignLeft` | `left` / `center` / `right`（左侧标签的文字对齐） | `center` |
+| `nickelCodeNotes.tag.alignRight` | `left` / `center` / `right`（右侧标签的文字对齐） | `center` |
+| `nickelCodeNotes.tag.alignBottom` | `left` / `center` / `right`（下侧标签的文字对齐） | `center` |
+| `nickelCodeNotes.tag.shape` | `round` 圆角 / `square` 直角 | `round` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
 | `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 / `cork` 软木 | `none` |
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
@@ -254,6 +260,34 @@
 - 数据存成 `image: { mime, width, height, data }`，`data` 是 base64（不带 `data:` 前缀，页面自己拼）。
 
 `image.full` 是**预留**的原始清晰度版本：文件里如果存在它，镜头放大到 1.6 倍时会换成原图、缩回去再换回显示版本。目前导入流程不写 `full`——毕竟单文件 JSON 里放大图会让文本模型和解码内存都吃紧，等以后换二进制容器再启用。
+
+### 附属标签
+
+便签可以贴若干**短窄条**，分别贴在左、右、下三条边上（像索引贴）。
+
+- **编辑**：双击便签 →「编辑标签」，进入同一个弹窗里的第二层视图（不是再叠一个弹窗）；
+- 每一行是：文本框、**方位按钮**（左/下/右循环切换）、**颜色按钮**、删除；
+- 最下面「+ 添加标签」加一行，空文字的行提交时自动丢掉；
+- 视觉上左右两边是**横条**（文字水平，从侧边探出），下边是**竖条**；长度固定，文字超出按设置的长度显示省略号；
+- **下边竖条用真正的竖排**（`writing-mode: vertical-rl` + `text-orientation: mixed`）：中文保持正立、英文数字自动转 90°，比整体 `rotate` 一个角度更像竖标签；
+- **字号跟随正文**（`calc(1em - 1px)`，比正文小一号），不可单独调整；
+- 标签画在**纸面之下**（`z-index: -2`，纸面是 `-1`），所以探出去的部分露在外面、压在便签下的那一截被纸盖住，看起来像贴上去的；
+- 被纸压住的那一侧会给文字留出 6px 内边距（左标签右留白、右标签左留白、下标签上留白），所以左/右对齐时文字也不会钻进纸底下；
+- 三条边的文字对齐可以**分别配置**（`tag.alignLeft` / `tag.alignRight` / `tag.alignBottom`），形状可选圆角或直角（`tag.shape`）；
+  - 下边是竖排，所以 `left` / `right` 对应条子的**上端 / 下端**（映射成 CSS 的 `start` / `end`）；
+- 尺寸只由「标签」这组设置控制：长度、厚度。
+
+**贴不下会怎样**：渲染时按便签的**实际尺寸**算每条边能放几个（左右看高度、下边看宽度），放不下的标签**只存不显示**——数据还在，把便签拉大或换到别的边就会重新出现。
+
+数据是便签上的一个数组：
+
+```json
+"tags": [
+  { "id": "t1", "text": "待查", "color": "#ffcc00", "side": "left" }
+]
+```
+
+`side` 只能是 `left` / `right` / `bottom`，非法的会退回 `right`；颜色非法退回默认灰色；文字上限 40 字、每条便签最多 12 个。`kind`（固定 `"label"`）是预留字段，目前是默认值所以不写进文件。
 
 ## 文件格式
 

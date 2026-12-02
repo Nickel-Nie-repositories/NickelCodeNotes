@@ -40,6 +40,23 @@ export interface BoardImage {
   full?: { width: number; height: number; data: string };
 }
 
+/** 附属标签贴在哪条边 */
+export type NoteTagSide = 'left' | 'right' | 'bottom';
+
+/** 便签上贴的短窄条标签 */
+export interface NoteTag {
+  id: string;
+  text: string;
+  /** 标签底色，十六进制 */
+  color: string;
+  side: NoteTagSide;
+  /** 预留：以后可能有别的标签形态 */
+  kind: 'label';
+}
+
+export const NOTE_TAG_SIDES: readonly NoteTagSide[] = ['left', 'right', 'bottom'];
+export const MAX_NOTE_TAGS = 12;
+
 export interface BoardNote {
   /** 稳定唯一 id，后续做交互/连线时依赖它 */
   id: string;
@@ -56,6 +73,8 @@ export interface BoardNote {
   caption: string;
   /** 图片便签的图片 */
   image?: BoardImage;
+  /** 贴在便签边缘的附属标签 */
+  tags: NoteTag[];
   kind: NoteKind;
 }
 
@@ -253,6 +272,15 @@ export function serializeBoard(board: Board): string {
       }
       item.image = image;
     }
+    if (note.tags.length > 0) {
+      item.tags = note.tags.map((tag) => ({
+        id: tag.id,
+        text: tag.text,
+        color: tag.color,
+        side: tag.side,
+        ...(tag.kind === 'label' ? {} : { kind: tag.kind }),
+      }));
+    }
     if (note.kind !== 'text') {
       item.kind = note.kind;
     }
@@ -436,8 +464,48 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     title: typeof value.title === 'string' ? value.title : '',
     caption: typeof value.caption === 'string' ? value.caption : '',
     image: parseImage(value.image, warnings, index),
+    tags: parseTags(value.tags, index, warnings),
     kind,
   };
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const DEFAULT_TAG_COLOR = '#d9d4c5';
+
+/** 附属标签列表：坏条目跳过，数量超限截断 */
+function parseTags(value: unknown, index: number, warnings: string[]): NoteTag[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    warnings.push(`notes[${index}] 的 tags 不是数组，已忽略。`);
+    return [];
+  }
+
+  const tags: NoteTag[] = [];
+  for (const raw of value) {
+    if (tags.length >= MAX_NOTE_TAGS) {
+      warnings.push(`notes[${index}] 的标签超过 ${MAX_NOTE_TAGS} 个，其余已忽略。`);
+      break;
+    }
+    if (!isRecord(raw) || typeof raw.text !== 'string' || !raw.text.trim()) {
+      continue;
+    }
+
+    const side = NOTE_TAG_SIDES.includes(raw.side as NoteTagSide)
+      ? (raw.side as NoteTagSide)
+      : 'right';
+
+    tags.push({
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `tag-${tags.length + 1}`,
+      text: raw.text.trim().slice(0, 40),
+      color: typeof raw.color === 'string' && HEX_COLOR.test(raw.color) ? raw.color : DEFAULT_TAG_COLOR,
+      side,
+      kind: 'label',
+    });
+  }
+
+  return tags;
 }
 
 /** 图片字段：缺字段或形状不对就当作没有图片（不报错，让便签显示空状态） */
@@ -496,6 +564,7 @@ export function createNote(input: {
     text: input.text,
     title: input.title ?? '',
     caption: '',
+    tags: [],
     kind: input.kind ?? 'text',
   };
 }

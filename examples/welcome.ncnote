@@ -58,21 +58,95 @@
     },
     {
       "id": "7326fd5a-85b8-4904-8bef-99287d5f9182",
-      "x": -72.8,
-      "y": 418.6,
+      "x": -77.5,
+      "y": 415.3,
       "w": 220,
       "color": "yellow",
-      "text": "#这是一个标题\n---\n这是一段文字**加粗** *斜体*\n\n\n\n\n\n~~这是一条带删除线的文字~~\n"
+      "text": "#这是一个标题\n---\n这是一段文字**加粗** *斜体*\n\n\n\n\n\n~~这是一条带删除线的文字~~\n",
+      "tags": [
+        {
+          "id": "tag-mx6a6aci-0",
+          "text": "标签1",
+          "color": "#d9d4c5",
+          "side": "right",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx6a6ef8-1",
+          "text": "标签2",
+          "color": "#d9d4c5",
+          "side": "bottom",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx6a6g96-2",
+          "text": "标签3",
+          "color": "#d9d4c5",
+          "side": "left",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx6a6hdq-3",
+          "text": "标签4",
+          "color": "#d9d4c5",
+          "side": "bottom",
+          "kind": "label"
+        }
+      ]
     },
     {
       "id": "d3ac9571-847b-477f-bf74-41668356d08c",
-      "x": 656.1,
-      "y": 292,
+      "x": 639.7,
+      "y": 286.5,
       "w": 220,
       "color": "yellow",
       "text": "| 列 1 | 列 2 |\n| --- | --- |\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n",
       "kind": "table",
-      "title": "表格标题"
+      "title": "表格标题",
+      "tags": [
+        {
+          "id": "tag-mx69h3mp-0",
+          "text": "右标签",
+          "color": "#d9d4c5",
+          "side": "right",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx69hb2u-1",
+          "text": "左标签",
+          "color": "#d9d4c5",
+          "side": "left",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx69hez9-2",
+          "text": "下标签",
+          "color": "#d9d4c5",
+          "side": "bottom",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx69zu1n-3",
+          "text": "右标签2",
+          "color": "#d9d4c5",
+          "side": "right",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx6a04af-4",
+          "text": "右标签3",
+          "color": "#d9d4c5",
+          "side": "right",
+          "kind": "label"
+        },
+        {
+          "id": "tag-mx6a06ff-5",
+          "text": "右标签4",
+          "color": "#d9d4c5",
+          "side": "right",
+          "kind": "label"
+        }
+      ]
     },
     {
       "id": "3895c324-54b7-46be-ba1e-b38c3178a8fc",

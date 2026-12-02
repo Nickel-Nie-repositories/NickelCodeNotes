@@ -45,6 +45,12 @@ export type AppearanceKey =
   | 'chainCurve'
   | 'chainSag'
   | 'chainShadow'
+  | 'tagLength'
+  | 'tagThickness'
+  | 'tagAlignLeft'
+  | 'tagAlignRight'
+  | 'tagAlignBottom'
+  | 'tagShape'
   | 'titleCollapsed';
 
 /** 每个键当前选中的值 */
@@ -73,6 +79,10 @@ export interface SelectControl extends ControlBase {
   prefix: string;
   options: AppearanceOption[];
   default: string;
+  /** 有这项就把选中的值映射成 CSS 变量 */
+  cssVar?: string;
+  /** 下拉值 → CSS 变量值 */
+  cssValues?: Record<string, string>;
 }
 
 /** 数值型：渲染成滑块；有 cssVar 时同时写进 CSS 变量 */
@@ -717,6 +727,102 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'drop', label: '有', hint: '按链环轮廓投影（feDropShadow）' },
     ],
   },
+  {
+    kind: 'range',
+    section: '标签',
+    key: 'tagLength',
+    config: 'tag.length',
+    title: '标签长度',
+    description: '贴在便签边缘的短窄条有多长；文字超出这个长度就显示省略号。',
+    min: 40,
+    max: 160,
+    step: 4,
+    unit: 'px',
+    cssVar: '--tag-w',
+    default: 88,
+  },
+  {
+    kind: 'range',
+    section: '标签',
+    key: 'tagThickness',
+    config: 'tag.height',
+    title: '标签厚度',
+    description: '短窄条有多宽（垂直于贴边方向）。',
+    min: 16,
+    max: 36,
+    step: 2,
+    unit: 'px',
+    cssVar: '--tag-h',
+    default: 22,
+  },
+  {
+    kind: 'select',
+    section: '标签',
+    key: 'tagAlignLeft',
+    prefix: 'tag-align-left',
+    config: 'tag.alignLeft',
+    title: '左侧对齐',
+    description: '贴在左边的标签，文字怎么对齐。',
+    default: 'center',
+    cssVar: '--tag-align-left',
+    cssValues: { left: 'left', center: 'center', right: 'right' },
+    options: [
+      { value: 'left', label: '左对齐', hint: '' },
+      { value: 'center', label: '居中', hint: '' },
+      { value: 'right', label: '右对齐', hint: '' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '标签',
+    key: 'tagAlignRight',
+    prefix: 'tag-align-right',
+    config: 'tag.alignRight',
+    title: '右侧对齐',
+    description: '贴在右边的标签，文字怎么对齐。',
+    default: 'center',
+    cssVar: '--tag-align-right',
+    cssValues: { left: 'left', center: 'center', right: 'right' },
+    options: [
+      { value: 'left', label: '左对齐', hint: '' },
+      { value: 'center', label: '居中', hint: '' },
+      { value: 'right', label: '右对齐', hint: '' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '标签',
+    key: 'tagAlignBottom',
+    prefix: 'tag-align-bottom',
+    config: 'tag.alignBottom',
+    title: '下侧对齐',
+    description: '贴在下边的标签，文字沿条子方向怎么对齐（左 = 靠近便签的那一端）。',
+    default: 'center',
+    cssVar: '--tag-align-bottom',
+    // 竖排条子的行内方向是上→下，所以物理的左右要换成 start / end
+    cssValues: { left: 'start', center: 'center', right: 'end' },
+    options: [
+      { value: 'left', label: '左对齐', hint: '靠上（靠近便签的一端）' },
+      { value: 'center', label: '居中', hint: '' },
+      { value: 'right', label: '右对齐', hint: '靠下' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '标签',
+    key: 'tagShape',
+    prefix: 'tag-shape',
+    config: 'tag.shape',
+    title: '标签形状',
+    description: '短窄条的两端是圆角还是直角。',
+    default: 'round',
+    cssVar: '--tag-radius',
+    cssValues: { round: '3px', square: '0px' },
+    options: [
+      { value: 'round', label: '圆角', hint: '' },
+      { value: 'square', label: '直角', hint: '' },
+    ],
+  },
 ];
 
 export const DEFAULT_APPEARANCE: Appearance = buildDefaults();
@@ -790,6 +896,14 @@ export function noteVars(appearance: Appearance): Record<string, string> {
   for (const control of APPEARANCE_CONTROLS) {
     if (control.kind === 'range' && control.cssVar) {
       vars[control.cssVar] = `${appearance[control.key]}${control.unit}`;
+      continue;
+    }
+    // 下拉型也能写变量：值经过 cssValues 映射
+    if (control.kind === 'select' && control.cssVar && control.cssValues) {
+      const mapped = control.cssValues[String(appearance[control.key])];
+      if (mapped !== undefined) {
+        vars[control.cssVar] = mapped;
+      }
     }
   }
 
