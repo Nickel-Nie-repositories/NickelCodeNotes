@@ -125,6 +125,8 @@
 | `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
 | `nickelCodeNotes.note.press` | `off` / `on` | `on` |
 | `nickelCodeNotes.note.fontScheme` | `board` 便签 / `editor` 跟随 VS Code / `serif` 衬线 / `mono` 等宽 | `board` |
+| `nickelCodeNotes.note.tableMaxWidth` | 240–960 世界单位（滑块） | `460` |
+| `nickelCodeNotes.note.tableMaxHeight` | 160–800 世界单位（滑块） | `380` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
 | `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 / `cork` 软木 | `none` |
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
@@ -197,6 +199,17 @@
 不支持的写法原样显示成文本。渲染全程用 `createElement` / `createTextNode`，**不碰 `innerHTML`**，所以便签里写 `<script>` 也只是文字，不需要额外的消毒步骤。
 
 表格包在一层可横向滚动的容器里，宽表格不会撑破纸面。
+
+### 表格便签
+
+空白处右键 →「新建表格便签」，会建一张内容为 Markdown 表格模板的便签。
+
+和普通便签的区别在**尺寸**：普通便签宽度固定（`w` 字段），表格便签宽度由内容撑开（CSS `fit-content`），所以表格几列、内容多长，纸就多大。两个上限由设置控制：
+
+- 超过 `note.tableMaxWidth` → 出现横向滚动条；
+- 超过 `note.tableMaxHeight` → 出现纵向滚动条。
+
+文件里的 `kind: "table"` 只在表格便签上出现，普通文本便签不写这个字段；`w` 对表格便签只作为兜底（绳索锚点会优先读元素的实际渲染宽度）。
 
 ## 文件格式
 

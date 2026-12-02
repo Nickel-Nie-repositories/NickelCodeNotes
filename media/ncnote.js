@@ -589,11 +589,15 @@
     const extra = decoration.join(' ');
 
     for (const note of notes) {
+      const isTable = note.kind === 'table';
       const el = document.createElement('div');
-      el.className = `note note--${note.color} ${extra}`;
+      el.className = `note note--${note.color} ${extra}${isTable ? ' note--table' : ''}`;
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
-      el.style.width = `${note.w}px`;
+      // 表格便签的尺寸由内容决定（CSS 里 fit-content + 上限），不写死宽度
+      if (!isTable) {
+        el.style.width = `${note.w}px`;
+      }
       el.dataset.id = note.id;
 
       // 抓取点是真实元素：图钉 / 活页环 / 无钉时的一条胶带，由 CSS 按装饰类切换外观
@@ -744,7 +748,9 @@
     const note = (lastBoard?.notes ?? []).find((item) => item.id === anchor.id);
     const liveLeft = el ? parseFloat(el.style.left) : NaN;
     const liveTop = el ? parseFloat(el.style.top) : NaN;
-    const liveWidth = el ? parseFloat(el.style.width) : NaN;
+    const liveWidth = el
+      ? Number(el.offsetWidth) || parseFloat(el.style.width)
+      : NaN;
 
     const left = Number.isFinite(liveLeft) ? liveLeft : note?.x;
     const top = Number.isFinite(liveTop) ? liveTop : note?.y;
@@ -2541,13 +2547,18 @@
   /** 便签模式只显示内容框；标题模式显示「标题 + 简介」两个框 */
   function showDialog(target) {
     const isTitle = target.kind === 'title';
+    const isTableNote = !isTitle && target.el?.classList?.contains('note--table');
 
     dialogOpen = true;
     dialogTarget = target;
     dialogEl.hidden = false;
     hideTip();
 
-    dialogHeadingEl.textContent = isTitle ? '编辑标题栏' : '编辑便签';
+    dialogHeadingEl.textContent = isTitle
+      ? '编辑标题栏'
+      : isTableNote
+        ? '编辑表格便签'
+        : '编辑便签';
     dialogNameField.hidden = !isTitle;
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
@@ -2722,7 +2733,7 @@
   }
 
   /** 在点击的位置新建一张空便签，创建后自动打开编辑弹窗 */
-  function createNoteAt(world) {
+  function createNoteAt(world, kind) {
     const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
     const id =
       cryptoApi && typeof cryptoApi.randomUUID === 'function'
@@ -2730,7 +2741,7 @@
         : `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
     pendingEditId = id;
-    vscode.postMessage({ type: 'addNote', id, x: world.x, y: world.y });
+    vscode.postMessage({ type: 'addNote', id, x: world.x, y: world.y, ...(kind ? { kind } : {}) });
   }
 
   /** 在点击的位置新建一颗裸图钉，创建后自动选中（方便继续拖） */
@@ -2843,6 +2854,7 @@
     showMenu(event.clientX, event.clientY, [
       { label: '聚焦原点', run: () => focusOrigin() },
       { label: '新建便签', run: () => createNoteAt(world) },
+      { label: '新建表格便签', run: () => createNoteAt(world, 'table') },
       { label: '新建图钉', run: () => createPinAt(world) },
       { label: '新建绳子', run: () => enterRopeMode() },
     ]);

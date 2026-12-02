@@ -73,6 +73,7 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 背景纹理改走 PNG 素材链路：`grain` / `speckle` 使用 `media/textures/*.png`，扩展侧用 `webview.asWebviewUri` 转成页面可加载的地址（纹理不进消息体），没有素材的纹理继续走 SVG。新增 `tools/make-textures.mjs` 生成自带素材（256×256 RGBA、稀疏锐利颗粒），素材规格与替换方法写进了 README。
 - 网格新增「粗细」与「深浅」两个滑块（`background.gridWidth` 1–6、`background.gridDepth` 0–100%）：线宽默认从 1 调到 2、颜色不透明度默认从 0.16 提到 0.21，解决网格"太细太暗"的问题。线宽会按半宽偏移，保证线落在像素中心，缩放时不容易糊。
 - 便签支持 Markdown 子集（粗体、斜体、行内代码、删除线、标题、列表、引用、分隔线、链接、表格、转义）：自写渲染器，全程 `createElement`/`createTextNode`，不用 `innerHTML`；单换行即换行、`_` 不做强调、链接只放行 http/https/mailto 并交给系统打开。新增「字体方案」设置（便签 / 跟随 VS Code / 衬线 / 等宽），字体栈缺字自动回退，代码与表格数字单独走等宽栈。
+- 新增「表格便签」：空白处右键可新建，宽度按表格内容自适应（`fit-content`），超过 `note.tableMaxWidth` / `note.tableMaxHeight` 时改用滚动条；文件里只在表格便签上写 `kind: "table"`，绳索锚点改为优先读元素实际宽度。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

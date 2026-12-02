@@ -192,6 +192,24 @@
           ],
           "description": "便签正文的字体方案。都是字体栈，系统缺字体时自动回退。"
         },
+        "nickelCodeNotes.note.tableMaxWidth": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 960,
+          "multipleOf": 20,
+          "default": 460,
+          "scope": "application",
+          "description": "表格便签的最大宽度：表格更宽时出现横向滚动条。"
+        },
+        "nickelCodeNotes.note.tableMaxHeight": {
+          "type": "number",
+          "minimum": 160,
+          "maximum": 800,
+          "multipleOf": 20,
+          "default": 380,
+          "scope": "application",
+          "description": "表格便签的最大高度：表格更高时出现纵向滚动条。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "format": "color-hex",

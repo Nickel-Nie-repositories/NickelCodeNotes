@@ -10,6 +10,8 @@ export type AppearanceKey =
   | 'noteFold'
   | 'notePress'
   | 'noteFontScheme'
+  | 'noteTableMaxW'
+  | 'noteTableMaxH'
   | 'bgColor'
   | 'bgTexture'
   | 'bgTextureSize'
@@ -231,6 +233,34 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'serif', label: '衬线', hint: '更像旧档案、报纸' },
       { value: 'mono', label: '等宽', hint: '像打字稿' },
     ],
+  },
+  {
+    kind: 'range',
+    section: '便签',
+    key: 'noteTableMaxW',
+    config: 'note.tableMaxWidth',
+    title: '表格便签最大宽',
+    description: '表格便签最多长到这么宽，再宽就出现横向滚动条。',
+    min: 240,
+    max: 960,
+    step: 20,
+    unit: 'px',
+    cssVar: '--table-note-max-w',
+    default: 460,
+  },
+  {
+    kind: 'range',
+    section: '便签',
+    key: 'noteTableMaxH',
+    config: 'note.tableMaxHeight',
+    title: '表格便签最大高',
+    description: '表格便签最多长到这么高，再高就出现纵向滚动条。',
+    min: 160,
+    max: 800,
+    step: 20,
+    unit: 'px',
+    cssVar: '--table-note-max-h',
+    default: 380,
   },
   {
     kind: 'color',

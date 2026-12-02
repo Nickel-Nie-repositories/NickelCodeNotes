@@ -210,6 +210,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         ids?: unknown;
         items?: unknown;
         rope?: unknown;
+        kind?: unknown;
+        url?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -236,7 +238,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
         // 画布右键：新建一张空便签
         if (message?.type === 'addNote') {
-          void addNote(document, message.id, message.x, message.y);
+          void addNote(document, message.id, message.x, message.y, message.kind);
           return;
         }
 
@@ -399,6 +401,7 @@ async function addNote(
   id: unknown,
   x: unknown,
   y: unknown,
+  kind?: unknown,
 ): Promise<void> {
   if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
     return;
@@ -428,7 +431,18 @@ async function addNote(
     return;
   }
 
-  notes.push({ id, x: round1(x), y: round1(y), w: 220, color: 'yellow', text: '' });
+  const isTable = kind === 'table';
+  const template = isTable ? '| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n' : '';
+
+  notes.push({
+    id,
+    x: round1(x),
+    y: round1(y),
+    w: 220,
+    color: 'yellow',
+    text: template,
+    ...(isTable ? { kind: 'table' } : {}),
+  });
   await replaceRaw(document, record);
 }
 

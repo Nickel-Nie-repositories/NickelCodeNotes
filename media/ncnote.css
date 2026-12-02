@@ -573,6 +573,41 @@ body {
   background: rgba(0, 0, 0, 0.06);
 }
 
+/* ---------- 表格便签 ---------- */
+
+/*
+ * 尺寸由表格内容决定：fit-content 长到内容需要的宽度，
+ * 但不超过设置里的上限；超过上限时内层出现滚动条。
+ */
+.note--table {
+  width: fit-content;
+  max-width: var(--table-note-max-w, 460px);
+  max-height: var(--table-note-max-h, 380px);
+}
+
+.note--table .note__text {
+  display: block;
+  max-width: 100%;
+  /* 减掉上下内边距，滚动条才停在上限以内 */
+  max-height: calc(var(--table-note-max-h, 380px) - var(--text-offset, 14px) - 10px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.note--table .md-table-wrap {
+  margin: 0;
+  overflow: visible;
+}
+
+.note--table .md-table {
+  margin: 0;
+}
+
+/* 单元格不折行，宽度靠内容撑开，放不下就交给外层滚动 */
+.note--table .md-cell {
+  white-space: nowrap;
+}
+
 /*
  * 光圈：单独一个元素，不用 box-shadow 直接加在 .note 上——
  * 因为投影是由 note--shadow-* 整条替换的，叠不上去。

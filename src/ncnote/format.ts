@@ -20,16 +20,20 @@ export interface BoardCamera {
   zoom: number;
 }
 
+/** 便签种类：普通文本（默认）或表格（按内容自适应尺寸） */
+export type NoteKind = 'text' | 'table';
+
 export interface BoardNote {
   /** 稳定唯一 id，后续做交互/连线时依赖它 */
   id: string;
   /** 便签左上角的世界坐标 */
   x: number;
   y: number;
-  /** 宽度（像素/世界单位）；高度由内容自动撑开 */
+  /** 宽度（像素/世界单位）；表格便签按内容自适应，这里只作兜底 */
   w: number;
   color: NoteColor;
   text: string;
+  kind: NoteKind;
 }
 
 export interface BoardPin {
@@ -125,7 +129,21 @@ export function serializeBoard(board: Board): string {
   if (board.description) {
     output.description = board.description;
   }
-  output.notes = board.notes;
+  output.notes = board.notes.map((note) => {
+    const item: Record<string, unknown> = {
+      id: note.id,
+      x: note.x,
+      y: note.y,
+      w: note.w,
+      color: note.color,
+      text: note.text,
+    };
+    // 普通文本便签不写 kind，只有表格便签才多一个字段
+    if (note.kind === 'table') {
+      item.kind = 'table';
+    }
+    return item;
+  });
   if (board.pins.length > 0) {
     output.pins = board.pins;
   }
@@ -262,6 +280,7 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     w: width > 0 ? width : DEFAULT_NOTE_WIDTH,
     color,
     text: typeof value.text === 'string' ? value.text : '',
+    kind: value.kind === 'table' ? 'table' : 'text',
   };
 }
 
@@ -272,6 +291,7 @@ export function createNote(input: {
   text: string;
   w?: number;
   color?: NoteColor;
+  kind?: NoteKind;
 }): BoardNote {
   return {
     id: globalThis.crypto?.randomUUID?.() ?? `note-${Date.now().toString(36)}`,
@@ -280,6 +300,7 @@ export function createNote(input: {
     w: input.w ?? DEFAULT_NOTE_WIDTH,
     color: input.color ?? 'yellow',
     text: input.text,
+    kind: input.kind ?? 'text',
   };
 }
 
