@@ -127,6 +127,7 @@
 | `nickelCodeNotes.note.fontScheme` | `board` 便签 / `editor` 跟随 VS Code / `serif` 衬线 / `mono` 等宽 | `board` |
 | `nickelCodeNotes.note.tableMaxWidth` | 240–960 世界单位（滑块） | `460` |
 | `nickelCodeNotes.note.tableMaxHeight` | 160–800 世界单位（滑块） | `380` |
+| `nickelCodeNotes.note.photoMaxWidth` | 240–720 世界单位（滑块，图片显示宽度上限） | `420` |
 | `nickelCodeNotes.background.color` | 任意十六进制颜色（取色器） | `#23262d` |
 | `nickelCodeNotes.background.texture` | `none` 无 / `grain` 颗粒 / `fiber` 纤维 / `speckle` 斑驳 / `wood` 木纹 / `cork` 软木 | `none` |
 | `nickelCodeNotes.background.textureSize` | 16–256 像素（滑块） | `16` |
@@ -214,6 +215,17 @@
 表格便签可以带一行**标题**：双击打开编辑弹窗，最上面多一个「表格标题」输入框。标题渲染在滚动区**外面**，所以表格上下滚动时它一直钉在顶部（太长会省略成 `…`，避免撑宽便签）。文件里只有非空的标题才会写入 `title` 字段。
 
 文件里的 `kind: "table"` 只在表格便签上出现，普通文本便签不写这个字段；`w` 对表格便签只作为兜底（绳索锚点会优先读元素的实际渲染宽度）。
+
+### 图片便签
+
+空白处右键 →「新建图片便签」，便签中间是一个**虚线方框 + 加号**，点它打开系统文件对话框选图（也可以在编辑弹窗里直接 `Ctrl+V` 粘贴图片）。
+
+- 图片会先压到**长边 1200px**（有透明通道存 PNG，照片存 JPEG 0.85）再写进文件；
+- 显示时**小图保持原尺寸，大图封顶** `note.photoMaxWidth`，也不会拉伸小图；
+- 弹窗里可以填**标题**（图片上方）和**说明**（图片下方），字体固定、不解析 markdown；
+- 数据存成 `image: { mime, width, height, data }`，`data` 是 base64（不带 `data:` 前缀，页面自己拼）。
+
+`image.full` 是**预留**的原始清晰度版本：文件里如果存在它，镜头放大到 1.6 倍时会换成原图、缩回去再换回显示版本。目前导入流程不写 `full`——毕竟单文件 JSON 里放大图会让文本模型和解码内存都吃紧，等以后换二进制容器再启用。
 
 ## 文件格式
 

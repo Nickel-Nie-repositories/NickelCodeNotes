@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { boardBackground, noteClasses, noteVars, readAppearance, titleStyle } from './appearance';
 import { parseBoard, serializeBoard, upsertRope } from './format';
 import { sampleBoard } from './sample';
+import { TextDocumentBoardStore } from './store';
 import { buildWebviewHtml } from './webview';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
@@ -77,6 +78,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         <span class="dialog__label">简介</span>
         <textarea id="dialog-desc" class="dialog__text dialog__text--short" spellcheck="false"></textarea>
       </label>
+
+      <div class="dialog__field" id="dialog-image-field" hidden>
+        <span class="dialog__label">图片</span>
+        <button type="button" id="dialog-image" class="dialog__image"></button>
+      </div>
 
       <div class="dialog__actions">
         <button id="dialog-reset" class="dialog__button" type="button">重置</button>
@@ -213,6 +219,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         kind?: unknown;
         url?: unknown;
         title?: unknown;
+        caption?: unknown;
+        image?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -227,7 +235,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
         // 弹窗提交：改写一条便签的文本（允许空字符串）
         if (message?.type === 'setText') {
-          void updateNote(document, message.id, { text: message.text, title: message.title });
+          void updateNote(document, message.id, {
+            text: message.text,
+            title: message.title,
+            caption: message.caption,
+          });
           return;
         }
 
@@ -273,6 +285,18 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           if (/^(?:https?:|mailto:)/i.test(url)) {
             void vscode.env.openExternal(vscode.Uri.parse(url));
           }
+          return;
+        }
+
+        // 图片便签：打开系统文件对话框挑图，读成 data URL 送回页面去压缩
+        if (message?.type === 'pickImage') {
+          void pickImage(panel, message.id);
+          return;
+        }
+
+        // 页面压缩完的图片：写进便签
+        if (message?.type === 'setImage') {
+          void updateNote(document, message.id, { image: message.image });
         }
       },
     );
@@ -293,13 +317,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 
 /** 把示例内容写进新建的 untitled 文档（会触发 change 事件，进而刷新页面） */
 async function seed(document: vscode.TextDocument): Promise<void> {
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(
-    document.uri,
-    new vscode.Range(0, 0, document.lineCount, 0),
-    serializeBoard(sampleBoard()),
-  );
-  await vscode.workspace.applyEdit(edit);
+  await new TextDocumentBoardStore(document).write(serializeBoard(sampleBoard()), '示例内容');
 }
 
 /**
@@ -311,7 +329,7 @@ async function seed(document: vscode.TextDocument): Promise<void> {
 async function updateNote(
   document: vscode.TextDocument,
   id: unknown,
-  patch: { x?: unknown; y?: unknown; text?: unknown; title?: unknown },
+  patch: { x?: unknown; y?: unknown; text?: unknown; title?: unknown; caption?: unknown; image?: unknown },
 ): Promise<void> {
   if (typeof id !== 'string') {
     return;
@@ -363,22 +381,131 @@ async function updateNote(
     }
   }
 
+  // 图片便签的说明文字
+  if (typeof patch.caption === 'string') {
+    const caption = patch.caption.trim();
+    if (caption && target.caption !== caption) {
+      target.caption = caption;
+      changed = true;
+    } else if (!caption && target.caption !== undefined) {
+      delete target.caption;
+      changed = true;
+    }
+  }
+
+  // 图片：只接受形状完整的对象
+  if (patch.image !== undefined) {
+    const image = normalizeImage(patch.image);
+    if (image) {
+      target.image = image;
+      changed = true;
+    }
+  }
+
   if (!changed) {
     return;
   }
 
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(
-    document.uri,
-    new vscode.Range(0, 0, document.lineCount, 0),
+  await new TextDocumentBoardStore(document).write(
     `${JSON.stringify(raw, null, 2)}\n`,
+    '编辑便签',
   );
-  await vscode.workspace.applyEdit(edit);
 }
 
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/** 图片数据的形状校验：不完整就当没有 */
+function normalizeImage(value: unknown): Record<string, unknown> | undefined {
+  if (value === null || typeof value !== 'object') {
+    return undefined;
+  }
+
+  const raw = value as {
+    mime?: unknown;
+    width?: unknown;
+    height?: unknown;
+    data?: unknown;
+    full?: unknown;
+  };
+
+  if (
+    typeof raw.data !== 'string' ||
+    !raw.data ||
+    typeof raw.mime !== 'string' ||
+    !/^image\/(?:png|jpeg|webp)$/.test(raw.mime) ||
+    typeof raw.width !== 'number' ||
+    typeof raw.height !== 'number' ||
+    !(raw.width > 0) ||
+    !(raw.height > 0)
+  ) {
+    return undefined;
+  }
+
+  const image: Record<string, unknown> = {
+    mime: raw.mime,
+    width: Math.round(raw.width),
+    height: Math.round(raw.height),
+    data: raw.data,
+  };
+
+  const full = raw.full as { width?: unknown; height?: unknown; data?: unknown } | undefined;
+  if (
+    full &&
+    typeof full.data === 'string' &&
+    full.data &&
+    typeof full.width === 'number' &&
+    full.width > 0 &&
+    typeof full.height === 'number' &&
+    full.height > 0
+  ) {
+    image.full = { width: Math.round(full.width), height: Math.round(full.height), data: full.data };
+  }
+
+  return image;
+}
+
+/** 单张源图的体积上限：再大就会让 webview 解码卡死 */
+const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * 打开系统文件对话框选一张图片，读成 data URL 交给页面。
+ * 压缩在页面里用 canvas 做（扩展侧没有图像编解码，也不想引依赖）。
+ */
+async function pickImage(panel: vscode.WebviewPanel, id: unknown): Promise<void> {
+  if (typeof id !== 'string') {
+    return;
+  }
+
+  const picked = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    openLabel: '用作便签图片',
+    filters: { 图片: ['png', 'jpg', 'jpeg', 'webp'] },
+  });
+
+  if (!picked || picked.length === 0) {
+    void panel.webview.postMessage({ type: 'imagePicked', id, ok: false });
+    return;
+  }
+
+  const bytes = await vscode.workspace.fs.readFile(picked[0]);
+  if (bytes.byteLength > MAX_SOURCE_IMAGE_BYTES) {
+    void vscode.window.showErrorMessage('图片太大（超过 25MB），请先压缩后再试。');
+    void panel.webview.postMessage({ type: 'imagePicked', id, ok: false });
+    return;
+  }
+
+  const file = picked[0].fsPath.toLowerCase();
+  const mime = file.endsWith('.png')
+    ? 'image/png'
+    : file.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/jpeg';
+
+  const base64 = Buffer.from(bytes).toString('base64');
+  void panel.webview.postMessage({ type: 'imagePicked', id, ok: true, dataUrl: `data:${mime};base64,${base64}` });
 }
 
 /**
@@ -396,13 +523,9 @@ async function openSettings(extensionId: string): Promise<void> {
 
 /** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */
 async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(
-    document.uri,
-    new vscode.Range(0, 0, document.lineCount, 0),
-    `${JSON.stringify(raw, null, 2)}\n`,
-  );
-  await vscode.workspace.applyEdit(edit);
+  // 统一走存储接口：只替换实际变化的那一段，撤销栈不会塞进整篇文档
+  const store = new TextDocumentBoardStore(document);
+  await store.write(`${JSON.stringify(raw, null, 2)}\n`, '编辑便签板');
 }
 
 /**
@@ -445,6 +568,7 @@ async function addNote(
   }
 
   const isTable = kind === 'table';
+  const isPhoto = kind === 'photo';
   const template = isTable ? '| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n' : '';
 
   notes.push({
@@ -455,6 +579,7 @@ async function addNote(
     color: 'yellow',
     text: template,
     ...(isTable ? { kind: 'table' } : {}),
+    ...(isPhoto ? { kind: 'photo' } : {}),
   });
   await replaceRaw(document, record);
 }
@@ -688,11 +813,8 @@ async function updateTitle(
     record.description = description;
   }
 
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(
-    document.uri,
-    new vscode.Range(0, 0, document.lineCount, 0),
+  await new TextDocumentBoardStore(document).write(
     `${JSON.stringify(record, null, 2)}\n`,
+    '编辑标题',
   );
-  await vscode.workspace.applyEdit(edit);
 }

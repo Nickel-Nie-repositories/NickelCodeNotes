@@ -76,6 +76,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 新增「表格便签」：空白处右键可新建，宽度按表格内容自适应（`fit-content`），超过 `note.tableMaxWidth` / `note.tableMaxHeight` 时改用滚动条；文件里只在表格便签上写 `kind: "table"`，绳索锚点改为优先读元素实际宽度。
 - 表格便签的滚动条改为跟随纸色的细滚动条（每种便签一条同色系深色，不再用系统默认的深色），并让表格便签保持水平——原生滚动条跟着便签倾斜渲染时边缘会出现锯齿。
 - 表格便签支持一行标题：编辑弹窗顶部多一个「表格标题」输入框，标题渲染在滚动区外面，表格滚动时始终可见（过长省略成 `…`）。数据上只在标题非空时写入 `title` 字段。
+- 新增「图片便签」：空状态是虚线方框 + 加号，点击调系统文件对话框选图（也支持弹窗内 Ctrl+V 粘贴），导入时用 canvas 压到长边 1200px（透明图存 PNG、照片存 JPEG 0.85），显示时小图原尺寸、大图封顶 `note.photoMaxWidth`；弹窗里可以填标题与说明，字体固定不解析 markdown。数据存 `image: { mime, width, height, data }`，并预留 `image.full` 作为"放大到 1.6 倍换原图"的钩子。
+- 写入改为**最小范围替换**：算新旧文本的公共前缀/后缀，只替换真正变化的那一段（拖一次便签只改几个字符），撤销栈和写盘开销不再与整篇文档成正比。同时抽出 `src/ncnote/store.ts` 的存储接口（`BoardStore`），为将来换成二进制容器留出替换点。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

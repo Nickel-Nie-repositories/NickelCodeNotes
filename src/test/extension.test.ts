@@ -59,6 +59,7 @@ suite('外观设置', () => {
         'noteFontScheme',
         'noteTableMaxW',
         'noteTableMaxH',
+        'notePhotoMaxW',
         'bgColor',
         'bgTexture',
         'bgTextureSize',

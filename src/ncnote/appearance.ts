@@ -12,6 +12,7 @@ export type AppearanceKey =
   | 'noteFontScheme'
   | 'noteTableMaxW'
   | 'noteTableMaxH'
+  | 'notePhotoMaxW'
   | 'bgColor'
   | 'bgTexture'
   | 'bgTextureSize'
@@ -261,6 +262,20 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     unit: 'px',
     cssVar: '--table-note-max-h',
     default: 380,
+  },
+  {
+    kind: 'range',
+    section: '便签',
+    key: 'notePhotoMaxW',
+    config: 'note.photoMaxWidth',
+    title: '图片便签最大宽',
+    description: '图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。',
+    min: 240,
+    max: 720,
+    step: 20,
+    unit: 'px',
+    cssVar: '--photo-note-max-w',
+    default: 420,
   },
   {
     kind: 'color',

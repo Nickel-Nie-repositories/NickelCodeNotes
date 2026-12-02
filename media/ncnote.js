@@ -73,6 +73,8 @@
   const dialogTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-text'));
   const dialogDescField = /** @type {HTMLElement} */ (document.getElementById('dialog-desc-field'));
   const dialogDescEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-desc'));
+  const dialogImageField = /** @type {HTMLElement} */ (document.getElementById('dialog-image-field'));
+  const dialogImage = /** @type {HTMLElement} */ (document.getElementById('dialog-image'));
   const dialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('dialog-save'));
   const dialogResetEl = /** @type {HTMLElement} */ (document.getElementById('dialog-reset'));
   const tipEl = /** @type {HTMLElement} */ (document.getElementById('title-tip'));
@@ -190,6 +192,7 @@
     // 供「候选点」之类的界面元素抵消缩放，保持屏幕尺寸恒定
     worldEl.style.setProperty('--cam-zoom', String(camera.zoom));
     updateBackgroundGeometry();
+    updatePhotoLod();
   }
 
   /**
@@ -582,6 +585,122 @@
     return fragment;
   }
 
+  /** 图片便签的 data URL */
+  function photoUrl(image) {
+    return `data:${image.mime};base64,${image.data}`;
+  }
+
+  /** 图片便签原图替换的缩放阈值（预留：目前导入只存显示版本，不会触发） */
+  const PHOTO_LOD_ZOOM = 1.6;
+
+  /** 镜头放大到阈值时换成原始清晰度版本，缩回去再换回显示版本 */
+  function updatePhotoLod() {
+    if (!notesLayerEl || !notesLayerEl.children) {
+      return;
+    }
+
+    for (const noteEl of Array.from(notesLayerEl.children)) {
+      if (!noteEl.classList || !noteEl.classList.contains('note--photo')) {
+        continue;
+      }
+      for (const child of Array.from(noteEl.children)) {
+        if (!child.children) {
+          continue;
+        }
+        for (const node of Array.from(child.children)) {
+          for (const candidate of Array.from(node.children ?? [])) {
+            if (candidate.tagName !== 'IMG' || !candidate.dataset?.full) {
+              continue;
+            }
+            const wantFull = camera.zoom >= PHOTO_LOD_ZOOM;
+            const isFull = candidate.dataset.lod === 'full';
+            if (wantFull === isFull) {
+              continue;
+            }
+            candidate.dataset.lod = wantFull ? 'full' : 'display';
+            candidate.src = wantFull ? candidate.dataset.full : candidate.dataset.display;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * 把选中的图片压到合适大小：长边不超过 1200，
+   * 有透明通道的存 PNG，照片存 JPEG。
+   */
+  function compressImage(dataUrl) {
+    return new Promise((resolve) => {
+      if (typeof Image !== 'function' || typeof document.createElement !== 'function') {
+        resolve(null);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxEdge = 1200;
+          const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+          const width = Math.max(1, Math.round(img.naturalWidth * scale));
+          const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const context = canvas.getContext('2d');
+          context.drawImage(img, 0, 0, width, height);
+
+          const keepAlpha = dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp');
+          const mime = keepAlpha ? 'image/png' : 'image/jpeg';
+          const encoded = keepAlpha
+            ? canvas.toDataURL('image/png')
+            : canvas.toDataURL('image/jpeg', 0.85);
+
+          const comma = encoded.indexOf(',');
+          resolve({
+            mime,
+            width,
+            height,
+            data: encoded.slice(comma + 1),
+          });
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
+  /** 压缩后写回扩展 */
+  async function storePickedImage(id, dataUrl) {
+    const image = await compressImage(dataUrl);
+    if (image) {
+      vscode.postMessage({ type: 'setImage', id, image });
+    }
+  }
+
+  /** 编辑弹窗里的图片框：有图显示图，没图显示加号 */
+  function renderDialogImage(image) {
+    if (!dialogImage) {
+      return;
+    }
+    dialogImage.replaceChildren();
+
+    if (image) {
+      const img = document.createElement('img');
+      img.className = 'dialog__image-img';
+      img.alt = '便签图片';
+      img.src = photoUrl(image);
+      dialogImage.appendChild(img);
+    } else {
+      const plus = document.createElement('span');
+      plus.className = 'note__photo-plus';
+      plus.textContent = '+';
+      dialogImage.appendChild(plus);
+    }
+  }
+
   /**
    * @param {Array<{id:string,x:number,y:number,w:number,color:string,text:string}>} notes
    * @param {string[]} decoration 扩展侧算好的装饰 class
@@ -592,12 +711,16 @@
 
     for (const note of notes) {
       const isTable = note.kind === 'table';
+      const isPhoto = note.kind === 'photo';
       const el = document.createElement('div');
-      el.className = `note note--${note.color} ${extra}${isTable ? ' note--table' : ''}`;
+      el.className =
+        `note note--${note.color} ${extra}` +
+        (isTable ? ' note--table' : '') +
+        (isPhoto ? ' note--photo' : '');
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
-      // 表格便签的尺寸由内容决定（CSS 里 fit-content + 上限），不写死宽度
-      if (!isTable) {
+      // 表格便签和图片便签的尺寸由内容决定（CSS 里 fit-content + 上限），不写死宽度
+      if (!isTable && !isPhoto) {
         el.style.width = `${note.w}px`;
       }
       el.dataset.id = note.id;
@@ -626,6 +749,50 @@
         scroller.className = 'note__table-scroll';
         scroller.appendChild(renderMarkdown(note.text));
         text.appendChild(scroller);
+      } else if (isPhoto) {
+        // 图片便签：标题 / 图片（或占位方框）/ 说明，固定字体，不解析 markdown
+        if (note.title) {
+          const heading = document.createElement('div');
+          heading.className = 'note__photo-title';
+          heading.textContent = note.title;
+          text.appendChild(heading);
+        }
+
+        const frame = document.createElement('div');
+        frame.className = 'note__photo-frame';
+
+        if (note.image) {
+          const img = document.createElement('img');
+          img.className = 'note__photo-img';
+          img.alt = note.title || '图片';
+          img.setAttribute('decoding', 'async');
+          img.src = photoUrl(note.image);
+          img.dataset.display = img.src;
+          // 预留：原始清晰度版本，镜头放大到阈值时替换显示
+          if (note.image.full) {
+            img.dataset.full = `data:${note.image.mime};base64,${note.image.full.data}`;
+          }
+          frame.appendChild(img);
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'note__photo-empty';
+          empty.setAttribute('role', 'button');
+          empty.setAttribute('title', '点击选择图片');
+          const plus = document.createElement('span');
+          plus.className = 'note__photo-plus';
+          plus.textContent = '+';
+          empty.appendChild(plus);
+          frame.appendChild(empty);
+        }
+
+        text.appendChild(frame);
+
+        if (note.caption) {
+          const caption = document.createElement('div');
+          caption.className = 'note__photo-caption';
+          caption.textContent = note.caption;
+          text.appendChild(caption);
+        }
       } else {
         // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
         text.appendChild(renderMarkdown(note.text));
@@ -639,6 +806,8 @@
     }
 
     notesLayerEl.replaceChildren(fragment);
+    // 刚建好的图片节点也要按当前缩放决定用显示版还是原图版
+    updatePhotoLod();
   }
 
   /**
@@ -2566,6 +2735,7 @@
   function showDialog(target) {
     const isTitle = target.kind === 'title';
     const isTableNote = !isTitle && target.el?.classList?.contains('note--table');
+    const isPhotoNote = !isTitle && target.el?.classList?.contains('note--photo');
 
     dialogOpen = true;
     dialogTarget = target;
@@ -2577,16 +2747,22 @@
       : isTableNote
         ? '编辑表格便签'
         : '编辑便签';
-    // 表格便签多一个「表格标题」输入框，其余照旧
-    dialogNameField.hidden = !isTitle && !isTableNote;
+    // 表格便签多一个「表格标题」输入框，图片便签多一个图片框
+    dialogNameField.hidden = !isTitle && !isTableNote && !isPhotoNote;
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
+    dialogImageField.hidden = !isPhotoNote;
+
+    if (isPhotoNote) {
+      const note = (lastBoard?.notes ?? []).find((item) => item.id === target.el.dataset.id);
+      renderDialogImage(note?.image);
+    }
 
     if (dialogNameLabelEl) {
-      dialogNameLabelEl.textContent = isTableNote ? '表格标题' : '标题';
+      dialogNameLabelEl.textContent = '标题';
     }
     if (dialogTextLabelEl) {
-      dialogTextLabelEl.textContent = isTableNote ? '表格内容（Markdown）' : '内容';
+      dialogTextLabelEl.textContent = isTableNote ? '表格内容（Markdown）' : isPhotoNote ? '说明' : '内容';
     }
 
     cancelAnimation();
@@ -2603,8 +2779,12 @@
     }
 
     dialogOriginalText = noteTexts.get(el) ?? '';
-    // 表格便签的标题来自模型（渲染时没存进 DOM，只存了文本）
+    // 表格便签的标题、图片便签的说明都来自模型（渲染时没存进 DOM）
     const note = (lastBoard?.notes ?? []).find((item) => item.id === id);
+    const isPhotoNote = el.classList?.contains('note--photo');
+    if (isPhotoNote) {
+      dialogOriginalText = note?.caption ?? '';
+    }
     dialogOriginalTitle = note?.title ?? '';
     dialogTextEl.value = dialogOriginalText;
     dialogNameEl.value = dialogOriginalTitle;
@@ -2653,6 +2833,12 @@
     const id = target.el.dataset.id;
     if (id) {
       const isTable = target.el.classList?.contains('note--table');
+      const isPhoto = target.el.classList?.contains('note--photo');
+      if (isPhoto) {
+        // 图片便签：标题 + 说明，正文不参与
+        vscode.postMessage({ type: 'setText', id, title, caption: text });
+        return;
+      }
       vscode.postMessage({
         type: 'setText',
         id,
@@ -2679,6 +2865,45 @@
   backdropEl.addEventListener('click', () => closeEditor());
   dialogSaveEl.addEventListener('click', () => saveEditor());
   dialogResetEl.addEventListener('click', () => resetEditor());
+
+  // 点图片框：换图 / 选图
+  if (dialogImage) {
+    dialogImage.addEventListener('click', () => {
+      const id = dialogTarget?.el?.dataset?.id;
+      if (id) {
+        vscode.postMessage({ type: 'pickImage', id });
+      }
+    });
+  }
+
+  // 弹窗里直接 Ctrl+V 粘一张图
+  document.addEventListener('paste', (event) => {
+    if (!dialogOpen || !dialogTarget?.el?.classList?.contains('note--photo')) {
+      return;
+    }
+
+    const items = event.clipboardData?.items ?? [];
+    for (const item of Array.from(items)) {
+      if (typeof item.type !== 'string' || !item.type.startsWith('image/')) {
+        continue;
+      }
+      const file = item.getAsFile?.();
+      if (!file) {
+        continue;
+      }
+
+      event.preventDefault();
+      const reader = new FileReader();
+      reader.onload = () => {
+        const id = dialogTarget?.el?.dataset?.id;
+        if (id) {
+          void storePickedImage(id, String(reader.result));
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+  });
 
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') {
@@ -2890,6 +3115,7 @@
       { label: '聚焦原点', run: () => focusOrigin() },
       { label: '新建便签', run: () => createNoteAt(world) },
       { label: '新建表格便签', run: () => createNoteAt(world, 'table') },
+      { label: '新建图片便签', run: () => createNoteAt(world, 'photo') },
       { label: '新建图钉', run: () => createPinAt(world) },
       { label: '新建绳子', run: () => enterRopeMode() },
     ]);
@@ -3163,6 +3389,19 @@
 
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // 图片便签的空状态方框：点一下去选图
+    const empty = event.target?.closest?.('.note__photo-empty');
+    if (empty) {
+      event.preventDefault();
+      event.stopPropagation();
+      const noteEl = empty.closest?.('.note');
+      const id = noteEl?.dataset?.id;
+      if (id) {
+        vscode.postMessage({ type: 'pickImage', id });
+      }
+      return;
+    }
+
     const link = event.target?.closest?.('.md-link');
     if (!link) {
       return;
@@ -3217,7 +3456,27 @@
 
   window.addEventListener('message', (event) => {
     const payload = event.data;
-    if (!payload || payload.type !== 'render') {
+    if (!payload) {
+      return;
+    }
+
+    // 扩展把用户选的图片读成 data URL 送回来，这里压缩后再写回去
+    if (payload.type === 'imagePicked') {
+      if (!payload.ok || typeof payload.dataUrl !== 'string') {
+        return;
+      }
+      if (dialogOpen && dialogTarget?.el?.dataset?.id === payload.id && dialogImage) {
+        const preview = document.createElement('img');
+        preview.className = 'dialog__image-img';
+        preview.alt = '便签图片';
+        preview.src = payload.dataUrl;
+        dialogImage.replaceChildren(preview);
+      }
+      void storePickedImage(payload.id, payload.dataUrl);
+      return;
+    }
+
+    if (payload.type !== 'render') {
       return;
     }
     render(payload);

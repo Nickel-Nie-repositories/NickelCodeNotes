@@ -20,8 +20,25 @@ export interface BoardCamera {
   zoom: number;
 }
 
-/** 便签种类：普通文本（默认）或表格（按内容自适应尺寸） */
-export type NoteKind = 'text' | 'table';
+/** 便签种类：普通文本（默认）、表格（按内容自适应尺寸）或图片 */
+export type NoteKind = 'text' | 'table' | 'photo';
+
+/**
+ * 图片便签里的图片。
+ * `data` 是压缩后的「显示版本」；`full` 是预留的原始清晰度版本，
+ * 目前导入时不写入，镜头放大到阈值时才会用到（见 media/ncnote.js 的 LOD）。
+ */
+export interface BoardImage {
+  /** image/jpeg | image/png | image/webp */
+  mime: string;
+  /** 显示版本的像素尺寸 */
+  width: number;
+  height: number;
+  /** 压缩后的显示版本，base64（不含 data: 前缀） */
+  data: string;
+  /** 预留：原始清晰度版本 */
+  full?: { width: number; height: number; data: string };
+}
 
 export interface BoardNote {
   /** 稳定唯一 id，后续做交互/连线时依赖它 */
@@ -29,12 +46,16 @@ export interface BoardNote {
   /** 便签左上角的世界坐标 */
   x: number;
   y: number;
-  /** 宽度（像素/世界单位）；表格便签按内容自适应，这里只作兜底 */
+  /** 宽度（像素/世界单位）；表格/图片便签按内容自适应，这里只作兜底 */
   w: number;
   color: NoteColor;
   text: string;
-  /** 表格便签顶部固定显示的一行标题；普通便签不用 */
+  /** 表格便签顶部固定显示的一行标题；图片便签显示在图片上方 */
   title: string;
+  /** 图片便签在图片下方的一行说明 */
+  caption: string;
+  /** 图片便签的图片 */
+  image?: BoardImage;
   kind: NoteKind;
 }
 
@@ -144,8 +165,27 @@ export function serializeBoard(board: Board): string {
     if (note.title) {
       item.title = note.title;
     }
-    if (note.kind === 'table') {
-      item.kind = 'table';
+    if (note.caption) {
+      item.caption = note.caption;
+    }
+    if (note.image) {
+      const image: Record<string, unknown> = {
+        mime: note.image.mime,
+        width: note.image.width,
+        height: note.image.height,
+        data: note.image.data,
+      };
+      if (note.image.full) {
+        image.full = {
+          width: note.image.full.width,
+          height: note.image.full.height,
+          data: note.image.full.data,
+        };
+      }
+      item.image = image;
+    }
+    if (note.kind !== 'text') {
+      item.kind = note.kind;
     }
     return item;
   });
@@ -277,6 +317,8 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
 
   const width = toNumber(value.w, DEFAULT_NOTE_WIDTH);
   const color = NOTE_COLORS.includes(value.color as NoteColor) ? (value.color as NoteColor) : 'yellow';
+  const kind: NoteKind =
+    value.kind === 'table' ? 'table' : value.kind === 'photo' ? 'photo' : 'text';
 
   return {
     id: typeof value.id === 'string' && value.id ? value.id : `note-${index + 1}`,
@@ -286,8 +328,47 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     color,
     text: typeof value.text === 'string' ? value.text : '',
     title: typeof value.title === 'string' ? value.title : '',
-    kind: value.kind === 'table' ? 'table' : 'text',
+    caption: typeof value.caption === 'string' ? value.caption : '',
+    image: parseImage(value.image, warnings, index),
+    kind,
   };
+}
+
+/** 图片字段：缺字段或形状不对就当作没有图片（不报错，让便签显示空状态） */
+function parseImage(value: unknown, warnings: string[], index: number): BoardImage | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const width = toNumber(value.width, 0);
+  const height = toNumber(value.height, 0);
+  if (
+    typeof value.data !== 'string' ||
+    !value.data ||
+    typeof value.mime !== 'string' ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    warnings.push(`notes[${index}] 的图片数据不完整，已忽略这张图。`);
+    return undefined;
+  }
+
+  const image: BoardImage = {
+    mime: value.mime,
+    width,
+    height,
+    data: value.data,
+  };
+
+  if (isRecord(value.full)) {
+    const fullWidth = toNumber(value.full.width, 0);
+    const fullHeight = toNumber(value.full.height, 0);
+    if (typeof value.full.data === 'string' && value.full.data && fullWidth > 0 && fullHeight > 0) {
+      image.full = { width: fullWidth, height: fullHeight, data: value.full.data };
+    }
+  }
+
+  return image;
 }
 
 /** 纯文本便签的最小字段集合，新建便签时用 */
@@ -308,6 +389,7 @@ export function createNote(input: {
     color: input.color ?? 'yellow',
     text: input.text,
     title: input.title ?? '',
+    caption: '',
     kind: input.kind ?? 'text',
   };
 }

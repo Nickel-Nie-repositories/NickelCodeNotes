@@ -210,6 +210,15 @@
           "scope": "application",
           "description": "表格便签的最大高度：表格更高时出现纵向滚动条。"
         },
+        "nickelCodeNotes.note.photoMaxWidth": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 720,
+          "multipleOf": 20,
+          "default": 420,
+          "scope": "application",
+          "description": "图片便签里图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "format": "color-hex",
