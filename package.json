@@ -1028,12 +1028,32 @@
           "enum": [
             "braid",
             "ribbon",
-            "chain"
+            "chain",
+            "cable",
+            "twisted",
+            "tape",
+            "line",
+            "dash",
+            "double",
+            "duoLine",
+            "duoDash",
+            "duoDouble",
+            "duoDoubleDash"
           ],
           "enumDescriptions": [
             "两色斜纹交替，像麻绳",
             "一条实心带子，边缘有明暗",
-            "一节一节的链环"
+            "一节一节的链环",
+            "光滑圆柱，辅色在表面走一条线",
+            "半透明外壳里两股线缠绕",
+            "金属光泽的宽条，辅色带缠绕",
+            "纯主色的一条实线",
+            "纯主色，按疏密断开",
+            "两条平行的主色线",
+            "主色与辅色一段一段交替",
+            "交替配色，每段再断开",
+            "两条平行的双色线",
+            "两条平行的双色虚线"
           ],
           "description": "新建绳子时用的默认样式；单条绳子可以在文件里单独指定。"
         },
@@ -1211,6 +1231,217 @@
             "按链环轮廓投影（feDropShadow）"
           ],
           "description": "锁链有环，影子要用 feDropShadow 跟着环的轮廓走。"
+        },
+        "nickelCodeNotes.cable.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "线缆中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.cable.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "0 表示绷直不下垂。"
+        },
+        "nickelCodeNotes.cable.gloss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 55,
+          "scope": "application",
+          "description": "圆柱面上的高光强度；越大越像塑料/橡胶外皮。"
+        },
+        "nickelCodeNotes.cable.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "线缆的投影。"
+        },
+        "nickelCodeNotes.twisted.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "双绞线中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.twisted.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "0 表示绷直不下垂。"
+        },
+        "nickelCodeNotes.twisted.pitch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 55,
+          "scope": "application",
+          "description": "两股线缠绕的圈数；越大越密。"
+        },
+        "nickelCodeNotes.twisted.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "双绞线的投影。"
+        },
+        "nickelCodeNotes.tape.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "彩带中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.tape.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "0 表示绷直不下垂。"
+        },
+        "nickelCodeNotes.tape.gloss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 55,
+          "scope": "application",
+          "description": "带子表面的反光强度，柔过的锡箔那种不均匀的光。"
+        },
+        "nickelCodeNotes.tape.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "彩带的投影。"
+        },
+        "nickelCodeNotes.line.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "简单线中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.line.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "0 表示绷直不下垂。"
+        },
+        "nickelCodeNotes.line.dash": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "只对虚线生效；越大每一段越长、间隔越大。"
+        },
+        "nickelCodeNotes.duo.curve": {
+          "type": "string",
+          "default": "catenary",
+          "scope": "application",
+          "enum": [
+            "catenary",
+            "parabola"
+          ],
+          "enumDescriptions": [
+            "真实悬挂的形状",
+            "更规整的对称下垂"
+          ],
+          "description": "双色线中段下垂的数学形状。"
+        },
+        "nickelCodeNotes.duo.sag": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "0 表示绷直不下垂。"
+        },
+        "nickelCodeNotes.duo.period": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "一个主色段 + 一个辅色段有多长；越大条纹越宽。"
+        },
+        "nickelCodeNotes.duo.slant": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 0,
+          "scope": "application",
+          "description": "0 = 一段段矩形拼接；越大每段越像朝前倾斜的平行四边形。"
         },
         "nickelCodeNotes.tag.length": {
           "type": "number",

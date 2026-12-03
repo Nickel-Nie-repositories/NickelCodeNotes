@@ -84,6 +84,17 @@
   const tagDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-color'));
   const tagDialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-save'));
   const tagDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-cancel'));
+  const ropeDialogEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog'));
+  const ropeDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-backdrop'));
+  const ropeDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('rope-dialog-color'));
+  const ropeDialogAccentEl = /** @type {HTMLInputElement} */ (document.getElementById('rope-dialog-accent'));
+  const ropeDialogStyleEl = /** @type {HTMLSelectElement} */ (document.getElementById('rope-dialog-style'));
+  const ropeDialogWidthEl = /** @type {HTMLInputElement} */ (document.getElementById('rope-dialog-width'));
+  const ropeDialogWidthValueEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-width-value'));
+  const ropeDialogHeadEl = /** @type {HTMLSelectElement} */ (document.getElementById('rope-dialog-head'));
+  const ropeDialogTailEl = /** @type {HTMLSelectElement} */ (document.getElementById('rope-dialog-tail'));
+  const ropeDialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-save'));
+  const ropeDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-cancel'));
   const dialogTagsEditEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-edit'));
   const dialogTagEditorEl = /** @type {HTMLElement} */ (document.getElementById('dialog-tag-editor'));
   const tagEditorListEl = /** @type {HTMLElement} */ (document.getElementById('tag-editor-list'));
@@ -147,6 +158,16 @@
   let ribbonSettings = { curve: 'catenary', sag: 45, gloss: 45, twist: 45 };
   /** 锁链的下垂形状（来自「锁链」这组设置） */
   let chainSettings = { curve: 'catenary', sag: 45 };
+  /** 线缆：光滑圆柱 + 表面高光 */
+  let cableSettings = { curve: 'catenary', sag: 45, gloss: 55 };
+  /** 双绞线：半透明外壳 + 两股缠绕 */
+  let twistedSettings = { curve: 'catenary', sag: 45, pitch: 55 };
+  /** 彩带：金属光泽的带子 + 辅色缠绕 */
+  let tapeSettings = { curve: 'catenary', sag: 45, gloss: 55 };
+  /** 简单线（单色）：下垂 + 虚线疏密 */
+  let lineSettings = { curve: 'catenary', sag: 45, dash: 45 };
+  /** 双色线：下垂 + 交替周期 + 分段倾斜 */
+  let duoSettings = { curve: 'catenary', sag: 45, period: 45, slant: 0 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
   let ropeMode = null;
   /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
@@ -1822,6 +1843,21 @@
     if (style === 'chain') {
       return chainSettings;
     }
+    if (style === 'cable') {
+      return cableSettings;
+    }
+    if (style === 'twisted') {
+      return twistedSettings;
+    }
+    if (style === 'tape') {
+      return tapeSettings;
+    }
+    if (style.startsWith('duo')) {
+      return duoSettings;
+    }
+    if (style === 'line' || style === 'dash' || style === 'double') {
+      return lineSettings;
+    }
     return braidSettings;
   }
 
@@ -1961,6 +1997,22 @@
 
     if (rope.style === 'ribbon') {
       return parts.concat(ribbonParts(rope, center, width));
+    }
+
+    if (rope.style === 'cable') {
+      return parts.concat(cableParts(rope, center, width));
+    }
+
+    if (rope.style === 'twisted') {
+      return parts.concat(twistedParts(rope, center, width));
+    }
+
+    if (rope.style === 'tape') {
+      return parts.concat(tapeParts(rope, center, width));
+    }
+
+    if (rope.style.startsWith('duo') || rope.style === 'line' || rope.style === 'dash' || rope.style === 'double') {
+      return parts.concat(simpleLineParts(rope, center, width));
     }
 
     // 编织麻绳：之字形折线，奇偶段交替用主色 / 辅色
@@ -2222,6 +2274,377 @@
    * 锁链：一串交替主色 / 辅色的椭圆环。
    * 环之间略有重叠，相邻环一大一小，看起来才是环环相扣。
    */
+  /** 沿中心线取法线与弧长（三个新样式共用） */
+  function ropeFrame(center) {
+    const count = center.length;
+    const normals = [];
+    const dist = [0];
+    let total = 0;
+    for (let i = 0; i < count; i += 1) {
+      const prev = center[Math.max(0, i - 1)];
+      const next = center[Math.min(count - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      normals.push({ x: -ty / len, y: tx / len });
+      if (i > 0) {
+        total += Math.hypot(center[i].x - center[i - 1].x, center[i].y - center[i - 1].y);
+        dist.push(total);
+      }
+    }
+    return { normals, dist, total: total || 1 };
+  }
+
+  /** 线缆：圆柱体——本体 + 下缘暗边 + 上部亮面 + 一条高光 + 辅色走线 */
+  function cableParts(rope, center, width) {
+    const parts = [];
+    if (center.length < 2) {
+      return parts;
+    }
+    const d = polylinePath(center);
+    const gloss = Math.max(0, Math.min(100, Number(cableSettings.gloss) || 0)) / 100;
+
+    const stroke = (color, w, transform, opacity) =>
+      svgNode('path', {
+        d,
+        fill: 'none',
+        stroke: color,
+        'stroke-width': w,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        ...(transform ? { transform } : {}),
+        ...(opacity === undefined ? {} : { opacity: String(opacity) }),
+      });
+
+    // 圆柱本体
+    parts.push(stroke(rope.color, width));
+    // 下缘暗边：往右下偏，制造厚度
+    parts.push(
+      stroke(
+        `rgba(0, 0, 0, ${(0.2 + gloss * 0.2).toFixed(2)})`,
+        width * 0.55,
+        `translate(${(width * 0.16).toFixed(2)} ${(width * 0.22).toFixed(2)})`,
+      ),
+    );
+    // 上部亮面
+    parts.push(
+      stroke(
+        `rgba(255, 255, 255, ${(0.18 + gloss * 0.32).toFixed(2)})`,
+        width * 0.48,
+        `translate(${(-width * 0.12).toFixed(2)} ${(-width * 0.2).toFixed(2)})`,
+      ),
+    );
+    // 高光细线（塑料外皮的那条反光）
+    parts.push(
+      stroke(
+        `rgba(255, 255, 255, ${(0.3 + gloss * 0.5).toFixed(2)})`,
+        Math.max(0.6, width * 0.12),
+        `translate(${(-width * 0.16).toFixed(2)} ${(-width * 0.3).toFixed(2)})`,
+      ),
+    );
+    // 辅色走线，贴着下半侧
+    parts.push(
+      stroke(rope.accent, Math.max(0.8, width * 0.14), `translate(0 ${(width * 0.1).toFixed(2)})`, 0.95),
+    );
+    return parts;
+  }
+
+  /** 双绞线：两股线交缠，外面罩一层半透明护套 */
+  function twistedParts(rope, center, width) {
+    const parts = [];
+    if (center.length < 2) {
+      return parts;
+    }
+    const d = polylinePath(center);
+    const pitch = Math.max(0, Math.min(100, Number(twistedSettings.pitch) || 0)) / 100;
+    const frame = ropeFrame(center);
+    // 缠得紧一点：同样长度下圈数更多
+    const turns = Math.max(2, (frame.total / 170) * (0.9 + pitch * 2.8));
+    const amp = width * 0.3;
+    const strandWidth = Math.max(1, width * 0.34);
+
+    const strandA = [];
+    const strandB = [];
+    for (let i = 0; i < center.length; i += 1) {
+      const n = frame.normals[i];
+      const phase = (frame.dist[i] / frame.total) * Math.PI * 2 * turns;
+      const offset = Math.sin(phase) * amp;
+      strandA.push({ x: center[i].x + n.x * offset, y: center[i].y + n.y * offset });
+      strandB.push({ x: center[i].x - n.x * offset, y: center[i].y - n.y * offset });
+    }
+
+    const strokeOf = (points, color, w) =>
+      svgNode('path', {
+        d: polylinePath(points),
+        fill: 'none',
+        stroke: color,
+        'stroke-width': w,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      });
+
+    /*
+     * 分段交替绘制：每段里"后画的那股"显在上面。
+     * 段与段之间交换上下顺序，看上去才是互相缠绕，
+     * 而不是一条永远压着另一条。
+     */
+    const segments = Math.max(4, Math.round(turns * 2));
+    for (let seg = 0; seg < segments; seg += 1) {
+      const start = Math.floor(((center.length - 1) * seg) / segments);
+      const end = Math.min(
+        center.length,
+        Math.floor(((center.length - 1) * (seg + 1)) / segments) + 2,
+      );
+      // 颜色是固定的：A 永远是主色、B 永远是辅色；
+      // 只有「谁后画」在交替，这样上层在换，但每根线自身不是拼接的
+      if (seg % 2 === 0) {
+        parts.push(strokeOf(strandA.slice(start, end), rope.color, strandWidth));
+        parts.push(strokeOf(strandB.slice(start, end), rope.accent, strandWidth));
+      } else {
+        parts.push(strokeOf(strandB.slice(start, end), rope.accent, strandWidth));
+        parts.push(strokeOf(strandA.slice(start, end), rope.color, strandWidth));
+      }
+    }
+
+    // 护套叠在线的外面：暗边 + 半透明管壁 + 一条高光
+    parts.push(
+      svgNode('path', {
+        d,
+        fill: 'none',
+        stroke: 'rgba(16, 20, 28, 0.18)',
+        'stroke-width': width,
+        'stroke-linecap': 'round',
+      }),
+    );
+    parts.push(
+      svgNode('path', {
+        d,
+        fill: 'none',
+        stroke: 'rgba(255, 255, 255, 0.13)',
+        'stroke-width': width * 0.82,
+        'stroke-linecap': 'round',
+      }),
+    );
+    parts.push(
+      svgNode('path', {
+        d,
+        fill: 'none',
+        stroke: 'rgba(255, 255, 255, 0.3)',
+        'stroke-width': Math.max(0.6, width * 0.11),
+        'stroke-linecap': 'round',
+        transform: `translate(0 ${(-width * 0.28).toFixed(2)})`,
+      }),
+    );
+    return parts;
+  }
+
+  /** 彩带：金属光泽的宽条 + 细碎反光 + 辅色带缠绕 */
+  function tapeParts(rope, center, width) {
+    const parts = [];
+    if (center.length < 2) {
+      return parts;
+    }
+    const gloss = Math.max(0, Math.min(100, Number(tapeSettings.gloss) || 0)) / 100;
+    const frame = ropeFrame(center);
+    const half = width / 2;
+
+    const left = [];
+    const right = [];
+    for (let i = 0; i < center.length; i += 1) {
+      const n = frame.normals[i];
+      left.push({ x: center[i].x + n.x * half, y: center[i].y + n.y * half });
+      right.push({ x: center[i].x - n.x * half, y: center[i].y - n.y * half });
+    }
+    // 左边界正向 + 右边界反向，闭合才是一条带子（正向拼会自交成一个弓形）
+    const band =
+      polylinePath(left) +
+      polylinePath(right.slice().reverse()).replace(/^M/, 'L') +
+      'Z';
+
+    parts.push(svgNode('path', { d: band, fill: rope.color, stroke: 'none' }));
+
+    // 上下边缘各压一条暗边，带子才有厚度
+    parts.push(
+      svgNode('path', {
+        d: polylinePath(left),
+        fill: 'none',
+        stroke: 'rgba(0, 0, 0, 0.22)',
+        'stroke-width': Math.max(0.6, width * 0.08),
+        'stroke-linecap': 'round',
+      }),
+    );
+    parts.push(
+      svgNode('path', {
+        d: polylinePath(right),
+        fill: 'none',
+        stroke: 'rgba(0, 0, 0, 0.18)',
+        'stroke-width': Math.max(0.6, width * 0.08),
+        'stroke-linecap': 'round',
+      }),
+    );
+
+    /*
+     * 细碎反光：一小片一小片的四边形碎屑（金箔那种）。
+     * 亮片用白色低透明度，暗片用黑色，交错分布；
+     * 位置用下标做伪随机，保证每次渲染都落在同一处。
+     */
+    const flakes = Math.max(10, Math.round(center.length / 3));
+    for (let k = 0; k < flakes; k += 1) {
+      const i = Math.floor(((k + 0.5) / flakes) * (center.length - 1));
+      const n = frame.normals[i];
+      const t = { x: -n.y, y: n.x };
+      const noise = Math.abs(Math.sin(i * 12.9898 + k * 78.233));
+      const noise2 = Math.abs(Math.sin(i * 45.11 + k * 13.7));
+
+      const along = (noise2 - 0.5) * width * 0.9;
+      const across = (noise - 0.5) * half * 1.1;
+      const base = {
+        x: center[i].x + n.x * across + t.x * along,
+        y: center[i].y + n.y * across + t.y * along,
+      };
+      const size = width * (0.16 + noise2 * 0.2);
+
+      const quad = [
+        { x: base.x - t.x * size * 0.75 - n.x * size * 0.4, y: base.y - t.y * size * 0.75 - n.y * size * 0.4 },
+        { x: base.x + t.x * size * 0.9 - n.x * size * 0.3, y: base.y + t.y * size * 0.9 - n.y * size * 0.3 },
+        { x: base.x + t.x * size * 0.55 + n.x * size * 0.42, y: base.y + t.y * size * 0.55 + n.y * size * 0.42 },
+        { x: base.x - t.x * size * 0.6 + n.x * size * 0.36, y: base.y - t.y * size * 0.6 + n.y * size * 0.36 },
+      ];
+      const points = quad.map((point) => `${num(point.x)} ${num(point.y)}`).join('L');
+      const bright = noise > 0.35;
+      parts.push(
+        svgNode('path', {
+          d: `M${points}Z`,
+          fill: bright
+            ? `rgba(255, 255, 255, ${(0.12 + gloss * 0.5 * noise).toFixed(2)})`
+            : `rgba(0, 0, 0, ${(0.1 + 0.14 * noise).toFixed(2)})`,
+          stroke: 'none',
+        }),
+      );
+    }
+
+    // 辅色缠绕：沿带子走一条正弦曲线
+    const turns = Math.max(1, frame.total / 90);
+    const wrap = [];
+    for (let i = 0; i < center.length; i += 1) {
+      const n = frame.normals[i];
+      const phase = (frame.dist[i] / frame.total) * Math.PI * 2 * turns;
+      const offset = Math.cos(phase) * half * 0.92;
+      wrap.push({ x: center[i].x + n.x * offset, y: center[i].y + n.y * offset });
+    }
+    parts.push(
+      svgNode('path', {
+        d: polylinePath(wrap),
+        fill: 'none',
+        stroke: rope.accent,
+        'stroke-width': Math.max(0.8, width * 0.17),
+        'stroke-linecap': 'round',
+        opacity: '0.92',
+      }),
+    );
+    return parts;
+  }
+
+  /**
+   * 七种简单线：
+   *   单色族（line / dash / double）直接用描边，虚线用 stroke-dasharray；
+   *   双色族（duoXxx）沿曲线切段，一段段填色，才做得出"平行四边形"的倾斜。
+   */
+  function simpleLineParts(rope, center, width) {
+    const parts = [];
+    if (center.length < 2) {
+      return parts;
+    }
+    const style = rope.style;
+    const duo = style.startsWith('duo');
+    const dashed = style === 'dash' || style === 'duoDash' || style === 'duoDoubleDash';
+    const double = style === 'double' || style === 'duoDouble' || style === 'duoDoubleDash';
+    const frame = ropeFrame(center);
+
+    const offsetPoints = (offset) =>
+      center.map((point, index) => ({
+        x: point.x + frame.normals[index].x * offset,
+        y: point.y + frame.normals[index].y * offset,
+      }));
+
+    if (!duo) {
+      const dash = Math.max(0, Math.min(100, Number(lineSettings.dash) || 0)) / 100;
+      const dashLength = 4 + dash * 42;
+      const dashArray = dashed ? `${num(dashLength)} ${num(dashLength * 0.8)}` : '';
+      const strokeWidth = double ? Math.max(1, width * 0.3) : width;
+      const offsets = double ? [width * 0.26, -width * 0.26] : [0];
+
+      for (const offset of offsets) {
+        parts.push(
+          svgNode('path', {
+            d: polylinePath(offsetPoints(offset)),
+            fill: 'none',
+            stroke: rope.color,
+            'stroke-width': strokeWidth,
+            // 虚线用平头：圆头会让每段看起来像胶囊
+            'stroke-linecap': dashed ? 'butt' : 'round',
+            ...(dashArray ? { 'stroke-dasharray': dashArray } : {}),
+          }),
+        );
+      }
+      return parts;
+    }
+
+    // 双色族：按弧长切成等长的段，交替填主色 / 辅色
+    const periodRaw = Math.max(0, Math.min(100, Number(duoSettings.period) || 0)) / 100;
+    const slantRaw = Math.max(0, Math.min(100, Number(duoSettings.slant) || 0)) / 100;
+    const segmentLength = 12 + periodRaw * 76;
+    const count = Math.max(2, Math.round(frame.total / segmentLength));
+    const slash = slantRaw * width * 1.1;
+    const dash = Math.max(0, Math.min(100, Number(lineSettings.dash) || 0)) / 100;
+    const fillRatio = 0.4 + dash * 0.5;
+
+    const rows = double ? [width * 0.3, -width * 0.3] : [0];
+    const halfWidth = double ? width * 0.16 : width / 2;
+
+    for (const rowOffset of rows) {
+      for (let index = 0; index < count; index += 1) {
+        const from = Math.round((index / count) * (center.length - 1));
+        const to = Math.round(((index + 1) / count) * (center.length - 1));
+        if (to <= from) {
+          continue;
+        }
+        const end = dashed ? from + Math.max(1, Math.round((to - from) * fillRatio)) : to;
+        const clampedEnd = Math.min(end, to);
+
+        const base = (pointIndex) => ({
+          x: center[pointIndex].x + frame.normals[pointIndex].x * rowOffset,
+          y: center[pointIndex].y + frame.normals[pointIndex].y * rowOffset,
+        });
+        const start = base(from);
+        const stop = base(clampedEnd);
+        const n0 = frame.normals[from];
+        const n1 = frame.normals[clampedEnd];
+        const t0 = { x: -n0.y, y: n0.x };
+        const t1 = { x: -n1.y, y: n1.x };
+        /*
+         * 斜截面：每条切分边的"上角前移、下角后移"，切分线就不再垂直于绳子。
+         * 起边与终边用同样的斜法，相邻两段共用同一条切口，拼起来无缝。
+         */
+        const quad = [
+          { x: start.x + n0.x * halfWidth + t0.x * slash, y: start.y + n0.y * halfWidth + t0.y * slash },
+          { x: start.x - n0.x * halfWidth - t0.x * slash, y: start.y - n0.y * halfWidth - t0.y * slash },
+          { x: stop.x - n1.x * halfWidth - t1.x * slash, y: stop.y - n1.y * halfWidth - t1.y * slash },
+          { x: stop.x + n1.x * halfWidth + t1.x * slash, y: stop.y + n1.y * halfWidth + t1.y * slash },
+        ];
+
+        parts.push(
+          svgNode('path', {
+            d: `M${quad.map((point) => `${num(point.x)} ${num(point.y)}`).join('L')}Z`,
+            fill: index % 2 === 0 ? rope.color : rope.accent,
+            stroke: 'none',
+          }),
+        );
+      }
+    }
+    return parts;
+  }
+
   function chainParts(rope, center, width, shadowOn) {
     const parts = [];
     const count = center.length;
@@ -3200,6 +3623,45 @@
         shadow: payload.chain.shadow !== 'none',
       };
     }
+    if (payload.cable) {
+      cableSettings = {
+        curve: payload.cable.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.cable.sag) ? payload.cable.sag : cableSettings.sag,
+        gloss: Number.isFinite(payload.cable.gloss) ? payload.cable.gloss : cableSettings.gloss,
+        shadow: payload.cable.shadow !== 'none',
+      };
+    }
+    if (payload.twisted) {
+      twistedSettings = {
+        curve: payload.twisted.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.twisted.sag) ? payload.twisted.sag : twistedSettings.sag,
+        pitch: Number.isFinite(payload.twisted.pitch) ? payload.twisted.pitch : twistedSettings.pitch,
+        shadow: payload.twisted.shadow !== 'none',
+      };
+    }
+    if (payload.line) {
+      lineSettings = {
+        curve: payload.line.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.line.sag) ? payload.line.sag : lineSettings.sag,
+        dash: Number.isFinite(payload.line.dash) ? payload.line.dash : lineSettings.dash,
+      };
+    }
+    if (payload.duo) {
+      duoSettings = {
+        curve: payload.duo.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.duo.sag) ? payload.duo.sag : duoSettings.sag,
+        period: Number.isFinite(payload.duo.period) ? payload.duo.period : duoSettings.period,
+        slant: Number.isFinite(payload.duo.slant) ? payload.duo.slant : duoSettings.slant,
+      };
+    }
+    if (payload.tape) {
+      tapeSettings = {
+        curve: payload.tape.curve === 'parabola' ? 'parabola' : 'catenary',
+        sag: Number.isFinite(payload.tape.sag) ? payload.tape.sag : tapeSettings.sag,
+        gloss: Number.isFinite(payload.tape.gloss) ? payload.tape.gloss : tapeSettings.gloss,
+        shadow: payload.tape.shadow !== 'none',
+      };
+    }
     renderNotes(board.notes, payload.decoration ?? []);
     renderPins(board.pins ?? []);
     // 绳子要在便签之后画：它需要读便签上的钉子位置
@@ -3904,6 +4366,69 @@
     });
   }
 
+  // ---------- 绳子编辑 ----------
+
+  /** 正在编辑的绳子 id */
+  let ropeDialogTarget = null;
+  /** 绳子的双击判定 */
+  let lastRopeClick = null;
+
+  /** 绳子的单击/双击判定：320ms 内点同一条两次就打开编辑窗口 */
+  function handleRopeClick(ropeEl) {
+    const id = ropeEl.dataset?.id ?? ropeEl.getAttribute?.('data-id') ?? '';
+    if (!id) {
+      return;
+    }
+    const now = performance.now();
+    if (lastRopeClick && lastRopeClick.id === id && now - lastRopeClick.at < 320) {
+      lastRopeClick = null;
+      openRopeDialog(id);
+      return;
+    }
+    lastRopeClick = { id, at: now };
+  }
+
+  function openRopeDialog(ropeId) {
+    const rope = (lastBoard?.ropes ?? []).find((item) => item.id === ropeId);
+    if (!rope) {
+      return;
+    }
+    ropeDialogTarget = ropeId;
+    ropeDialogColorEl.value = rope.color;
+    ropeDialogAccentEl.value = rope.accent;
+    ropeDialogStyleEl.value = rope.style;
+    ropeDialogWidthEl.value = String(rope.width);
+    if (ropeDialogWidthValueEl) {
+      ropeDialogWidthValueEl.textContent = String(rope.width);
+    }
+    ropeDialogHeadEl.value = rope.head ?? 'none';
+    ropeDialogTailEl.value = rope.tail ?? 'none';
+    ropeDialogEl.hidden = false;
+  }
+
+  function closeRopeDialog() {
+    ropeDialogEl.hidden = true;
+    ropeDialogTarget = null;
+  }
+
+  function saveRopeDialog() {
+    const id = ropeDialogTarget;
+    closeRopeDialog();
+    if (!id) {
+      return;
+    }
+    vscode.postMessage({
+      type: 'setRope',
+      id,
+      color: ropeDialogColorEl.value,
+      accent: ropeDialogAccentEl.value,
+      style: ropeDialogStyleEl.value,
+      width: Number(ropeDialogWidthEl.value),
+      head: ropeDialogHeadEl.value,
+      tail: ropeDialogTailEl.value,
+    });
+  }
+
   /** 创建一行标签编辑控件：拖拽把手 + 文本框 + 方位切换 + 颜色 + 删除 */
   function makeTagRow(tag, index) {
     const row = document.createElement('div');
@@ -4252,6 +4777,16 @@
   tagDialogCancelEl?.addEventListener('click', () => closeTagDialog());
   tagDialogSaveEl?.addEventListener('click', () => saveTagDialog());
 
+  // 绳子编辑弹窗
+  ropeDialogBackdropEl?.addEventListener('click', () => closeRopeDialog());
+  ropeDialogCancelEl?.addEventListener('click', () => closeRopeDialog());
+  ropeDialogSaveEl?.addEventListener('click', () => saveRopeDialog());
+  ropeDialogWidthEl?.addEventListener('input', () => {
+    if (ropeDialogWidthValueEl) {
+      ropeDialogWidthValueEl.textContent = String(ropeDialogWidthEl.value);
+    }
+  });
+
   // 进入 / 退出标签编辑（同一个弹窗内的视图切换）
   dialogTagsEditEl?.addEventListener('click', () => openTagEditor());
   tagEditorBackEl?.addEventListener('click', () => closeTagEditor());
@@ -4316,6 +4851,13 @@
     if (tagDialogEl && !tagDialogEl.hidden) {
       event.preventDefault();
       closeTagDialog();
+      return;
+    }
+
+    // 绳子编辑弹窗
+    if (ropeDialogEl && !ropeDialogEl.hidden) {
+      event.preventDefault();
+      closeRopeDialog();
       return;
     }
 
@@ -4695,6 +5237,8 @@
     };
 
     if (ropeEl) {
+      // 记下来：松手时用它做单击/双击判定（指针捕获后 click 拿不到目标）
+      drag.ropeEl = ropeEl;
       const ropeId = idOf(ropeEl);
       if (additive) {
         toggleSelected(ropeId);
@@ -4855,7 +5399,7 @@
       updateDragGeometry();
     }
 
-    const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl } = drag;
+    const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl, ropeEl } = drag;
     // 松手回弹：先排好队，等整板重渲染时给新元素套上
     if (kind === 'drag' && moved >= MOVE_SLOP && group && group.length > 0) {
       queueSettle(group, vx ?? 0, vy ?? 0, drag.sway ?? 0);
@@ -4889,8 +5433,20 @@
       noteEl.classList.remove('is-dragging');
     }
 
+    /*
+     * 绳子：单击/双击判定放在这里而不是 click 事件里。
+     * pointerdown 时 viewport 抢了指针捕获，后面的 click 目标会变成 #viewport，
+     * 靠 event.target.closest('.rope') 是拿不到绳子的。
+     */
+    if (kind === 'rope') {
+      if (moved < CLICK_SLOP && ropeEl) {
+        handleRopeClick(ropeEl);
+      }
+      return;
+    }
+
     // 框选：选中态在拖动过程中就实时更新了，抬手时不用再做别的
-    if (kind === 'marquee' || kind === 'pan' || kind === 'rope') {
+    if (kind === 'marquee' || kind === 'pan') {
       return;
     }
 
@@ -4990,6 +5546,9 @@
       }
       return;
     }
+
+    // 绳子的单击/双击在 endDrag 里判定：pointerdown 抢了指针捕获，
+    // 这里的 event.target 会变成 #viewport，拿不到绳子。
 
     // 附属标签：单击聚焦，双击打开它自己的小弹窗
     const tagStrip = event.target?.closest?.('.note__tag');

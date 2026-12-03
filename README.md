@@ -123,6 +123,11 @@
 | `nickelCodeNotes.chain.curve` | `catenary` 悬链线 / `parabola` 抛物线（锁链下垂形状） | `catenary` |
 | `nickelCodeNotes.chain.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.chain.shadow` | `none` 无 / `drop` 有（`feDropShadow` 按环轮廓） | `drop` |
+| `nickelCodeNotes.cable.curve` / `.sag` / `.gloss` / `.shadow` | 线缆：下垂曲线 / 下垂程度 / 表面光泽 / 阴影 | `catenary` / `45` / `55` / `soft` |
+| `nickelCodeNotes.twisted.curve` / `.sag` / `.pitch` / `.shadow` | 双绞线：下垂曲线 / 下垂程度 / 缠绕密度 / 阴影 | `catenary` / `45` / `55` / `soft` |
+| `nickelCodeNotes.tape.curve` / `.sag` / `.gloss` / `.shadow` | 彩带：下垂曲线 / 下垂程度 / 金属光泽 / 阴影 | `catenary` / `45` / `55` / `soft` |
+| `nickelCodeNotes.line.curve / .sag / .dash` | 简单线（单色）：下垂曲线 / 下垂程度 / 虚线疏密 | `catenary / 45 / 45` |
+| `nickelCodeNotes.duo.curve / .sag / .period / .slant` | 双色线：下垂曲线 / 下垂程度 / 交替周期 / 分段倾斜 | `catenary / 45 / 45 / 0` |
 | `nickelCodeNotes.<kind>.paper` | `note` 便签 / `photo` 相纸 / `plastic` 塑料卡 / `binder` 活页纸 / `tear` 记事本页（`<kind>` = `note` / `table` / `photo` / `todo`） | 普通、表格、待办 `note`，图片 `photo` |
 | `nickelCodeNotes.<kind>.pin` | `none` / `tape` / `magnet` / `pin` / `thumbtack` / `ring` | 普通与表格 `pin`，图片 `tape` |
 | `nickelCodeNotes.<kind>.pos` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
@@ -274,6 +279,10 @@
 - 纸张决定纸面纹理与内容排布（`note--paper-*`），图钉决定顶部的装饰（`note--pin-*`），两者互不影响；
 - 三种便签各有**独立的一组**：纸张、图钉、图钉位置、阴影、倾斜、压痕、字体；表格/图片的尺寸也各自归组，只有 `note.textOffset`（文字下移）三种共用；
 - 活页纸的孔用**单层** `mask`（每 34px 一个径向渐变）挖穿纸面，撕缝画在 `::after` 上；记事本页的撕边用 `::before` 上的 `clip-path`。两者都只作用于纸面这一层，**图钉不会被裁掉**；
+
+### 编辑绳子
+
+双击任意一条绳子会打开「编辑绳子」窗口：主色、辅色、类型（编织麻绳 / 条带 / 锁链 / 线缆 / 双绞线 / 彩带 / 七种简单线）、粗细。窗口里还有**绳头**、**绳尾**两个下拉，目前都只有「无」——这是给以后的「无缝变箭头」预留的位置，数据层对应 `head` / `tail` 字段（取值为 `none` 时不写进文件）。
 
 ### 表格便签
 

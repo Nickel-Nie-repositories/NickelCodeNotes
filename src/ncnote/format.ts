@@ -88,7 +88,20 @@ export interface BoardPin {
   y: number;
 }
 
-export type RopeStyle = 'braid' | 'ribbon' | 'chain';
+export type RopeStyle =
+  | 'braid'
+  | 'ribbon'
+  | 'chain'
+  | 'cable'
+  | 'twisted'
+  | 'tape'
+  | 'line'
+  | 'dash'
+  | 'double'
+  | 'duoLine'
+  | 'duoDash'
+  | 'duoDouble'
+  | 'duoDoubleDash';
 
 /**
  * 绳子的一端：必须挂在图钉上。
@@ -100,6 +113,11 @@ export interface RopeAnchor {
   id: string;
 }
 
+/** 绳子端点的样子：目前只有「无」，预留给以后的箭头 */
+export type RopeEnd = 'none';
+
+export const ROPE_ENDS: readonly RopeEnd[] = ['none'];
+
 export interface BoardRope {
   id: string;
   from: RopeAnchor;
@@ -109,6 +127,9 @@ export interface BoardRope {
   color: string;
   accent: string;
   width: number;
+  /** 绳头 / 绳尾：预留给「无缝变箭头」，现在只支持 none */
+  head: RopeEnd;
+  tail: RopeEnd;
 }
 
 /** 图标里的一个纯几何元素 */
@@ -201,7 +222,21 @@ export const MAX_ZOOM = 8;
 export const MAX_NOTES = 2000;
 export const MAX_PINS = 2000;
 export const MAX_ROPES = 1000;
-export const ROPE_STYLES: readonly RopeStyle[] = ['braid', 'ribbon', 'chain'];
+export const ROPE_STYLES: readonly RopeStyle[] = [
+  'braid',
+  'ribbon',
+  'chain',
+  'cable',
+  'twisted',
+  'tape',
+  'line',
+  'dash',
+  'double',
+  'duoLine',
+  'duoDash',
+  'duoDouble',
+  'duoDoubleDash',
+];
 /** 绳子缺省值：外观面板里「绳子（默认）」的默认值与此保持一致 */
 export const DEFAULT_ROPE_STYLE: RopeStyle = 'braid';
 export const DEFAULT_ROPE_COLOR = '#b98b5e';
@@ -295,7 +330,12 @@ export function serializeBoard(board: Board): string {
     output.pins = board.pins;
   }
   if (board.ropes.length > 0) {
-    output.ropes = board.ropes;
+    // 绳头/绳尾是预留字段：没有实际形状（none）时不写进文件
+    output.ropes = board.ropes.map((rope) => ({
+      ...rope,
+      ...(rope.head === 'none' ? { head: undefined } : {}),
+      ...(rope.tail === 'none' ? { tail: undefined } : {}),
+    }));
   }
   // 只有用户自定义图标才写进文件；内置图标不占体积
   if (Object.keys(board.icons).length > 0) {
@@ -734,6 +774,8 @@ function parseRope(value: unknown, index: number, warnings: string[]): BoardRope
     to,
     style,
     color: typeof value.color === 'string' && value.color ? value.color : DEFAULT_ROPE_COLOR,
+    head: ROPE_ENDS.includes(value.head as RopeEnd) ? (value.head as RopeEnd) : 'none',
+    tail: ROPE_ENDS.includes(value.tail as RopeEnd) ? (value.tail as RopeEnd) : 'none',
     accent: typeof value.accent === 'string' && value.accent ? value.accent : DEFAULT_ROPE_ACCENT,
     width,
   };

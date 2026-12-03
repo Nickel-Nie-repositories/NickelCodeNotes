@@ -1,6 +1,24 @@
 import * as vscode from 'vscode';
-import { boardBackground, noteStyles, noteVars, readAppearance, titleStyle } from './appearance';
-import { parseBoard, serializeBoard, upsertRope, type BoardIcon } from './format';
+import {
+  boardBackground,
+  noteStyles,
+  noteVars,
+  readAppearance,
+  ropeStyleOptions,
+  titleStyle,
+} from './appearance';
+import {
+  MAX_ROPE_WIDTH,
+  MIN_ROPE_WIDTH,
+  ROPE_ENDS,
+  ROPE_STYLES,
+  parseBoard,
+  serializeBoard,
+  upsertRope,
+  type BoardIcon,
+  type RopeEnd,
+  type RopeStyle,
+} from './format';
 import { loadIcons } from './icons';
 import { sampleBoard } from './sample';
 import { TextDocumentBoardStore } from './store';
@@ -172,6 +190,58 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         <button id="tag-dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
       </div>
     </div>
+  </div>
+
+  <!-- 绳子编辑：样式、主辅色、粗细、绳头/绳尾 -->
+  <div id="rope-dialog" class="dialog" hidden>
+    <div id="rope-dialog-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="rope-dialog-title">
+      <h2 id="rope-dialog-title" class="dialog__title">编辑绳子</h2>
+
+      <label class="dialog__field">
+        <span class="dialog__label">主色</span>
+        <input id="rope-dialog-color" class="dialog__color" type="color" />
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">辅色</span>
+        <input id="rope-dialog-accent" class="dialog__color" type="color" />
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">类型</span>
+        <select id="rope-dialog-style" class="dialog__input">
+          ${ropeStyleOptions()
+            .map((option) => `<option value="${option.value}">${option.label}</option>`)
+            .join('\n          ')}
+        </select>
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">粗细</span>
+        <input id="rope-dialog-width" class="dialog__range" type="range" min="1" max="40" step="1" />
+        <span id="rope-dialog-width-value" class="dialog__hint">5</span>
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">绳头</span>
+        <select id="rope-dialog-head" class="dialog__input">
+          <option value="none">无</option>
+        </select>
+      </label>
+
+      <label class="dialog__field">
+        <span class="dialog__label">绳尾</span>
+        <select id="rope-dialog-tail" class="dialog__input">
+          <option value="none">无</option>
+        </select>
+      </label>
+
+      <div class="dialog__actions">
+        <button id="rope-dialog-cancel" class="dialog__button" type="button">取消</button>
+        <button id="rope-dialog-save" class="dialog__button dialog__button--primary" type="button">提交</button>
+      </div>
+    </div>
   </div>`,
     });
 
@@ -245,6 +315,35 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             sag: appearance.chainSag,
             shadow: appearance.chainShadow,
           },
+          cable: {
+            curve: appearance.cableCurve,
+            sag: appearance.cableSag,
+            gloss: appearance.cableGloss,
+            shadow: appearance.cableShadow,
+          },
+          twisted: {
+            curve: appearance.twistedCurve,
+            sag: appearance.twistedSag,
+            pitch: appearance.twistedPitch,
+            shadow: appearance.twistedShadow,
+          },
+          tape: {
+            curve: appearance.tapeCurve,
+            sag: appearance.tapeSag,
+            gloss: appearance.tapeGloss,
+            shadow: appearance.tapeShadow,
+          },
+          line: {
+            curve: appearance.lineCurve,
+            sag: appearance.lineSag,
+            dash: appearance.lineDash,
+          },
+          duo: {
+            curve: appearance.duoCurve,
+            sag: appearance.duoSag,
+            period: appearance.duoPeriod,
+            slant: appearance.duoSlant,
+          },
           board: result.board,
           warnings: result.warnings,
           error: undefined,
@@ -294,6 +393,35 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             curve: appearance.chainCurve,
             sag: appearance.chainSag,
             shadow: appearance.chainShadow,
+          },
+          cable: {
+            curve: appearance.cableCurve,
+            sag: appearance.cableSag,
+            gloss: appearance.cableGloss,
+            shadow: appearance.cableShadow,
+          },
+          twisted: {
+            curve: appearance.twistedCurve,
+            sag: appearance.twistedSag,
+            pitch: appearance.twistedPitch,
+            shadow: appearance.twistedShadow,
+          },
+          tape: {
+            curve: appearance.tapeCurve,
+            sag: appearance.tapeSag,
+            gloss: appearance.tapeGloss,
+            shadow: appearance.tapeShadow,
+          },
+          line: {
+            curve: appearance.lineCurve,
+            sag: appearance.lineSag,
+            dash: appearance.lineDash,
+          },
+          duo: {
+            curve: appearance.duoCurve,
+            sag: appearance.duoSag,
+            period: appearance.duoPeriod,
+            slant: appearance.duoSlant,
           },
           board: undefined,
           warnings: [],
@@ -397,6 +525,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 标题栏右键：跳到 VS Code 里本扩展的设置页
         if (message?.type === 'openSettings') {
           void openSettings(this.context.extension.id);
+          return;
+        }
+
+        // 绳子编辑：样式、主辅色、粗细、绳头/绳尾
+        if (message?.type === 'setRope') {
+          void setRope(document, message);
           return;
         }
 
@@ -652,6 +786,81 @@ async function setTag(
   await new TextDocumentBoardStore(document).write(
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑标签',
+  );
+}
+
+/** 编辑一条绳子：只允许白名单里的样式与合法颜色 */
+async function setRope(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
+  const id = message.id;
+  if (typeof id !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+
+  const record = raw as { ropes?: unknown };
+  if (!Array.isArray(record.ropes)) {
+    return;
+  }
+
+  const rope = record.ropes.find(
+    (candidate): candidate is Record<string, unknown> =>
+      candidate !== null && typeof candidate === 'object' && (candidate as { id?: unknown }).id === id,
+  );
+  if (!rope) {
+    return;
+  }
+
+  let changed = false;
+  const hex = /^#[0-9a-f]{6}$/i;
+
+  if (typeof message.color === 'string' && hex.test(message.color)) {
+    const next = message.color.toLowerCase();
+    if (rope.color !== next) {
+      rope.color = next;
+      changed = true;
+    }
+  }
+  if (typeof message.accent === 'string' && hex.test(message.accent)) {
+    const next = message.accent.toLowerCase();
+    if (rope.accent !== next) {
+      rope.accent = next;
+      changed = true;
+    }
+  }
+  if (typeof message.style === 'string' && ROPE_STYLES.includes(message.style as RopeStyle)) {
+    if (rope.style !== message.style) {
+      rope.style = message.style;
+      changed = true;
+    }
+  }
+  if (typeof message.width === 'number' && Number.isFinite(message.width)) {
+    const next = Math.round(Math.min(MAX_ROPE_WIDTH, Math.max(MIN_ROPE_WIDTH, message.width)));
+    if (rope.width !== next) {
+      rope.width = next;
+      changed = true;
+    }
+  }
+  for (const end of ['head', 'tail'] as const) {
+    const value = message[end];
+    if (typeof value === 'string' && ROPE_ENDS.includes(value as RopeEnd) && rope[end] !== value) {
+      rope[end] = value;
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return;
+  }
+
+  await new TextDocumentBoardStore(document).write(
+    `${JSON.stringify(raw, null, 2)}\n`,
+    '编辑绳子',
   );
 }
 

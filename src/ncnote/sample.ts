@@ -80,6 +80,8 @@ export function sampleBoard(): Board {
         color: DEFAULT_ROPE_COLOR,
         accent: DEFAULT_ROPE_ACCENT,
         width: DEFAULT_ROPE_WIDTH,
+        head: 'none',
+        tail: 'none',
       },
     ],
     icons: {},

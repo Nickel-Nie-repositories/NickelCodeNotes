@@ -1212,6 +1212,20 @@ body {
   cursor: pointer;
 }
 
+/* 滑块（绳子粗细）与旁边的数值 */
+.dialog__range {
+  flex: 1;
+  min-width: 120px;
+  accent-color: var(--vscode-focusBorder, #007acc);
+}
+
+.dialog__hint {
+  min-width: 2.5em;
+  text-align: right;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
 /* 左右两条边是横条：长边水平；下边是竖条：长边垂直 */
 .note__tag--left,
 .note__tag--right {

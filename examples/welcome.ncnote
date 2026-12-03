@@ -34,8 +34,8 @@
     },
     {
       "id": "45851007-36c1-4516-84e0-bbeb8ff07e5a",
-      "x": -184.6,
-      "y": 213.4,
+      "x": -152.3,
+      "y": 174.8,
       "w": 260,
       "color": "green",
       "text": "现在还只是「只读渲染」：\n不能拖动、不能编辑、\n也没有缩放和平移。\n这些会在后续阶段加。"
@@ -176,8 +176,8 @@
     },
     {
       "id": "910ba7df-e916-4e84-966b-e9989e6caf89",
-      "x": -479.3,
-      "y": -81.2,
+      "x": -1035.9,
+      "y": 135.2,
       "w": 220,
       "color": "yellow",
       "text": "- [ ] 第一项\n- [x] 第二项\n- [x] 第一项\n- [x] 第二项\n- [ ] 第一项\n- [x] 第二项\n- [ ] 第一项\n- [x] 第二项\n- [ ] 第一项\n- [x] 第二项\n",
@@ -210,8 +210,8 @@
     },
     {
       "id": "d50d1c96-dc24-41c5-9db9-382c829debf4",
-      "x": -93.3,
-      "y": -148.7,
+      "x": -243.4,
+      "y": -354.8,
       "w": 220,
       "color": "yellow",
       "text": "*这是一张注释便签*",
@@ -299,7 +299,9 @@
       "style": "chain",
       "color": "#b98b5e",
       "accent": "#7a5232",
-      "width": 8
+      "width": 15,
+      "head": "none",
+      "tail": "none"
     },
     {
       "id": "9992d1c7-1a30-475d-902e-a98a0407a4db",
@@ -360,6 +362,53 @@
       "color": "#dcd1c6",
       "accent": "#ff0088",
       "width": 10
+    },
+    {
+      "id": "0acb5309-8bba-4a75-a662-fc91b7120101",
+      "from": {
+        "kind": "note",
+        "id": "910ba7df-e916-4e84-966b-e9989e6caf89"
+      },
+      "to": {
+        "kind": "note",
+        "id": "d50d1c96-dc24-41c5-9db9-382c829debf4"
+      },
+      "style": "cable",
+      "color": "#dcd1c6",
+      "accent": "#ff0088",
+      "width": 13
+    },
+    {
+      "id": "b284f9a8-a3a2-474e-b9e4-72a8acf08edc",
+      "from": {
+        "kind": "note",
+        "id": "d50d1c96-dc24-41c5-9db9-382c829debf4"
+      },
+      "to": {
+        "kind": "pin",
+        "id": "643e71b3-2501-4062-8261-6a02775de3e4"
+      },
+      "style": "twisted",
+      "color": "#ffffff",
+      "accent": "#ff0088",
+      "width": 13
+    },
+    {
+      "id": "4a1db1e2-87c9-453f-b497-6913cba31881",
+      "from": {
+        "kind": "note",
+        "id": "45851007-36c1-4516-84e0-bbeb8ff07e5a"
+      },
+      "to": {
+        "kind": "note",
+        "id": "910ba7df-e916-4e84-966b-e9989e6caf89"
+      },
+      "style": "dash",
+      "color": "#ffffff",
+      "accent": "#c8ff00",
+      "width": 11,
+      "head": "none",
+      "tail": "none"
     }
   ]
 }

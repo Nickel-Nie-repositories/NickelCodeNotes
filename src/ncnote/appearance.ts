@@ -80,6 +80,25 @@ export type AppearanceKey =
   | 'chainCurve'
   | 'chainSag'
   | 'chainShadow'
+  | 'cableCurve'
+  | 'cableSag'
+  | 'cableGloss'
+  | 'cableShadow'
+  | 'twistedCurve'
+  | 'twistedSag'
+  | 'twistedPitch'
+  | 'twistedShadow'
+  | 'tapeCurve'
+  | 'tapeSag'
+  | 'tapeGloss'
+  | 'tapeShadow'
+  | 'lineCurve'
+  | 'lineSag'
+  | 'lineDash'
+  | 'duoCurve'
+  | 'duoSag'
+  | 'duoPeriod'
+  | 'duoSlant'
   | 'tagLength'
   | 'tagThickness'
   | 'tagGap'
@@ -621,6 +640,16 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'braid', label: '编织麻绳', hint: '两色斜纹交替，像麻绳' },
       { value: 'ribbon', label: '条带', hint: '一条实心带子，边缘有明暗' },
       { value: 'chain', label: '锁链', hint: '一节一节的链环' },
+      { value: 'cable', label: '线缆', hint: '光滑圆柱，辅色在表面走一条线' },
+      { value: 'twisted', label: '双绞线', hint: '半透明外壳里两股线缠绕' },
+      { value: 'tape', label: '彩带', hint: '金属光泽的宽条，辅色带缠绕' },
+      { value: 'line', label: '线（实线）', hint: '纯主色的一条实线' },
+      { value: 'dash', label: '线（虚线）', hint: '纯主色，按疏密断开' },
+      { value: 'double', label: '线（双线）', hint: '两条平行的主色线' },
+      { value: 'duoLine', label: '线（双色实线）', hint: '主色与辅色一段一段交替' },
+      { value: 'duoDash', label: '线（双色虚线）', hint: '交替配色，每段再断开' },
+      { value: 'duoDouble', label: '线（双色双实线）', hint: '两条平行的双色线' },
+      { value: 'duoDoubleDash', label: '线（双色双虚线）', hint: '两条平行的双色虚线' },
     ],
   },
   {
@@ -830,6 +859,261 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'none', label: '无', hint: '不画影子' },
       { value: 'drop', label: '有', hint: '按链环轮廓投影（feDropShadow）' },
     ],
+  },
+  {
+    kind: 'select',
+    section: '线缆',
+    key: 'cableCurve',
+    prefix: 'cable',
+    config: 'cable.curve',
+    title: '下垂曲线',
+    description: '线缆中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '线缆',
+    key: 'cableSag',
+    config: 'cable.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '线缆',
+    key: 'cableGloss',
+    config: 'cable.gloss',
+    title: '表面光泽',
+    description: '圆柱面上的高光强度；越大越像塑料/橡胶外皮。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 55,
+  },
+  {
+    kind: 'select',
+    section: '线缆',
+    key: 'cableShadow',
+    prefix: 'shadow',
+    config: 'cable.shadow',
+    title: '阴影',
+    description: '线缆的投影。',
+    default: 'soft',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'soft', label: '有', hint: '偏移的柔和描边' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '双绞线',
+    key: 'twistedCurve',
+    prefix: 'twisted',
+    config: 'twisted.curve',
+    title: '下垂曲线',
+    description: '双绞线中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '双绞线',
+    key: 'twistedSag',
+    config: 'twisted.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '双绞线',
+    key: 'twistedPitch',
+    config: 'twisted.pitch',
+    title: '缠绕密度',
+    description: '两股线缠绕的圈数；越大越密。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 55,
+  },
+  {
+    kind: 'select',
+    section: '双绞线',
+    key: 'twistedShadow',
+    prefix: 'shadow',
+    config: 'twisted.shadow',
+    title: '阴影',
+    description: '双绞线的投影。',
+    default: 'soft',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'soft', label: '有', hint: '偏移的柔和描边' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '彩带',
+    key: 'tapeCurve',
+    prefix: 'tape',
+    config: 'tape.curve',
+    title: '下垂曲线',
+    description: '彩带中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '彩带',
+    key: 'tapeSag',
+    config: 'tape.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '彩带',
+    key: 'tapeGloss',
+    config: 'tape.gloss',
+    title: '金属光泽',
+    description: '带子表面的反光强度，柔过的锡箔那种不均匀的光。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 55,
+  },
+  {
+    kind: 'select',
+    section: '彩带',
+    key: 'tapeShadow',
+    prefix: 'shadow',
+    config: 'tape.shadow',
+    title: '阴影',
+    description: '彩带的投影。',
+    default: 'soft',
+    options: [
+      { value: 'none', label: '无', hint: '不画影子' },
+      { value: 'soft', label: '有', hint: '偏移的柔和描边' },
+    ],
+  },
+  {
+    kind: 'select',
+    section: '线',
+    key: 'lineCurve',
+    prefix: 'line',
+    config: 'line.curve',
+    title: '下垂曲线',
+    description: '简单线中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '线',
+    key: 'lineSag',
+    config: 'line.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '线',
+    key: 'lineDash',
+    config: 'line.dash',
+    title: '虚线疏密',
+    description: '只对虚线生效；越大每一段越长、间隔越大。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'select',
+    section: '双色线',
+    key: 'duoCurve',
+    prefix: 'duo',
+    config: 'duo.curve',
+    title: '下垂曲线',
+    description: '双色线中段下垂的数学形状。',
+    default: 'catenary',
+    options: [
+      { value: 'catenary', label: '悬链线', hint: '真实悬挂的形状' },
+      { value: 'parabola', label: '抛物线', hint: '更规整的对称下垂' },
+    ],
+  },
+  {
+    kind: 'range',
+    section: '双色线',
+    key: 'duoSag',
+    config: 'duo.sag',
+    title: '下垂程度',
+    description: '0 表示绷直不下垂。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '双色线',
+    key: 'duoPeriod',
+    config: 'duo.period',
+    title: '交替周期',
+    description: '一个主色段 + 一个辅色段有多长；越大条纹越宽。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 45,
+  },
+  {
+    kind: 'range',
+    section: '双色线',
+    key: 'duoSlant',
+    config: 'duo.slant',
+    title: '分段倾斜',
+    description: '0 = 一段段矩形拼接；越大每段越像朝前倾斜的平行四边形。',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    default: 0,
   },
   {
     kind: 'range',
@@ -1406,4 +1690,13 @@ function buildDefaults(): Appearance {
     result[control.key] = control.default;
   }
   return result;
+}
+
+/** 给绳子编辑窗口用的样式选项（顺序与面板一致） */
+export function ropeStyleOptions(): Array<{ value: string; label: string }> {
+  const control = APPEARANCE_CONTROLS.find((candidate) => candidate.key === 'ropeStyle');
+  if (!control || control.kind !== 'select') {
+    return [];
+  }
+  return control.options.map((option) => ({ value: option.value, label: option.label }));
 }
