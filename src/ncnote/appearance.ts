@@ -5,7 +5,6 @@ export type AppearanceKey =
   | 'noteTextOffset'
   | 'noteShadow'
   | 'noteRotate'
-  | 'noteFold'
   | 'notePress'
   | 'noteFontScheme'
   | 'noteTableMaxW'
@@ -16,7 +15,6 @@ export type AppearanceKey =
   | 'notePin'
   | 'tablePos'
   | 'tableShadow'
-  | 'tableFold'
   | 'tablePress'
   | 'tableFont'
   | 'tablePaper'
@@ -24,7 +22,6 @@ export type AppearanceKey =
   | 'photoPos'
   | 'photoShadow'
   | 'photoRotate'
-  | 'photoFold'
   | 'photoPress'
   | 'photoFont'
   | 'todoPaper'
@@ -32,7 +29,6 @@ export type AppearanceKey =
   | 'todoPos'
   | 'todoShadow'
   | 'todoRotate'
-  | 'todoFold'
   | 'todoPress'
   | 'todoFont'
   | 'motionLevel'
@@ -216,19 +212,6 @@ const KIND_DECORATIONS: Array<{
     ],
   },
   {
-    suffix: 'Fold',
-    prefix: 'fold',
-    config: 'fold',
-    title: '卷边',
-    description: '右下角/左下角卷起一点。',
-    default: 'none',
-    options: [
-      { value: 'none', label: '无', hint: '' },
-      { value: 'right', label: '右下', hint: '' },
-      { value: 'left', label: '左下', hint: '' },
-    ],
-  },
-  {
     suffix: 'Press',
     prefix: 'press',
     config: 'press',
@@ -389,6 +372,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'low', label: '低', hint: '拿起放大 + 松手回弹（现在的效果）' },
       { value: 'mid', label: '中', hint: '再加绕图钉的摆动、更重的投影' },
       { value: 'high', label: '高', hint: '在中档基础上用四角弹簧弯曲整张纸，文字会跟着弯' },
+      { value: 'extreme', label: '极高', hint: '高 + 下缘卷起的纸面（轮廓、明暗、投影三件事一起做）' },
     ],
   },
   {
@@ -984,7 +968,6 @@ export interface NoteStyle {
   pos: string;
   shadow: string;
   rotate: string;
-  fold: string;
   press: string;
   font: string;
 }
@@ -994,13 +977,12 @@ export function noteStyles(appearance: Appearance): Record<
   'text' | 'table' | 'photo' | 'todo',
   NoteStyle
 > {
-  const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, fold: string, press: string, font: string): NoteStyle => ({
+  const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, press: string, font: string): NoteStyle => ({
     paper,
     pin,
     pos,
     shadow,
     rotate,
-    fold,
     press,
     font,
   });
@@ -1012,7 +994,6 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.notePos),
       String(appearance.noteShadow),
       String(appearance.noteRotate),
-      String(appearance.noteFold),
       String(appearance.notePress),
       String(appearance.noteFontScheme),
     ),
@@ -1023,7 +1004,6 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.tableShadow),
       // 表格便签必须端正：这一组没有「倾斜」设置
       'none',
-      String(appearance.tableFold),
       String(appearance.tablePress),
       String(appearance.tableFont),
     ),
@@ -1033,7 +1013,6 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.photoPos),
       String(appearance.photoShadow),
       String(appearance.photoRotate),
-      String(appearance.photoFold),
       String(appearance.photoPress),
       String(appearance.photoFont),
     ),
@@ -1043,7 +1022,6 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.todoPos),
       String(appearance.todoShadow),
       String(appearance.todoRotate),
-      String(appearance.todoFold),
       String(appearance.todoPress),
       String(appearance.todoFont),
     ),
@@ -1058,7 +1036,6 @@ export function noteStyleClasses(style: NoteStyle): string[] {
     `note--pos-${style.pos}`,
     `note--shadow-${style.shadow}`,
     `note--rotate-${style.rotate}`,
-    `note--fold-${style.fold}`,
     `note--press-${style.press}`,
     `note--font-${style.font}`,
   ];

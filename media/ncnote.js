@@ -283,10 +283,10 @@
 
   /** 每种便签各自的外观（纸、图钉、位置、阴影、倾斜、卷边、压痕、字体） */
   let noteStyles = {
-    text: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
-    table: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
-    photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
-    todo: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
+    text: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
+    table: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
+    photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
+    todo: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
   };
 
   /** 附属标签的尺寸（来自「标签」这组设置） */
@@ -1164,7 +1164,6 @@
         ` note--pos-${kindStyle.pos}` +
         ` note--shadow-${kindStyle.shadow}` +
         ` note--rotate-${kindStyle.rotate}` +
-        ` note--fold-${kindStyle.fold}` +
         ` note--press-${kindStyle.press}` +
         ` note--font-${kindStyle.font}`;
       el.style.left = `${note.x}px`;
@@ -1183,6 +1182,11 @@
       const tilt = isTable ? 0 : tiltForNote(note.id, kindStyle.rotate);
       el.style.setProperty('--note-tilt', `${tilt.toFixed(2)}deg`);
       el.dataset.tilt = tilt.toFixed(2);
+      // 纸色：卷边层拿它画纸背的渐变
+      el.style.setProperty(
+        '--note-paper-color',
+        note.tint || PRESET_TINTS[note.color] || DEFAULT_TINT,
+      );
 
       // 松手回弹：给刚拖过的那几张播一次
       const settle = settlePlan;
@@ -1205,9 +1209,12 @@
       const ring = document.createElement('span');
       ring.className = 'note__ring';
 
-      // 卷边单独一层：画在角上的折页，带折痕和投影
-      const curl = document.createElement('span');
-      curl.className = 'note__curl';
+      // 极高动效：下缘卷起的纸面（只卷纸面，文字不参与）
+      let billow = null;
+      if (motionLevel === 'extreme') {
+        billow = document.createElement('span');
+        billow.className = 'note__billow';
+      }
 
       const text = document.createElement('span');
       text.className = 'note__text';
@@ -1277,7 +1284,9 @@
       el.appendChild(ring);
       el.appendChild(grip);
       el.appendChild(text);
-      el.appendChild(curl);
+      if (billow) {
+        el.appendChild(billow);
+      }
       renderTags(note, el);
       noteTexts.set(el, note.text);
       fragment.appendChild(el);
@@ -2814,7 +2823,7 @@
         const source = payload.styles[kind];
         if (source && typeof source === 'object') {
           const next = { ...noteStyles[kind] };
-          for (const field of ['paper', 'pin', 'pos', 'shadow', 'rotate', 'fold', 'press', 'font']) {
+          for (const field of ['paper', 'pin', 'pos', 'shadow', 'rotate', 'press', 'font']) {
             if (typeof source[field] === 'string') {
               next[field] = source[field];
             }
@@ -3106,6 +3115,30 @@
     // 高档：四角弹簧 + 单应变换，整张纸弯起来
     if (drag.bend) {
       stepBend(drag, performance.now());
+    }
+
+    /*
+     * 极高：下缘卷起。只卷纸面这一层——纸面被裁掉下缘、卷起来的那段
+     * 用一条渐变带子画出纸背与明暗，再往下投一层影子。
+     * 文字不参与形变，被卷起的部分会被带子盖住。
+     */
+    if (motionLevel === 'extreme' && drag.swayEl) {
+      const billowEl = drag.swayEl;
+      const speed = Math.abs(drag.vx ?? 0) + Math.abs(drag.vy ?? 0) * 0.5;
+      const cut = Math.max(0, Math.min(42, speed * 1.4));
+      const skew = Math.max(-14, Math.min(14, (drag.vx ?? 0) * 0.5));
+
+      if (cut > 1.5) {
+        billowEl.classList.add('is-billowing');
+        billowEl.style.setProperty('--billow-cut', `${cut.toFixed(1)}px`);
+        billowEl.style.setProperty('--billow-skew', `${skew.toFixed(1)}deg`);
+        billowEl.style.setProperty(
+          '--billow-shadow',
+          Math.min(0.5, 0.16 + speed * 0.012).toFixed(3),
+        );
+      } else if (billowEl.classList.contains('is-billowing')) {
+        billowEl.classList.remove('is-billowing');
+      }
     }
   }
 
@@ -4532,6 +4565,7 @@
     if (swayEl) {
       swayEl.classList.remove('is-swaying');
       swayEl.classList.remove('is-bending');
+      swayEl.classList.remove('is-billowing');
       // 高档的 transform 是 inline 写的，松手要清掉，否则会盖住 CSS 里的静止变换
       swayEl.style.transform = '';
       swayEl.style.removeProperty?.('--note-sway');
@@ -4540,6 +4574,9 @@
       swayEl.style.removeProperty?.('--note-shadow-x');
       swayEl.style.removeProperty?.('--note-shadow-alpha');
       swayEl.style.removeProperty?.('--note-shadow-blur');
+      swayEl.style.removeProperty?.('--billow-cut');
+      swayEl.style.removeProperty?.('--billow-skew');
+      swayEl.style.removeProperty?.('--billow-shadow');
     }
     drag = null;
     cancelDragFrame();

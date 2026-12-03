@@ -514,6 +514,54 @@ body {
   will-change: transform;
 }
 
+/* 动效「极高」：下缘卷起的那一段纸面 */
+.note__billow {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: var(--billow-cut, 0px);
+  pointer-events: none;
+  /* 下缘做成弧形：矩形的直角被"卷"掉了 */
+  border-radius: 0 0 42% 58% / 0 0 100% 100%;
+  /* 上面一层是明暗（纸背反光 + 卷边的暗），下面一层是纸色 */
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.55) 32%,
+      rgba(255, 255, 255, 0.12) 64%,
+      rgba(0, 0, 0, 0.2) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      var(--note-paper-color, #ffe9a8) 0%,
+      #fdf8ea 45%,
+      #e4d6b4 100%
+    );
+  /* 离板的高度：影子往下、往侧边散 */
+  box-shadow: 0 calc(var(--billow-cut, 0px) * 0.5) calc(var(--billow-cut, 0px) * 0.8)
+    rgba(0, 0, 0, var(--billow-shadow, 0.2));
+  transform: skewX(var(--billow-skew, 0deg));
+  transform-origin: bottom center;
+}
+
+.note.is-billowing .note__billow {
+  display: block;
+}
+
+/* 纸面裁掉下缘，轮廓不再是矩形；记事本页自带撕边裁剪，跳过 */
+.note.is-billowing:not(.note--paper-tear)::before {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--billow-cut, 0px)),
+    0 calc(100% - var(--billow-cut, 0px))
+  );
+}
+
 /* 动效「中」：拖动中的投影更重，偏移与深浅由页面按速度写入变量 */
 .note.is-swaying::before {
   box-shadow:
@@ -1486,70 +1534,6 @@ body.is-dragging * {
 .note--press-on::before {
   /* 画在纸面层上，文字在它上面 */
   --press: linear-gradient(to top, rgba(0, 0, 0, 0.055) 0%, rgba(0, 0, 0, 0) 45%);
-}
-
-/* ---------- 卷边 ---------- */
-
-/*
- * 独立的折页层：用三角形模拟纸角翻起来。
- * 折痕方向用一层暗渐变压出来，再给整块加 drop-shadow，
- * 看起来才是「纸折起来了」而不是盖了一层白膜。
- *
- * 注：更进一步的几何修正（让纸面轮廓本身不再是直角）暂时搁置，
- * 需要时再回到这里改 ::before 的轮廓。
- */
-.note__curl {
-  display: none;
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.note--fold-right .note__curl,
-.note--fold-left .note__curl {
-  display: block;
-}
-
-.note--fold-right .note__curl {
-  right: 0;
-  bottom: 0;
-  clip-path: polygon(0 100%, 100% 0, 100% 100%);
-  background: linear-gradient(135deg, #fffdf7 0%, #f1e7cf 45%, #c9b78f 100%);
-  /* 翻起来的纸边在纸面上投下阴影，clip-path 之后投影才会跟着三角形走 */
-  filter: drop-shadow(-1px -1px 2px rgba(0, 0, 0, 0.4));
-}
-
-.note--fold-left .note__curl {
-  left: 0;
-  bottom: 0;
-  clip-path: polygon(0 0, 100% 100%, 0 100%);
-  background: linear-gradient(225deg, #fffdf7 0%, #f1e7cf 45%, #c9b78f 100%);
-  filter: drop-shadow(1px -1px 2px rgba(0, 0, 0, 0.4));
-}
-
-/* 折痕：贴着斜边的暗边 */
-.note--fold-right .note__curl::before,
-.note--fold-left .note__curl::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 0, 0, 0.32) 0%,
-    rgba(0, 0, 0, 0.12) 8%,
-    rgba(0, 0, 0, 0) 30%
-  );
-}
-
-.note--fold-left .note__curl::before {
-  background: linear-gradient(
-    225deg,
-    rgba(0, 0, 0, 0.32) 0%,
-    rgba(0, 0, 0, 0.12) 8%,
-    rgba(0, 0, 0, 0) 30%
-  );
 }
 
 /* ---------- 状态条与错误提示 ---------- */

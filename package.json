@@ -145,22 +145,6 @@
           ],
           "description": "整张纸的歪斜角度。"
         },
-        "nickelCodeNotes.note.fold": {
-          "type": "string",
-          "default": "none",
-          "scope": "application",
-          "enum": [
-            "none",
-            "right",
-            "left"
-          ],
-          "enumDescriptions": [
-            "",
-            "",
-            ""
-          ],
-          "description": "右下角/左下角卷起一点。"
-        },
         "nickelCodeNotes.note.press": {
           "type": "string",
           "default": "on",
@@ -275,22 +259,6 @@
             "近处小阴影 + 远处大阴影"
           ],
           "description": "纸张离平面的距离感。"
-        },
-        "nickelCodeNotes.table.fold": {
-          "type": "string",
-          "default": "none",
-          "scope": "application",
-          "enum": [
-            "none",
-            "right",
-            "left"
-          ],
-          "enumDescriptions": [
-            "",
-            "",
-            ""
-          ],
-          "description": "右下角/左下角卷起一点。"
         },
         "nickelCodeNotes.table.press": {
           "type": "string",
@@ -432,22 +400,6 @@
           ],
           "description": "整张纸的歪斜角度。"
         },
-        "nickelCodeNotes.photo.fold": {
-          "type": "string",
-          "default": "none",
-          "scope": "application",
-          "enum": [
-            "none",
-            "right",
-            "left"
-          ],
-          "enumDescriptions": [
-            "",
-            "",
-            ""
-          ],
-          "description": "右下角/左下角卷起一点。"
-        },
         "nickelCodeNotes.photo.press": {
           "type": "string",
           "default": "on",
@@ -580,22 +532,6 @@
           ],
           "description": "整张纸的歪斜角度。"
         },
-        "nickelCodeNotes.todo.fold": {
-          "type": "string",
-          "default": "none",
-          "scope": "application",
-          "enum": [
-            "none",
-            "right",
-            "left"
-          ],
-          "enumDescriptions": [
-            "",
-            "",
-            ""
-          ],
-          "description": "右下角/左下角卷起一点。"
-        },
         "nickelCodeNotes.todo.press": {
           "type": "string",
           "default": "on",
@@ -635,12 +571,14 @@
           "enum": [
             "low",
             "mid",
-            "high"
+            "high",
+            "extreme"
           ],
           "enumDescriptions": [
             "只做拿起放大和松手回弹（现在的效果）",
             "再加绕抓取点的摆动、更重的投影与落地波纹",
-            "在中档基础上用四角弹簧弯曲整张纸，文字会跟着弯"
+            "在中档基础上用四角弹簧弯曲整张纸，文字会跟着弯",
+            "在高档基础上再把下缘卷起来（只卷纸面，文字不弯）"
           ],
           "description": "便签拖拽/落下时的动画强度。"
         },
