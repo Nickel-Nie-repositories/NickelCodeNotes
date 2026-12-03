@@ -783,8 +783,51 @@
 
 
 
+  /** 面板里 sketch / flow / focus 直接用画板的覆盖层，保证和画板一模一样 */
+  function updateNoteSelectionOverlay(wrap, style) {
+    const existing = wrap.querySelector('.preview-sel-overlay');
+    const needed = style === 'sketch' || style === 'flow' || style === 'focus';
+    if (!needed) {
+      existing?.remove?.();
+      return;
+    }
+    if (existing && existing.dataset.style === style) {
+      return;
+    }
+    existing?.remove?.();
+
+    const layer = document.createElement('div');
+    layer.className = 'preview-sel-overlay';
+    layer.dataset.style = style;
+    const width = 176;
+    const height = 96;
+
+    // 这一层正好等于样品便签的盒子；覆盖层自己带 -12/-26 的留白（相对便签左上角）
+    layer.style.position = 'absolute';
+    layer.style.left = '50%';
+    layer.style.top = '50%';
+    layer.style.width = `${width}px`;
+    layer.style.height = `${height}px`;
+    layer.style.transform = 'translate(-50%, -50%)';
+    layer.style.pointerEvents = 'none';
+
+    const kit = window.NcNoteRender;
+    const overlay =
+      style === 'sketch'
+        ? kit.buildSketchOverlay(width, height, 'preview-note')
+        : style === 'flow'
+          ? kit.buildFlowOverlay(width, height)
+          : kit.buildFocusOverlay(width, height);
+    layer.appendChild(overlay);
+    wrap.appendChild(layer);
+  }
+
   /** 便签选中效果：按样式画一组 SVG 图元 */
   function renderNoteSelArt(style, color, strokeWidth, offset) {
+    // sketch / flow / focus 用画板的覆盖层（见 updateNoteSelectionOverlay）
+    if (style === 'sketch' || style === 'flow' || style === 'focus') {
+      return [];
+    }
     const w = 176;
     const h = 96;
     const x = 12;
@@ -933,6 +976,10 @@
 
     const noteWrap = document.querySelector('.preview-sel--note');
     if (noteWrap) {
+      noteWrap.style.setProperty('--note-sel', String(values.noteSelectionColor ?? '#ffd666'));
+      noteWrap.style.setProperty('--note-sel-width', `${Number(values.noteSelectionWidth) || 2}px`);
+      noteWrap.style.setProperty('--note-sel-offset', `${Number(values.noteSelectionOffset) || 0}px`);
+      updateNoteSelectionOverlay(noteWrap, String(values.noteSelectionStyle ?? 'ring'));
       const group = noteWrap.querySelector('.preview-sel-art')?.children?.[0];
       if (group) {
         const nodes = renderNoteSelArt(

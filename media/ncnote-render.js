@@ -1180,6 +1180,125 @@
     return { el, text };
   }
 
+  /** 手绘圈的路径：按 id 做伪随机抖动，同一条便签形状固定 */
+  function sketchPath(width, height, seed) {
+    const key = String(seed ?? '');
+    const noise = (index) => {
+      const value = Math.sin((key.length + 1) * 12.9898 + index * 78.233) * 43758.5453;
+      return (value - Math.floor(value) - 0.5) * 5;
+    };
+    const pad = 5;
+    const x0 = -pad;
+    const y0 = -pad;
+    const x1 = width + pad;
+    const y1 = height + pad;
+    const n = (index) => num(noise(index));
+
+    return [
+      `M${num(x1 - 12 + noise(0))} ${n(1) + y0 + 14}`,
+      `Q${num(x1 + 2 + noise(2))} ${num(y0 - 2 + noise(3))} ${num(x1 - 18 + noise(4))} ${num(y0)}`,
+      `L${num(x0 + 20 + noise(5))} ${num(y0 + noise(6))}`,
+      `Q${num(x0 - 3 + noise(7))} ${num(y0 + 1 + noise(8))} ${num(x0)} ${num(y0 + 22 + noise(9))}`,
+      `L${num(x0 + noise(10))} ${num(y1 - 24 + noise(11))}`,
+      `Q${num(x0 - 2 + noise(12))} ${num(y1 + 2 + noise(13))} ${num(x0 + 22 + noise(14))} ${num(y1)}`,
+      `L${num(x1 - 20 + noise(15))} ${num(y1 + noise(16))}`,
+      `Q${num(x1 + 3 + noise(17))} ${num(y1 - 1 + noise(18))} ${num(x1)} ${num(y1 - 22 + noise(19))}`,
+      `L${num(x1 + noise(20))} ${num(y0 + 18 + noise(21))}`,
+    ].join('');
+  }
+
+  function buildSketchOverlay(width, height, seed) {
+    const box = 12;
+    const svg = svgNode('svg', {
+      class: 'note__sketch',
+      viewBox: `${num(-box)} ${num(-box)} ${num(width + box * 2)} ${num(height + box * 2)}`,
+      width: String(width + box * 2),
+      height: String(height + box * 2),
+      style: `left: ${num(-box)}px; top: ${num(-box)}px; width: ${num(width + box * 2)}px; height: ${num(height + box * 2)}px;`,
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(
+      svgNode('path', {
+        d: sketchPath(width, height, seed),
+        pathLength: '100',
+        fill: 'none',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    );
+    return svg;
+  }
+
+  function buildFlowOverlay(width, height) {
+    const box = 12;
+    const svg = svgNode('svg', {
+      class: 'note__flow',
+      viewBox: `${num(-box)} ${num(-box)} ${num(width + box * 2)} ${num(height + box * 2)}`,
+      width: String(width + box * 2),
+      height: String(height + box * 2),
+      style: `left: ${num(-box)}px; top: ${num(-box)}px; width: ${num(width + box * 2)}px; height: ${num(height + box * 2)}px;`,
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(
+      svgNode('rect', {
+        x: '0',
+        y: '0',
+        width: String(num(width)),
+        height: String(num(height)),
+        rx: '6',
+        ry: '6',
+        pathLength: '100',
+        fill: 'none',
+      }),
+    );
+    return svg;
+  }
+
+  function buildFocusOverlay(width, height) {
+    const pad = 26;
+    const boxW = width + pad * 2;
+    const boxH = height + pad * 2;
+    const svg = svgNode('svg', {
+      class: 'note__focus',
+      viewBox: `${num(-pad)} ${num(-pad)} ${num(boxW)} ${num(boxH)}`,
+      width: String(boxW),
+      height: String(boxH),
+      style: `left: ${num(-pad)}px; top: ${num(-pad)}px; width: ${num(boxW)}px; height: ${num(boxH)}px;`,
+      'aria-hidden': 'true',
+    });
+
+    const cx = width / 2;
+    const cy = height / 2;
+    const rx = width / 2 + 10;
+    const ry = height / 2 + 10;
+    const count = 10;
+
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(angle) * rx;
+      const py = cy + Math.sin(angle) * ry;
+      const heading = angle + Math.PI;
+      const size = 6 + (index % 3) * 2.5;
+      const half = size * 0.55;
+
+      // 外层只管摆位置与朝向，内层挂动画（CSS transform 会覆盖 transform 属性）
+      const placed = svgNode('g', {
+        transform: `translate(${num(px)} ${num(py)}) rotate(${num((heading * 180) / Math.PI)})`,
+      });
+      const arrow = svgNode('g', { class: 'note__focus-arrow' });
+      arrow.appendChild(
+        svgNode('path', {
+          d: `M${num(-size * 0.6)} ${num(-half)}L${num(size * 0.6)} 0L${num(-size * 0.6)} ${num(half)}`,
+          fill: 'none',
+        }),
+      );
+      placed.appendChild(arrow);
+      svg.appendChild(placed);
+    }
+
+    return svg;
+  }
+
   window.NcNoteRender = {
     svgNode,
     num,
@@ -1203,6 +1322,10 @@
     trimCenter,
     ROPE_ENDS,
     buildNoteShell,
+    sketchPath,
+    buildSketchOverlay,
+    buildFlowOverlay,
+    buildFocusOverlay,
     setRopeSettings,
     getRopeSettings,
   };
