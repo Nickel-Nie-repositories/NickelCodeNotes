@@ -388,7 +388,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     options: [
       { value: 'low', label: '低', hint: '拿起放大 + 松手回弹（现在的效果）' },
       { value: 'mid', label: '中', hint: '再加绕图钉的摆动、更重的投影' },
-      { value: 'high', label: '高', hint: '暂未实现，先按「中」处理' },
+      { value: 'high', label: '高', hint: '在中档基础上用四角弹簧弯曲整张纸，文字会跟着弯' },
     ],
   },
   {

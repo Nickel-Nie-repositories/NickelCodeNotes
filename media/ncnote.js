@@ -384,7 +384,90 @@
   }
 
   /** 行内：粗体、斜体、代码、删除线、链接、转义 */
-  // ---------- 数学公式 ----------
+  // ---------- 3×3 仿射/单应矩阵：高档动效的「四角弯曲」用它们算 ----------
+  /*
+   * 纸是有厚度的平面，拖动时四个角会各自滞后一点，于是整张纸在投影里
+   * 变成一个略微歪斜的四边形。把单位正方形映射到任意四边形的变换是
+   * 单应（homography），可以用 CSS 的 matrix3d 表达——它支持透视分量，
+   * 浏览器会自己做齐次除法，于是文字会跟着纸一起弯。
+   * 高档只在拖动过程中启用；松手后由回弹动画收尾。
+   */
+
+  /** 3×3 行主序矩阵相乘 */
+  function mat3Mul(m, n) {
+    return [
+      m[0] * n[0] + m[1] * n[3] + m[2] * n[6],
+      m[0] * n[1] + m[1] * n[4] + m[2] * n[7],
+      m[0] * n[2] + m[1] * n[5] + m[2] * n[8],
+      m[3] * n[0] + m[4] * n[3] + m[5] * n[6],
+      m[3] * n[1] + m[4] * n[4] + m[5] * n[7],
+      m[3] * n[2] + m[4] * n[5] + m[5] * n[8],
+      m[6] * n[0] + m[7] * n[3] + m[8] * n[6],
+      m[6] * n[1] + m[7] * n[4] + m[8] * n[7],
+      m[6] * n[2] + m[7] * n[5] + m[8] * n[8],
+    ];
+  }
+
+  /** 仿射：x' = a x + b y + c，y' = d x + e y + f */
+  function affine3(a, b, c, d, e, f) {
+    return [a, b, c, d, e, f, 0, 0, 1];
+  }
+
+  function translate3(tx, ty) {
+    return affine3(1, 0, tx, 0, 1, ty);
+  }
+
+  function rotateAbout3(radians, px, py) {
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return mat3Mul(mat3Mul(translate3(px, py), affine3(cos, -sin, 0, sin, cos, 0)), translate3(-px, -py));
+  }
+
+  function scaleAbout3(scale, cx, cy) {
+    return mat3Mul(mat3Mul(translate3(cx, cy), affine3(scale, 0, 0, 0, scale, 0)), translate3(-cx, -cy));
+  }
+
+  /**
+   * 单位正方形 → 四边形（Heckbert 的闭式解），返回行主序单应矩阵。
+   * 四点顺序：(0,0) (1,0) (1,1) (0,1)。
+   */
+  function homography3(quad) {
+    const [p0, p1, p2, p3] = quad;
+    const dx1 = p1.x - p2.x;
+    const dx2 = p3.x - p2.x;
+    const dy1 = p1.y - p2.y;
+    const dy2 = p3.y - p2.y;
+    const sx = p0.x - p1.x + p2.x - p3.x;
+    const sy = p0.y - p1.y + p2.y - p3.y;
+
+    const den = dx1 * dy2 - dx2 * dy1;
+    let g = 0;
+    let h = 0;
+    if (Math.abs(den) > 1e-6) {
+      g = (sx * dy2 - dx2 * sy) / den;
+      h = (dx1 * sy - sx * dy1) / den;
+    }
+
+    return [
+      p1.x - p0.x + g * p1.x,
+      p3.x - p0.x + h * p3.x,
+      p0.x,
+      p1.y - p0.y + g * p1.y,
+      p3.y - p0.y + h * p3.y,
+      p0.y,
+      g,
+      h,
+      1,
+    ];
+  }
+
+  /** 行主序 3×3 → CSS matrix3d（列主序，带透视分量） */
+  function toMatrix3d(m) {
+    const [a, b, c, d, e, f, g, h] = m;
+    return `matrix3d(${a},${d},0,${g},${b},${e},0,${h},0,0,1,0,${c},${f},0,1)`;
+  }
+
+
   /*
    * 渲染用 MathJax 的 SVG 输出：矢量，随画板缩放不糊，也不需要字体文件。
    * 输入语法目前只有 LaTeX，但先留了「归一化器」这一层：
@@ -1099,12 +1182,16 @@
       // 每张自己的倾斜角：由 id 决定，所以重渲染不会变
       const tilt = isTable ? 0 : tiltForNote(note.id, kindStyle.rotate);
       el.style.setProperty('--note-tilt', `${tilt.toFixed(2)}deg`);
+      el.dataset.tilt = tilt.toFixed(2);
 
       // 松手回弹：给刚拖过的那几张播一次
       const settle = settlePlan;
       if (settle && settle.ids.has(note.id) && performance.now() - settle.at < 800) {
         el.style.setProperty('--settle-x', `${settle.x}px`);
         el.style.setProperty('--settle-y', `${settle.y}px`);
+        if (settle.rot) {
+          el.style.setProperty('--settle-rot', `${settle.rot.toFixed(2)}deg`);
+        }
         el.classList.add('is-settling');
         const target = el;
         setTimeout(() => target.classList.remove('is-settling'), 340);
@@ -1117,6 +1204,10 @@
       // 光圈单独一层，方便 hover / 选中时叠加而不和投影打架
       const ring = document.createElement('span');
       ring.className = 'note__ring';
+
+      // 卷边单独一层：画在角上的折页，带折痕和投影
+      const curl = document.createElement('span');
+      curl.className = 'note__curl';
 
       const text = document.createElement('span');
       text.className = 'note__text';
@@ -1186,6 +1277,7 @@
       el.appendChild(ring);
       el.appendChild(grip);
       el.appendChild(text);
+      el.appendChild(curl);
       renderTags(note, el);
       noteTexts.set(el, note.text);
       fragment.appendChild(el);
@@ -2986,10 +3078,129 @@
 
     // 摆动：角度由横向速度决定，做一次指数平滑，避免抖动
     if (drag.swayEl && drag.swayEl.isConnected) {
-      const target = Math.max(-2.4, Math.min(2.4, -(drag.vx ?? 0) * 0.12));
+      let target = Math.max(-4.2, Math.min(4.2, -(drag.vx ?? 0) * 0.18));
+      // 图钉在一侧时，纸更愿意朝「对侧」下垂：
+      // 图钉在左 → 整体偏向正角度（右下坠），朝图钉那侧摆则压小
+      if (drag.pinSide === 'left') {
+        target = target >= 0 ? target * 1.35 + 0.8 : target * 0.55;
+      } else if (drag.pinSide === 'right') {
+        target = target <= 0 ? target * 1.35 - 0.8 : target * 0.55;
+      }
       drag.sway = (drag.sway ?? 0) * 0.72 + target * 0.28;
+      drag.sway = Math.max(-5, Math.min(5, drag.sway));
       drag.swayEl.style.setProperty('--note-sway', `${drag.sway.toFixed(2)}deg`);
+
+      /*
+       * 阴影跟着纸面朝向走：纸往哪边甩，抬起来的那一侧阴影就更深、
+       * 投影也往那一侧偏——所以拖得越快，影子越大越暗。
+       */
+      const speed = Math.abs(drag.vx ?? 0) + Math.abs(drag.vy ?? 0) * 0.6;
+      const shadowX = Math.max(-26, Math.min(26, (drag.vx ?? 0) * 1.3));
+      const shadowAlpha = Math.min(0.7, 0.34 + speed * 0.02);
+      const shadowBlur = Math.min(46, 24 + speed * 1.1);
+      drag.swayEl.style.setProperty('--note-shadow-x', `${shadowX.toFixed(1)}px`);
+      drag.swayEl.style.setProperty('--note-shadow-alpha', shadowAlpha.toFixed(3));
+      drag.swayEl.style.setProperty('--note-shadow-blur', `${shadowBlur.toFixed(0)}px`);
     }
+
+    // 高档：四角弹簧 + 单应变换，整张纸弯起来
+    if (drag.bend) {
+      stepBend(drag, performance.now());
+    }
+  }
+
+  /**
+   * 高档动效：四个角各挂一根弹簧，速度驱动它们滞后，再用单应矩阵
+   * 把纸从「矩形」映射成「歪掉的四边形」，连同文字一起弯。
+   */
+  function stepBend(drag, now) {
+    const bend = drag.bend;
+    const el = drag.swayEl;
+    if (!bend || !el || !el.isConnected) {
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - bend.last) / 1000));
+    bend.last = now;
+
+    const vx = drag.vx ?? 0;
+    const vy = drag.vy ?? 0;
+    const w = bend.w;
+    const h = bend.h;
+    // 慢速拖动时不抖，速度上来以后抖动幅度跟着涨
+    const wobble = Math.min(1, Math.hypot(vx, vy) / 18);
+
+    for (let i = 0; i < 4; i += 1) {
+      const corner = bend.corners[i];
+      const isBottom = i >= 2;
+      const isRight = i === 1 || i === 2;
+
+      /*
+       * 左右两条边必须保持竖直：所以同一条边上的上下两个角位移相同。
+       * 拖尾的一侧整体滞后（1.5），前缘一侧被带着前探（-0.35）——
+       * 这只是把矩形拉宽/压窄，不会像之前那样把竖边剪成斜的。
+       * 「上下两边张开」由后面的法向透视负责。
+       */
+      const xFactor = vx === 0 ? 0 : (isRight === vx > 0 ? 1.5 : -0.35);
+      const yFactor = vy === 0 ? 0 : (isBottom === vy > 0 ? 1.5 : -0.35);
+      // 抖动只按「哪一侧」取相位，同侧的上下两个角必须完全一致，竖边才不会歪
+      const phase =
+        Math.sin(now / 85 + (isRight ? 1.7 : 0)) *
+        (0.4 + wobble * 0.8) *
+        Math.min(1, Math.abs(vx) / 10);
+
+      const tx = Math.max(-34, Math.min(34, -vx * 0.75 * xFactor + phase));
+      const ty = Math.max(-34, Math.min(34, -vy * 0.75 * yFactor));
+
+      corner.vx += ((tx - corner.dx) * 130 - corner.vx * 15) * dt;
+      corner.vy += ((ty - corner.dy) * 130 - corner.vy * 15) * dt;
+      corner.dx = Math.max(-38, Math.min(38, corner.dx + corner.vx * dt));
+      corner.dy = Math.max(-38, Math.min(38, corner.dy + corner.vy * dt));
+    }
+
+    const quad = [
+      { x: bend.corners[0].dx, y: bend.corners[0].dy },
+      { x: w + bend.corners[1].dx, y: bend.corners[1].dy },
+      { x: w + bend.corners[2].dx, y: h + bend.corners[2].dy },
+      { x: bend.corners[3].dx, y: h + bend.corners[3].dy },
+    ];
+
+    /*
+     * 法向变化：纸面绕竖轴转一点，形成「侧梯形」。
+     * 向右拖时纸面朝左，右侧离开观察者、左侧靠近——
+     * 于是右边收窄、左边放大，近处的角也会稍微变高。
+     */
+    const tiltNormal = Math.max(-0.24, Math.min(0.24, vx * 0.018));
+    if (tiltNormal !== 0) {
+      const cos = Math.cos(tiltNormal);
+      const sin = Math.sin(tiltNormal);
+      const halfW = w / 2;
+      const halfH = h / 2;
+      const perspective = 520;
+      for (let i = 0; i < 4; i += 1) {
+        const x = quad[i].x;
+        const y = quad[i].y;
+        const depth = (x - halfW) * sin;
+        const shrink = perspective / (perspective + depth);
+        quad[i] = {
+          x: halfW + (x - halfW) * cos * shrink,
+          y: halfH + (y - halfH) * shrink,
+        };
+      }
+    }
+
+    // 单位正方形 → 四边形；输入坐标要从像素缩放到单位
+    const warp = mat3Mul(homography3(quad), affine3(1 / w, 0, 0, 0, 1 / h, 0));
+
+    // 倾斜 / 摆动 / 抬起合成一个矩阵，统一写进 inline transform
+    let base = rotateAbout3((bend.tilt * Math.PI) / 180, w / 2, h / 2);
+    base = mat3Mul(
+      rotateAbout3(((drag.sway ?? 0) * Math.PI) / 180, drag.grabX, drag.grabY),
+      base,
+    );
+    base = mat3Mul(scaleAbout3(1.045, w / 2, h / 2), base);
+
+    el.style.transform = toMatrix3d(mat3Mul(warp, base));
   }
 
   /** 待执行的拖动重绘（合并到下一帧） */
@@ -4207,7 +4418,28 @@
           // 旋转中心就在图钉/抓取点上，纸才会像挂着的
           swayEl.style.setProperty('--note-origin-x', `${drag.grabX}px`);
           swayEl.style.setProperty('--note-origin-y', `${drag.grabY}px`);
+          // 图钉在左/右哪边，决定摆动偏向哪一侧
+          const noteWidth = Number(swayEl.offsetWidth) || 220;
+          drag.pinSide = drag.grabX < noteWidth * 0.4 ? 'left' : drag.grabX > noteWidth * 0.6 ? 'right' : 'center';
           swayEl.classList.add('is-swaying');
+
+          // 高档：再挂上四角弯曲
+          if (motionLevel === 'high') {
+            const noteHeight = Number(swayEl.offsetHeight) || 160;
+            drag.bend = {
+              w: noteWidth,
+              h: noteHeight,
+              tilt: parseFloat(swayEl.dataset?.tilt ?? '0') || 0,
+              last: performance.now(),
+              corners: [
+                { dx: 0, dy: 0, vx: 0, vy: 0 },
+                { dx: 0, dy: 0, vx: 0, vy: 0 },
+                { dx: 0, dy: 0, vx: 0, vy: 0 },
+                { dx: 0, dy: 0, vx: 0, vy: 0 },
+              ],
+            };
+            swayEl.classList.add('is-bending');
+          }
         }
       }
     }
@@ -4252,7 +4484,7 @@
    * 排队一次回弹：位移沿松手方向，幅度按速度衰减。
    * 拖得很慢就不播，免得「轻轻一挪」也晃一下。
    */
-  function queueSettle(group, vx, vy) {
+  function queueSettle(group, vx, vy, sway = 0) {
     const ids = new Set();
     for (const member of group) {
       const id = idOf(member.el);
@@ -4269,11 +4501,14 @@
     }
     const limit = 14;
     const zoom = camera.zoom || 1;
+    // 「落地波纹」：把松手瞬间的摆角带进回弹，中/高档才有
+    const rot = motionLevel === 'low' ? 0 : Math.max(-3.5, Math.min(3.5, sway * 0.9));
     pendingSettle = {
       ids,
       // 速度是屏幕像素，回弹位移要用世界坐标，所以除掉缩放
       x: Math.max(-limit, Math.min(limit, (vx * 0.8) / zoom)),
       y: Math.max(-limit, Math.min(limit, (vy * 0.8) / zoom)),
+      rot,
       at: performance.now(),
     };
   }
@@ -4292,13 +4527,19 @@
     const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl } = drag;
     // 松手回弹：先排好队，等整板重渲染时给新元素套上
     if (kind === 'drag' && moved >= MOVE_SLOP && group && group.length > 0) {
-      queueSettle(group, vx ?? 0, vy ?? 0);
+      queueSettle(group, vx ?? 0, vy ?? 0, drag.sway ?? 0);
     }
     if (swayEl) {
       swayEl.classList.remove('is-swaying');
+      swayEl.classList.remove('is-bending');
+      // 高档的 transform 是 inline 写的，松手要清掉，否则会盖住 CSS 里的静止变换
+      swayEl.style.transform = '';
       swayEl.style.removeProperty?.('--note-sway');
       swayEl.style.removeProperty?.('--note-origin-x');
       swayEl.style.removeProperty?.('--note-origin-y');
+      swayEl.style.removeProperty?.('--note-shadow-x');
+      swayEl.style.removeProperty?.('--note-shadow-alpha');
+      swayEl.style.removeProperty?.('--note-shadow-blur');
     }
     drag = null;
     cancelDragFrame();
