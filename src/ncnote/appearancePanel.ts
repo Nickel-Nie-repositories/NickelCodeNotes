@@ -46,7 +46,8 @@ export class AppearancePanel {
   ) {
     panel.webview.html = buildWebviewHtml(context, panel.webview, {
       script: 'appearance.js',
-      styles: ['appearance.css'],
+    preScripts: ['ncnote-render.js'],
+      styles: ['ncnote.css', 'ncnote-papers.css', 'appearance.css'],
       title: 'NickelCodeNotes 外观',
       body: /* html */ `
   <main>

@@ -81,8 +81,9 @@ main {
   align-items: center;
   justify-content: center;
   min-height: 150px;
-  padding: 16px;
-  overflow: hidden;
+  padding: 26px 16px 16px;
+  /* 图钉会伸出便签，不能裁 */
+  overflow: visible;
   border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.2));
   border-radius: 6px;
   background: var(--vscode-editor-background, #1e1e1e);
@@ -740,4 +741,404 @@ main {
   border-radius: 3px;
   font-size: 26px;
   color: rgba(0, 0, 0, 0.35);
+}
+
+
+/* ---------- 新的示意图 ---------- */
+
+/* 待办便签 */
+.preview-note--todo {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  justify-content: center;
+  padding: 14px 16px;
+  font-size: 12px;
+}
+
+.preview-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preview-todo-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid rgba(0, 0, 0, 0.45);
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.preview-todo-box.is-done {
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--preview-paper, #ffe9a8);
+}
+
+/* 注释便签 */
+.preview-note--annotation {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  font-style: italic;
+  font-size: 12.5px;
+}
+
+.preview-annotation-mark {
+  height: 3px;
+  width: 62%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #e2574c, rgba(226, 87, 76, 0.1));
+  transform: rotate(-1.2deg);
+}
+
+/* 着色器便签 */
+.preview-note--shader {
+  padding: 10px;
+}
+
+.preview-shader-screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 62px;
+  border-radius: 4px;
+  background: radial-gradient(circle at 30% 30%, #3b4c7a, #14161f 70%);
+}
+
+.preview-shader-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #14161f;
+  font-size: 11px;
+  padding-left: 2px;
+}
+
+/* 动效：一张便签 + 三圈虚影 */
+.preview-motion {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-motion-ghost {
+  position: absolute;
+  width: 128px;
+  height: 78px;
+  border-radius: 5px;
+  border: 1px dashed rgba(0, 0, 0, 0.18);
+  transform: translateX(calc((var(--i) - 1) * 14px)) rotate(calc((var(--i) - 1) * 2.5deg));
+  opacity: 0.5;
+}
+
+.preview-note--motion {
+  position: relative;
+  width: 128px;
+  height: 78px;
+  transform: rotate(-3deg);
+}
+
+/* 标签：只画左侧那一枚 */
+.preview-note--tag {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-tag {
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  transform: translate(-100%, -50%);
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #d9694f;
+  color: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* 线 / 双色线 / 线缆 / 双绞线 / 彩带 / 箭头 */
+.preview-line,
+.preview-duo,
+.preview-cable,
+.preview-twisted,
+.preview-tape,
+.preview-arrow {
+  width: 100%;
+  height: 96px;
+}
+
+/* 选中效果预览：便签用 SVG 真画，绳子/图钉用光晕 */
+.preview-sel--note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-sel-note {
+  width: 176px;
+  min-height: 96px;
+}
+
+.preview-sel-art {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 200px;
+  height: 120px;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.preview-sel-art .sel-art-ring {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.preview-sel-art .sel-art-pulse {
+  animation: preview-sel-pulse 1.6s ease-in-out infinite;
+}
+
+.preview-sel-art .sel-art-march {
+  animation: preview-sel-march 0.8s linear infinite;
+}
+
+.preview-sel-art .sel-art-flow {
+  animation: preview-sel-flow 1.4s linear infinite;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.preview-sel-art .sel-art-scan {
+  animation: preview-sel-scan 1.8s linear infinite;
+}
+
+.preview-sel-art .sel-art-arrow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: preview-sel-focus 1.1s ease-in-out infinite;
+}
+
+.preview-sel-art .sel-art-sketch {
+  animation: preview-sel-sketch 2.4s ease-in-out infinite;
+}
+
+@keyframes preview-sel-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes preview-sel-march {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+@keyframes preview-sel-flow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes preview-sel-scan {
+  0% {
+    transform: translateX(-120px);
+  }
+  100% {
+    transform: translateX(180px);
+  }
+}
+
+@keyframes preview-sel-focus {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes preview-sel-sketch {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  55%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 绳子 / 图钉的选中预览 */
+.preview-sel--rope path,
+.preview-sel--pin {
+  filter: drop-shadow(0 0 calc(var(--sel-width, 2px) * 2) var(--sel-color, #ffd666));
+}
+
+.preview-sel--rope.sel-preview--pulse path {
+  animation: preview-sel-pulse 1.6s ease-in-out infinite;
+}
+
+.preview-sel--rope.sel-preview--flow path {
+  stroke-dasharray: 18 100;
+  stroke-dashoffset: 118;
+  animation: preview-sel-flow 1.4s linear infinite;
+}
+
+.preview-sel--rope.sel-preview--scan path {
+  animation: preview-sel-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-sel-art *,
+  .preview-sel--rope path {
+    animation: none;
+  }
+}
+
+
+/* ---------- 示意图修正：内部布局与纸张 ---------- */
+
+/* 各类便签示意图：内容居中、不溢出便签 */
+.preview-note--kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.preview-mini-table {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  white-space: normal;
+}
+
+.preview-mini-photo {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* 纸张：颜色/圆角/阴影由内联变量驱动，特殊纹理用 data-paper */
+.preview-note::before {
+  background-color: var(--preview-paper-color, #ffe9a8);
+  border-radius: var(--preview-paper-radius, inherit);
+  box-shadow: var(--preview-paper-shadow, none);
+}
+
+.preview-note[data-paper='plastic']::before {
+  backdrop-filter: blur(3px);
+}
+
+.preview-note[data-paper='binder']::before {
+  background-image: radial-gradient(circle at 12px 50%, rgba(0, 0, 0, 0.16) 0 4px, transparent 4px),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 14px,
+      rgba(0, 0, 0, 0.16) 14px 20px,
+      transparent 20px 30px
+    );
+  background-size: 100% 100%, 10px 100%;
+  background-position: 0 0, 8px 0;
+  background-repeat: no-repeat, repeat-y;
+}
+
+.preview-note[data-paper='tear']::before {
+  clip-path: polygon(
+    8px 0,
+    100% 0,
+    100% 100%,
+    8px 100%,
+    0 92%,
+    10px 84%,
+    0 76%,
+    10px 68%,
+    0 60%,
+    10px 52%,
+    0 44%,
+    10px 36%,
+    0 28%,
+    10px 20%,
+    0 12%,
+    10px 4%
+  );
+}
+
+/* 标签大图：不再挂在便签上 */
+.preview-tag-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-tag-big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #d9694f;
+  color: #fff;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+.preview-tag-big--round {
+  border-radius: 8px;
+}
+
+.preview-tag-big--square {
+  border-radius: 0;
+}
+
+.preview-tag-big--triangle {
+  clip-path: polygon(0 0, 88% 0, 100% 50%, 88% 100%, 0 100%);
+}
+
+.preview-tag-big--swallowtail {
+  clip-path: polygon(0 0, 100% 0, 88% 50%, 100% 100%, 0 100%);
+}
+
+
+/* 画板样式复位：面板借用了 ncnote.css 画真便签，但那套是整页布局 */
+html,
+body {
+  height: auto;
+}
+
+body {
+  overflow: auto;
 }

@@ -24,7 +24,6 @@
   /** key → 控件引用 */
   const refs = new Map();
   /** 各部门的示意图元素 */
-  let notePreview = null;
   let backgroundPreview = null;
   let titlePreview = null;
   let barePinPreview = null;
@@ -131,7 +130,7 @@
     }
 
     if (name === '绳子（默认）') {
-      const svg = svgEl('svg', { class: 'preview-rope', viewBox: '0 0 220 96' });
+      const svg = svgEl('svg', { class: 'preview-rope', viewBox: '0 0 220 160' });
       const group = svgEl('g', {});
       svg.appendChild(group);
       container.appendChild(svg);
@@ -155,36 +154,109 @@
       return;
     }
 
+    if (name === '待办便签') {
+      container.appendChild(buildTodoPreview());
+      return;
+    }
+
+    if (name === '注释便签') {
+      container.appendChild(buildAnnotationPreview());
+      return;
+    }
+
+    if (name === '着色器便签（实验性）') {
+      container.appendChild(buildShaderPreview());
+      return;
+    }
+
+    if (name === '便签动效') {
+      container.appendChild(buildMotionPreview());
+      return;
+    }
+
+    if (name === '标签') {
+      container.appendChild(buildTagPreview());
+      return;
+    }
+
+    if (name === '线') {
+      const preview = buildLinePreview();
+      container.appendChild(preview);
+      return;
+    }
+
+    if (name === '双色线') {
+      const preview = buildDuoPreview();
+      container.appendChild(preview);
+      return;
+    }
+
+    if (name === '线缆') {
+      const preview = buildRopeFamilyPreview('cable');
+      container.appendChild(preview);
+      return;
+    }
+
+    if (name === '双绞线') {
+      const preview = buildRopeFamilyPreview('twisted');
+      container.appendChild(preview);
+      return;
+    }
+
+    if (name === '彩带') {
+      const preview = buildRopeFamilyPreview('tape');
+      container.appendChild(preview);
+      return;
+    }
+
+    if (name === '默认箭头') {
+      container.appendChild(buildArrowPreview());
+      return;
+    }
+
+    if (name === '便签选中效果' || name === '绳子选中效果' || name === '裸图钉选中效果') {
+      container.appendChild(buildSelectionPreview(name));
+      return;
+    }
+
     if (name === '表格便签') {
-      const note = document.createElement('div');
-      note.className = 'preview-note preview-note--kind';
-      const table = document.createElement('div');
-      table.className = 'preview-mini-table';
-      table.textContent = '项目 | 数量';
-      note.appendChild(table);
-      container.appendChild(note);
+      container.appendChild(
+        buildLiveNote('table', 'table', (text) => {
+          const scroll = document.createElement('div');
+          scroll.className = 'note__table-scroll';
+          const table = document.createElement('table');
+          table.innerHTML =
+            '<thead><tr><th>项目</th><th>数量</th></tr></thead><tbody><tr><td>咖啡豆</td><td>2</td></tr><tr><td>滤纸</td><td>1</td></tr></tbody>';
+          scroll.appendChild(table);
+          text.appendChild(scroll);
+        }),
+      );
       return;
     }
 
     if (name === '图片便签') {
-      const note = document.createElement('div');
-      note.className = 'preview-note preview-note--kind';
-      const frame = document.createElement('div');
-      frame.className = 'preview-mini-photo';
-      frame.textContent = '+';
-      note.appendChild(frame);
-      container.appendChild(note);
+      container.appendChild(
+        buildLiveNote('photo', 'photo', (text) => {
+          const frame = document.createElement('div');
+          frame.className = 'note__photo-frame';
+          const empty = document.createElement('div');
+          empty.className = 'note__photo-empty';
+          const plus = document.createElement('span');
+          plus.className = 'note__photo-plus';
+          plus.textContent = '+';
+          empty.appendChild(plus);
+          frame.appendChild(empty);
+          text.appendChild(frame);
+        }),
+      );
       return;
     }
 
-    const note = document.createElement('div');
-    note.className = 'preview-note';
-    const grip = document.createElement('span');
-    grip.className = 'preview-note__grip';
-    note.appendChild(grip);
-    note.appendChild(document.createTextNode('这是一张示例便签'));
-    container.appendChild(note);
-    notePreview = note;
+    container.appendChild(
+      buildLiveNote('note', 'text', (text) => {
+        text.appendChild(document.createTextNode('这是一张示例便签'));
+      }),
+    );
   }
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -197,115 +269,286 @@
     return el;
   }
 
-  /** 编织麻绳示意图：一条垂下来的双色绳，毛糙度用同样的 feTurbulence 位移 */
-  function buildBraidPreview() {
-    const svg = svgEl('svg', { class: 'preview-braid', viewBox: '0 0 220 96' });
+  /** 预览用绳子：直接调共享渲染模块，和画板同一套绘制 */
+  function previewRopeSettings(values) {
+    return {
+      braid: { curve: values.ropeCurve, sag: values.ropeSag, rough: values.braidRough ?? 0 },
+      ribbon: { curve: values.ribbonCurve, sag: values.ribbonSag, gloss: values.ribbonGloss, twist: values.ribbonTwist },
+      chain: { curve: values.chainCurve, sag: values.chainSag },
+      cable: { curve: values.cableCurve, sag: values.cableSag, gloss: values.cableGloss },
+      twisted: { curve: values.twistedCurve, sag: values.twistedSag, pitch: values.twistedPitch },
+      tape: { curve: values.tapeCurve, sag: values.tapeSag, gloss: values.tapeGloss },
+      line: { curve: values.lineCurve, sag: values.lineSag, dash: values.lineDash },
+      duo: { curve: values.duoCurve, sag: values.duoSag, period: values.duoPeriod, slant: values.duoSlant },
+    };
+  }
 
-    const defs = svgEl('defs', {});
-    const filter = svgEl('filter', {
-      id: 'preview-braid-rough',
-      x: '-20%',
-      y: '-20%',
-      width: '140%',
-      height: '140%',
-    });
-    filter.appendChild(
-      svgEl('feTurbulence', {
-        type: 'fractalNoise',
-        baseFrequency: '0.9',
-        numOctaves: '2',
-        seed: '7',
-        result: 'noise',
-      }),
-    );
-    const displacement = svgEl('feDisplacementMap', {
-      in: 'SourceGraphic',
-      in2: 'noise',
-      scale: '0',
-      xChannelSelector: 'R',
-      yChannelSelector: 'G',
-    });
-    filter.appendChild(displacement);
-    defs.appendChild(filter);
-    svg.appendChild(defs);
+  const PREVIEW_FROM = { x: 18, y: 28 };
+  const PREVIEW_TO = { x: 202, y: 92 };
 
+  /** 画一条预览绳子 */
+  function drawPreviewRope(group, values, spec) {
+    if (!window.NcNoteRender || !group) {
+      return;
+    }
+    window.NcNoteRender.setRopeSettings(previewRopeSettings(values));
+    group.replaceChildren(...window.NcNoteRender.ropeChildren(spec, PREVIEW_FROM, PREVIEW_TO));
+  }
+
+  /** 造一个绳子示意图容器；spec 由 specFor(values) 决定 */
+  function buildRopePreview(className, specFor) {
+    const svg = svgEl('svg', { class: `preview-${className}`, viewBox: '0 0 220 160' });
     const group = svgEl('g', {});
-    const primary = svgEl('path', {
-      fill: 'none',
-      stroke: '#b98b5e',
-      'stroke-width': '9',
-      'stroke-linecap': 'round',
-    });
-    const accent = svgEl('path', {
-      fill: 'none',
-      stroke: '#7a5232',
-      'stroke-width': '4',
-      'stroke-linecap': 'round',
-      'stroke-dasharray': '7 6',
-    });
-    group.appendChild(primary);
-    group.appendChild(accent);
     svg.appendChild(group);
-
-    braidPreview = { group, primary, accent, displacement };
+    registerPreview((values) => drawPreviewRope(group, values, specFor(values)));
     return svg;
   }
 
-  /** 预览用的下垂路径：和画板里同一套归一化形状 */
-  function braidPreviewPath(sagPercent, curve) {
-    const x0 = 16;
-    const x1 = 204;
-    const y = 34;
-    const sag = (Math.max(0, Math.min(100, Number(sagPercent) || 0)) / 100) * 32;
-    const parts = [];
+  function spec(style, color, accent, width, head, tail) {
+    return { id: 'preview', style, color, accent, width, head: head ?? 'none', tail: tail ?? 'none' };
+  }
 
-    for (let i = 0; i <= 24; i += 1) {
-      const s = i / 24;
-      const f =
-        curve === 'parabola'
-          ? 4 * s * (1 - s)
-          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
-      parts.push(`${i === 0 ? 'M' : 'L'}${(x0 + (x1 - x0) * s).toFixed(1)} ${(y + sag * f).toFixed(1)}`);
+  function buildBraidPreview() {
+    return buildRopePreview('braid', () => spec('braid', '#b98b5e', '#7a5232', 11));
+  }
+
+
+  function buildRibbonPreview() {
+    return buildRopePreview('ribbon', () => spec('ribbon', '#b98b5e', '#7a5232', 11));
+  }
+
+
+  function buildChainPreview() {
+    return buildRopePreview('chain', () => spec('chain', '#b98b5e', '#7a5232', 11));
+  }
+
+  /** 预览里用到的更新函数，sync 时统一调用 */
+  const previewUpdaters = [];
+
+  function registerPreview(update) {
+    previewUpdaters.push(update);
+    return update;
+  }
+
+  /** 折线转 path */
+  function previewPath(points) {
+    return points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join('');
+  }
+
+  /** 沿中心线求法线 */
+  function previewNormals(center) {
+    return center.map((point, index) => {
+      const prev = center[Math.max(0, index - 1)];
+      const next = center[Math.min(center.length - 1, index + 1)];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: -dy / len, y: dx / len };
+    });
+  }
+
+
+  /** 面板里的便签预览：用共享外壳 + 画板 CSS，外观与画板一致 */
+  function panelNoteStyle(prefix, values) {
+    return {
+      paper: String(values[`${prefix}Paper`] ?? 'note'),
+      pin: String(values[`${prefix}Pin`] ?? 'pin'),
+      pos: String(values[`${prefix}Pos`] ?? 'center'),
+      shadow: String(values[`${prefix}Shadow`] ?? 'double'),
+      rotate: String(values[`${prefix}Rotate`] ?? 'slight'),
+      press: String(values[`${prefix}Press`] ?? 'on'),
+      font: String(values[`${prefix}Font`] ?? 'board'),
+    };
+  }
+
+  function buildLiveNote(prefix, kind, fill) {
+    const stage = document.createElement('div');
+    stage.className = 'preview-note-stage';
+    stage.style.position = 'relative';
+    stage.style.width = '170px';
+    stage.style.height = '112px';
+
+    registerPreview((values) => {
+      for (const control of state.controls) {
+        if (control.kind === 'range' && control.cssVar) {
+          stage.style.setProperty(control.cssVar, `${values[control.key]}${control.unit}`);
+        }
+      }
+      const note = {
+        id: `preview-${prefix}`,
+        x: 0,
+        y: 0,
+        w: 170,
+        color: 'yellow',
+        tint: '',
+        text: '',
+        kind,
+      };
+      const shell = window.NcNoteRender.buildNoteShell(note, {
+        style: panelNoteStyle(prefix, values),
+        kind,
+        tilt: kind === 'table' ? 0 : -2.5,
+        motionLevel: 'low',
+      });
+      shell.el.style.position = 'relative';
+      shell.el.style.left = '0';
+      shell.el.style.top = '0';
+      fill(shell.text, values);
+      stage.replaceChildren(shell.el);
+    });
+
+    return stage;
+  }
+
+  /** 待办便签：用共享外壳 + 勾选行 */
+  function buildTodoPreview() {
+    return buildLiveNote('todo', 'todo', (text) => {
+      for (const [label, done] of [['买咖啡豆', true], ['修一下抽屉', false], ['给花浇水', false]]) {
+        const row = document.createElement('div');
+        row.className = 'preview-todo-row';
+        const box = document.createElement('span');
+        box.className = 'preview-todo-box' + (done ? ' is-done' : '');
+        box.textContent = done ? '✓' : '';
+        const name = document.createElement('span');
+        name.textContent = label;
+        if (done) {
+          name.style.textDecoration = 'line-through';
+          name.style.opacity = '0.55';
+        }
+        row.appendChild(box);
+        row.appendChild(name);
+        text.appendChild(row);
+      }
+    });
+  }
+
+
+  /** 注释便签：共享外壳 + 引文 */
+  function buildAnnotationPreview() {
+    return buildLiveNote('annotation', 'annotation', (text) => {
+      text.style.fontStyle = 'italic';
+      text.appendChild(document.createTextNode('“线索就在第三页的折角上。”'));
+    });
+  }
+
+
+  /** 着色器便签：共享外壳 + 深色画面 */
+  function buildShaderPreview() {
+    return buildLiveNote('shader', 'shader', (text) => {
+      const screen = document.createElement('div');
+      screen.className = 'preview-shader-screen';
+      const play = document.createElement('span');
+      play.className = 'preview-shader-play';
+      play.textContent = '▶';
+      screen.appendChild(play);
+      text.appendChild(screen);
+    });
+  }
+
+
+  /** 动效：一张便签 + 几下晃动示意 */
+  function buildMotionPreview() {
+    const wrap = document.createElement('div');
+    wrap.className = 'preview-motion';
+    for (let index = 0; index < 3; index += 1) {
+      const ghost = document.createElement('span');
+      ghost.className = 'preview-motion-ghost';
+      ghost.style.setProperty('--i', String(index));
+      wrap.appendChild(ghost);
+    }
+    const note = document.createElement('div');
+    note.className = 'preview-note preview-note--motion';
+    wrap.appendChild(note);
+    return wrap;
+  }
+
+  /** 标签：不要便签，只放一张大标签，长度/厚度/形状都跟着设置走 */
+  function buildTagPreview() {
+    const wrap = document.createElement('div');
+    wrap.className = 'preview-tag-stage';
+    const tag = document.createElement('div');
+    tag.className = 'preview-tag-big';
+    tag.textContent = '线索';
+    wrap.appendChild(tag);
+
+    registerPreview((values) => {
+      const length = Math.max(40, Math.min(160, Number(values.tagLength) || 88));
+      const thickness = Math.max(16, Math.min(36, Number(values.tagThickness) || 22));
+      tag.style.width = `${length * 1.6}px`;
+      tag.style.height = `${thickness * 1.8}px`;
+      tag.style.fontSize = `${Math.round(thickness * 0.62)}px`;
+      tag.className = `preview-tag-big preview-tag-big--${String(values.tagShape ?? 'round')}`;
+    });
+
+    return wrap;
+  }
+
+  function buildLinePreview() {
+    return buildRopePreview('line', () => spec('dash', '#e0b25e', '#7a5232', 7));
+  }
+
+  function buildDuoPreview() {
+    return buildRopePreview('duo', () => spec('duoLine', '#e0b25e', '#7a5232', 10));
+  }
+
+  function buildRopeFamilyPreview(kind) {
+    const style = kind === 'cable' ? 'cable' : kind === 'twisted' ? 'twisted' : 'tape';
+    const color = kind === 'tape' ? '#d9a441' : '#c0c6cf';
+    const accent = kind === 'twisted' ? '#d24b4b' : '#3a4152';
+    return buildRopePreview(style, () => spec(style, color, accent, 12));
+  }
+
+
+  function buildArrowPreview() {
+    return buildRopePreview('arrow', (values) =>
+      spec(
+        String(values.arrowStyle ?? 'line'),
+        String(values.arrowColor ?? '#d24b4b'),
+        String(values.arrowAccent ?? '#4a8ad2'),
+        Number(values.arrowWidth) || 8,
+        String(values.arrowHead ?? 'triangleFill'),
+        String(values.arrowTail ?? 'chevron'),
+      ),
+    );
+  }
+
+  /** 三种选中效果的示意：用同一个样品，样式通过 class 切换 */
+  function buildSelectionPreview(name) {
+    const target = name.includes('绳子') ? 'rope' : name.includes('图钉') ? 'pin' : 'note';
+
+    if (target === 'note') {
+      const wrap = document.createElement('div');
+      wrap.className = 'preview-sel preview-sel--note';
+
+      const note = document.createElement('div');
+      note.className = 'preview-note preview-sel-note';
+      wrap.appendChild(note);
+
+      const svg = svgEl('svg', { class: 'preview-sel-art', viewBox: '0 0 200 120' });
+      const group = svgEl('g', {});
+      svg.appendChild(group);
+      wrap.appendChild(svg);
+
+      return wrap;
+    }
+    if (target === 'pin') {
+      const pin = document.createElement('div');
+      pin.className = 'preview-bare-pin preview-sel preview-sel--pin';
+      return pin;
     }
 
-    return parts.join('');
-  }
-
-  /** 条带示意图：薄带 + 两侧窄边 + 会摆动的高光 */
-  function buildRibbonPreview() {
-    const svg = svgEl('svg', { class: 'preview-ribbon', viewBox: '0 0 220 96' });
+    const svg = svgEl('svg', { class: 'preview-sel preview-sel--rope', viewBox: '0 0 220 96' });
     const group = svgEl('g', {});
     svg.appendChild(group);
-    ribbonPreview = { group };
-    return svg;
-  }
-
-  /** 两个颜色按比例混合（条带的明暗分段用） */
-  function mixPreviewColor(color, target, amount) {
-    const parse = (value) => {
-      const match = /^#?([0-9a-f]{6})$/i.exec(String(value));
-      if (!match) {
-        return [128, 128, 128];
-      }
-      const int = parseInt(match[1], 16);
-      return [(int >> 16) & 255, (int >> 8) & 255, int & 255];
-    };
-
-    const from = parse(color);
-    const to = parse(target);
-    const k = Math.max(0, Math.min(1, amount));
-    const r = Math.round(from[0] + (to[0] - from[0]) * k);
-    const g = Math.round(from[1] + (to[1] - from[1]) * k);
-    const b = Math.round(from[2] + (to[2] - from[2]) * k);
-    return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-  }
-
-  /** 锁链示意图：一串交替主辅色的椭圆环 */
-  function buildChainPreview() {
-    const svg = svgEl('svg', { class: 'preview-chain', viewBox: '0 0 220 96' });
-    const group = svgEl('g', {});
-    svg.appendChild(group);
-    chainPreview = { group };
+    group.appendChild(
+      svgEl('path', {
+        d: previewPath(previewCenterline(45, 'catenary')),
+        fill: 'none',
+        stroke: '#c0c6cf',
+        'stroke-width': 8,
+        'stroke-linecap': 'round',
+      }),
+    );
     return svg;
   }
 
@@ -408,27 +651,7 @@
 
   // ---------- 同步 ----------
 
-  /** 便签示意图的 class：只取「便签」小节的枚举 */
-  function applyNotePreview(values) {
-    if (!notePreview) {
-      return;
-    }
-    const parts = state.controls
-      .filter((control) => control.kind === 'select' && control.section === '便签')
-      .map((control) => `preview-note--${control.prefix}-${values[control.key]}`);
-    notePreview.className = ['preview-note', ...parts].join(' ');
-  }
 
-  function applyNoteVars(values) {
-    if (!notePreview) {
-      return;
-    }
-    for (const control of state.controls) {
-      if (control.kind === 'range' && control.cssVar) {
-        notePreview.style.setProperty(control.cssVar, `${values[control.key]}${control.unit}`);
-      }
-    }
-  }
 
   function applyBackgroundPreview() {
     if (!backgroundPreview || !state.background) {
@@ -537,134 +760,158 @@
     return points;
   }
 
-  /** 默认绳子示意图：按当前样式画成真正绳子的样子 */
   function applyRopePreview(values) {
     if (!ropePreviewGroup) {
       return;
     }
-
-    const style = ['braid', 'ribbon', 'chain'].includes(values.ropeStyle) ? values.ropeStyle : 'braid';
-    const width = Math.max(6, Math.min(22, (Number(values.ropeWidth) || 5) * 1.9));
-    const color = String(values.ropeColor ?? '#b98b5e');
-    const accent = String(values.ropeAccent ?? '#7a5232');
-
-    const sagPercent =
-      style === 'ribbon' ? values.ribbonSag : style === 'chain' ? values.chainSag : values.ropeSag;
-    const curve =
-      style === 'ribbon' ? values.ribbonCurve : style === 'chain' ? values.chainCurve : values.ropeCurve;
-
-    const center = previewCenterline(sagPercent, curve);
-    const gloss = Math.max(0, Math.min(100, Number(values.ribbonGloss) || 0)) / 100;
-    const twist = Math.max(0, Math.min(100, Number(values.ribbonTwist) || 0)) / 100;
-
-    let nodes;
-    if (style === 'chain') {
-      nodes = previewChainNodes(center, width, color, accent);
-    } else if (style === 'ribbon') {
-      nodes = previewRibbonNodes(center, width, color, accent, gloss, twist);
-    } else {
-      nodes = previewBraidNodes(center, width, color, accent);
-    }
-
-    ropePreviewGroup.replaceChildren(...nodes);
+    drawPreviewRope(
+      ropePreviewGroup,
+      values,
+      spec(
+        String(values.ropeStyle ?? 'braid'),
+        String(values.ropeColor ?? '#b98b5e'),
+        String(values.ropeAccent ?? '#7a5232'),
+        Math.max(6, Math.min(22, (Number(values.ropeWidth) || 5) * 1.9)),
+      ),
+    );
   }
 
-  /** 麻绳：之字形折线，奇偶段交替主色 / 辅色 */
-  function previewBraidNodes(center, width, color, accent) {
-    const amp = width * 0.15;
-    const step = Math.max(4, width * 1.3);
-    const verts = [{ x: center[0].x, y: center[0].y }];
-    let total = 0;
-    let nextAt = step;
-    let sign = 1;
 
-    for (let i = 1; i < center.length; i += 1) {
-      const a = center[i - 1];
-      const b = center[i];
-      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
-      if (segLen < 1e-6) {
-        continue;
-      }
-      const tx = (b.x - a.x) / segLen;
-      const ty = (b.y - a.y) / segLen;
-      while (nextAt <= total + segLen) {
-        const d = nextAt - total;
-        verts.push({ x: a.x + tx * d - ty * amp * sign, y: a.y + ty * d + tx * amp * sign });
-        sign = -sign;
-        nextAt += step;
-      }
-      total += segLen;
-    }
-    verts.push({ x: center[center.length - 1].x, y: center[center.length - 1].y });
 
-    const even = [];
-    const odd = [];
-    for (let i = 0; i < verts.length - 1; i += 1) {
-      const seg = `M${verts[i].x.toFixed(1)} ${verts[i].y.toFixed(1)}L${verts[i + 1].x.toFixed(1)} ${verts[i + 1].y.toFixed(1)}`;
-      (i % 2 === 0 ? even : odd).push(seg);
-    }
 
-    const strokeWidth = Math.max(2, width * 0.8);
-    return [
-      svgEl('path', {
-        d: odd.join(''),
-        fill: 'none',
-        stroke: accent,
-        'stroke-width': strokeWidth,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-      }),
-      svgEl('path', {
-        d: even.join(''),
+
+
+
+
+  /** 便签选中效果：按样式画一组 SVG 图元 */
+  function renderNoteSelArt(style, color, strokeWidth, offset) {
+    const w = 176;
+    const h = 96;
+    const x = 12;
+    const y = 12;
+    const nodes = [];
+    const pad = Math.max(0, Math.min(16, offset));
+
+    const rect = (extra) =>
+      svgEl('rect', {
+        x: String(x - pad),
+        y: String(y - pad),
+        width: String(w + pad * 2),
+        height: String(h + pad * 2),
+        rx: '5',
         fill: 'none',
         stroke: color,
-        'stroke-width': strokeWidth,
-        'stroke-linecap': 'round',
-        'stroke-linejoin': 'round',
-      }),
-    ];
-  }
+        'stroke-width': String(strokeWidth),
+        ...extra,
+      });
 
-  /** 条带：薄带 + 两侧窄边 + 高光 */
-  function previewRibbonNodes(center, width, color, accent, gloss, twist) {
-    const paths = ribbonPreviewPathsFrom(center, width, twist);
-    const edgeWidth = Math.max(1.5, width * 0.2);
-
-    // 带身分段上色：亮段向白提、暗段压黑，读起来才是扭转
-    const nodes = paths.segments.map((segment) => {
-      const fill =
-        segment.shade >= 0.5
-          ? mixPreviewColor(color, '#ffffff', segment.strength * 0.275)
-          : mixPreviewColor(color, '#000000', segment.strength * 0.3);
-      return svgEl('path', { d: segment.d, fill, stroke: fill, 'stroke-width': '0.6' });
-    });
-
-    nodes.push(
-      svgEl('path', {
-        d: paths.left,
-        fill: 'none',
-        stroke: accent,
-        'stroke-width': edgeWidth,
-        'stroke-linecap': 'round',
-      }),
-      svgEl('path', {
-        d: paths.right,
-        fill: 'none',
-        stroke: accent,
-        'stroke-width': edgeWidth,
-        'stroke-linecap': 'round',
-      }),
-    );
-
-    if (gloss > 0) {
+    if (style === 'ring' || style === 'pulse') {
+      nodes.push(rect({ class: style === 'pulse' ? 'sel-art-pulse' : 'sel-art-ring' }));
+    } else if (style === 'dash') {
+      nodes.push(rect({ 'stroke-dasharray': `${strokeWidth * 3} ${strokeWidth * 2.4}`, 'stroke-linecap': 'butt' }));
+    } else if (style === 'march') {
+      nodes.push(
+        rect({
+          class: 'sel-art-march',
+          'stroke-dasharray': `${strokeWidth * 3} ${strokeWidth * 3}`,
+          'stroke-linecap': 'butt',
+        }),
+      );
+    } else if (style === 'flow') {
+      nodes.push(
+        rect({
+          class: 'sel-art-flow',
+          pathLength: '100',
+          'stroke-dasharray': '16 100',
+          'stroke-dashoffset': '116',
+          'stroke-linecap': 'round',
+        }),
+      );
+    } else if (style === 'scan') {
+      nodes.push(rect({ 'stroke-width': String(strokeWidth * 0.8), opacity: '0.55' }));
+      nodes.push(
+        svgEl('rect', {
+          class: 'sel-art-scan',
+          x: String(x),
+          y: String(y),
+          width: String(w * 0.35),
+          height: String(h),
+          fill: color,
+          opacity: '0.35',
+        }),
+      );
+    } else if (style === 'brackets') {
+      const len = 16;
+      const corners = [
+        [x - pad, y - pad, 1, 1],
+        [x + w + pad, y - pad, -1, 1],
+        [x - pad, y + h + pad, 1, -1],
+        [x + w + pad, y + h + pad, -1, -1],
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        nodes.push(
+          svgEl('path', {
+            d: `M${cx + dx * len} ${cy}H${cx}V${cy + dy * len}`,
+            fill: 'none',
+            stroke: color,
+            'stroke-width': String(strokeWidth),
+            'stroke-linecap': 'square',
+          }),
+        );
+      }
+    } else if (style === 'focus') {
+      const count = 10;
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const rx = w / 2 + 12 + pad;
+      const ry = h / 2 + 12 + pad;
+      for (let index = 0; index < count; index += 1) {
+        const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+        const px = cx + Math.cos(angle) * rx;
+        const py = cy + Math.sin(angle) * ry;
+        const heading = ((angle + Math.PI) * 180) / Math.PI;
+        const size = 6 + (index % 3) * 2;
+        nodes.push(
+          svgEl('g', {
+            transform: `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${heading.toFixed(1)})`,
+            class: 'sel-art-arrow',
+          }),
+        );
+        nodes[nodes.length - 1].appendChild(
+          svgEl('path', {
+            d: `M${(-size * 0.6).toFixed(1)} ${(-size * 0.55).toFixed(1)}L${(size * 0.6).toFixed(1)} 0L${(-size * 0.6).toFixed(1)} ${(size * 0.55).toFixed(1)}`,
+            fill: 'none',
+            stroke: color,
+            'stroke-width': String(strokeWidth),
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+          }),
+        );
+      }
+    } else {
+      // sketch：一圈歪歪扭扭的手绘线
+      const points = [];
+      const steps = 40;
+      for (let index = 0; index <= steps; index += 1) {
+        const t = index / steps;
+        const angle = t * Math.PI * 2 - Math.PI / 2;
+        const wobble = 1 + Math.sin(t * Math.PI * 6) * 0.035;
+        points.push({
+          x: cx_(x, w, angle, pad, wobble),
+          y: cy_(y, h, angle, pad, wobble),
+        });
+      }
       nodes.push(
         svgEl('path', {
-          d: paths.glint,
+          class: 'sel-art-sketch',
+          d: previewPath(points),
           fill: 'none',
-          stroke: '#ffffff',
-          'stroke-width': Math.max(1, width * 0.16),
+          stroke: color,
+          'stroke-width': String(strokeWidth),
           'stroke-linecap': 'round',
-          opacity: String(Math.round(gloss * 55) / 100),
+          pathLength: '100',
+          'stroke-dasharray': '100',
+          'stroke-dashoffset': '100',
         }),
       );
     }
@@ -672,194 +919,56 @@
     return nodes;
   }
 
-  /** 锁链：沿中心线排布的椭圆环，主辅色交替 */
-  function previewChainNodes(center, width, color, accent) {
-    const linkLength = Math.max(8, width * 2.2);
-    const step = Math.max(5, linkLength * 0.62);
-    const total = center.length - 1;
-    const count = Math.max(2, Math.round((196 / step)));
-    const nodes = [];
-
-    for (let i = 0; i <= count; i += 1) {
-      const t = i / count;
-      const scaled = t * total;
-      const index = Math.min(center.length - 2, Math.floor(scaled));
-      const frac = scaled - index;
-      const a = center[index];
-      const b = center[index + 1];
-      const cx = a.x + (b.x - a.x) * frac;
-      const cy = a.y + (b.y - a.y) * frac;
-      const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-      const even = i % 2 === 0;
-
-      nodes.push(
-        svgEl('ellipse', {
-          cx: cx.toFixed(1),
-          cy: cy.toFixed(1),
-          rx: ((linkLength / 2) * (even ? 1 : 0.8)).toFixed(1),
-          ry: (width / 2).toFixed(1),
-          fill: 'none',
-          stroke: even ? color : accent,
-          'stroke-width': Math.max(2, width * 0.3),
-          transform: `rotate(${angle.toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})`,
-        }),
-      );
-    }
-
-    return nodes;
+  function cx_(x, w, angle, pad, wobble) {
+    return x + w / 2 + Math.cos(angle) * (w / 2 + 6 + pad) * wobble;
   }
 
-  /** 给定中心线，算出条带的带身分段 / 两侧边缘 / 高光路径 */
-  function ribbonPreviewPathsFrom(center, width, twist) {
-    const drop = 0.6 * twist;
-    const left = [];
-    const right = [];
-    const glint = [];
-
-    for (let i = 0; i < center.length; i += 1) {
-      const prev = center[Math.max(0, i - 1)];
-      const next = center[Math.min(center.length - 1, i + 1)];
-      const tx = next.x - prev.x;
-      const ty = next.y - prev.y;
-      const len = Math.hypot(tx, ty) || 1;
-      const nx = -ty / len;
-      const ny = tx / len;
-
-      const s = i / (center.length - 1);
-      const phase = s * Math.PI * 2 * 2;
-      const half = (width / 2) * (1 - drop + drop * Math.cos(phase));
-
-      left.push({ x: center[i].x + nx * half, y: center[i].y + ny * half });
-      right.push({ x: center[i].x - nx * half, y: center[i].y - ny * half });
-
-      const offset = half * 0.55 * Math.cos(phase) * twist;
-      glint.push({ x: center[i].x + nx * offset, y: center[i].y + ny * offset });
-    }
-
-    const toPath = (points) =>
-      points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
-
-    // 带身按扭转相位分段，每段一个亮度（和画板一致）
-    const segments = [];
-    const span = Math.max(1, Math.floor((center.length - 1) / 10));
-    for (let start = 0; start < center.length - 1; start += span) {
-      const end = Math.min(center.length - 1, start + span);
-      const mid = (start + end) / 2 / (center.length - 1);
-      const shade = 0.5 + 0.5 * Math.cos(mid * Math.PI * 2 * 2);
-      segments.push({
-        shade,
-        strength: Math.abs(shade - 0.5) * 2 * twist,
-        d:
-          `M${left[start].x.toFixed(1)} ${left[start].y.toFixed(1)}` +
-          `L${left[end].x.toFixed(1)} ${left[end].y.toFixed(1)}` +
-          `L${right[end].x.toFixed(1)} ${right[end].y.toFixed(1)}` +
-          `L${right[start].x.toFixed(1)} ${right[start].y.toFixed(1)}Z`,
-      });
-    }
-
-    return { segments, left: toPath(left), right: toPath(right), glint: toPath(glint) };
+  function cy_(y, h, angle, pad, wobble) {
+    return y + h / 2 + Math.sin(angle) * (h / 2 + 6 + pad) * wobble;
   }
 
-  function applyRibbonPreview(values) {
-    if (!ribbonPreview) {
-      return;
+  /** 选中效果预览：便签重画 SVG，绳子/图钉换样式 class */
+  function applySelectionPreviews(values) {
+    const styles = ['ring', 'dash', 'brackets', 'pulse', 'march', 'sketch', 'scan', 'flow', 'focus'];
+
+    const noteWrap = document.querySelector('.preview-sel--note');
+    if (noteWrap) {
+      const group = noteWrap.querySelector('.preview-sel-art')?.children?.[0];
+      if (group) {
+        const nodes = renderNoteSelArt(
+          String(values.noteSelectionStyle ?? 'ring'),
+          String(values.noteSelectionColor ?? '#ffd666'),
+          Number(values.noteSelectionWidth) || 2,
+          Number(values.noteSelectionOffset) || 0,
+        );
+        group.replaceChildren(...nodes);
+      }
     }
 
-    const color = String(values.ropeColor ?? '#b98b5e');
-    const accent = String(values.ropeAccent ?? '#7a5232');
-    const gloss = Math.max(0, Math.min(100, Number(values.ribbonGloss) || 0)) / 100;
-    const twist = Math.max(0, Math.min(100, Number(values.ribbonTwist) || 0)) / 100;
-
-    const center = previewCenterline(values.ribbonSag, values.ribbonCurve);
-    const nodes = previewRibbonNodes(center, 13, color, accent, gloss, twist);
-    ribbonPreview.group.replaceChildren(...nodes);
-  }
-
-  function applyBraidPreview(values) {
-    if (!braidPreview) {
-      return;
+    const targets = [
+      ['preview-sel--rope', values.ropeSelectionStyle, values.ropeSelectionColor, values.ropeSelectionWidth, values.ropeSelectionOffset],
+      ['preview-sel--pin', values.pinSelectionStyle, values.pinSelectionColor, values.pinSelectionWidth, values.pinSelectionOffset],
+    ];
+    for (const [base, style, color, width, offset] of targets) {
+      const el = document.querySelector('.' + base);
+      if (!el) continue;
+      for (const value of styles) el.classList.remove('sel-preview--' + value);
+      el.classList.add('sel-preview--' + String(style ?? 'ring'));
+      el.style.setProperty('--sel-color', String(color ?? '#ffd666'));
+      el.style.setProperty('--sel-width', `${Number(width) || 2}px`);
+      el.style.setProperty('--sel-offset', `${Number(offset) || 0}px`);
     }
-
-    const d = braidPreviewPath(values.ropeSag, values.ropeCurve);
-    braidPreview.primary.setAttribute('d', d);
-    braidPreview.accent.setAttribute('d', d);
-    braidPreview.primary.setAttribute('stroke', String(values.ropeColor ?? '#b98b5e'));
-    braidPreview.accent.setAttribute('stroke', String(values.ropeAccent ?? '#7a5232'));
-
-    const rough = Math.max(0, Math.min(100, Number(values.ropeRough) || 0));
-    if (rough > 0) {
-      braidPreview.displacement.setAttribute('scale', String(Math.round(rough * 0.05 * 10) / 10));
-      braidPreview.group.setAttribute('filter', 'url(#preview-braid-rough)');
-    } else {
-      braidPreview.group.setAttribute('filter', 'none');
-    }
-  }
-
-  function applyChainPreview(values) {
-    if (!chainPreview) {
-      return;
-    }
-
-    const x0 = 18;
-    const x1 = 202;
-    const y = 44;
-    const sag = (Math.max(0, Math.min(100, Number(values.chainSag) || 0)) / 100) * 26;
-    const curve = values.chainCurve;
-
-    const center = [];
-    for (let i = 0; i <= 20; i += 1) {
-      const s = i / 20;
-      const f =
-        curve === 'parabola'
-          ? 4 * s * (1 - s)
-          : (Math.cosh(4.5 * (s - 0.5)) - Math.cosh(2.25)) / (1 - Math.cosh(2.25));
-      center.push({ x: x0 + (x1 - x0) * s, y: y + sag * f });
-    }
-
-    const linkLength = 24;
-    const step = 15;
-    const links = Math.floor((x1 - x0) / step);
-
-    const nodes = [];
-    for (let i = 0; i <= links; i += 1) {
-      const s = i / links;
-      const t = s * (center.length - 1);
-      const index = Math.min(center.length - 2, Math.floor(t));
-      const frac = t - index;
-      const a = center[index];
-      const b = center[index + 1];
-      const cx = a.x + (b.x - a.x) * frac;
-      const cy = a.y + (b.y - a.y) * frac;
-      const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-      const even = i % 2 === 0;
-
-      nodes.push(
-        svgEl('ellipse', {
-          cx,
-          cy,
-          rx: (linkLength / 2) * (even ? 1 : 0.8),
-          ry: 8,
-          fill: 'none',
-          stroke: even ? String(values.ropeColor ?? '#b98b5e') : String(values.ropeAccent ?? '#7a5232'),
-          'stroke-width': 4.5,
-          transform: `rotate(${angle} ${cx} ${cy})`,
-        }),
-      );
-    }
-
-    chainPreview.group.replaceChildren(...nodes);
   }
 
   function sync() {
-    applyNotePreview(state.values);
-    applyNoteVars(state.values);
+    for (const update of previewUpdaters) {
+      update(state.values);
+    }
+    applySelectionPreviews(state.values);
     applyBackgroundPreview();
     applyTitlePreview();
     applyBarePinPreview(state.values);
     applyRopePreview(state.values);
-    applyBraidPreview(state.values);
-    applyRibbonPreview(state.values);
-    applyChainPreview(state.values);
 
     for (const { control, input, valueEl } of refs.values()) {
       const value = state.values[control.key];

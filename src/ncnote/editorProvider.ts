@@ -107,7 +107,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       title: 'NickelCodeNotes',
       // MathJax：只做我们显式调用的 tex2svg，不扫描页面
       inlineScript: MATHJAX_CONFIG,
-      preScripts: ['mathjax/tex-svg.js'],
+      preScripts: ['ncnote-render.js', 'mathjax/tex-svg.js'],
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
