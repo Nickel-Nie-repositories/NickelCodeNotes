@@ -208,6 +208,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           styles,
           // 公式输入语法：现在只有 LaTeX；以后接 UnicodeMath 在这里加一档
           math: { input: 'latex' },
+          // 便签动效强度：low / mid / high（high 暂时等同 mid）
+          motion: { level: String(appearance.motionLevel ?? 'low') },
           background,
           title,
           icons,
@@ -256,6 +258,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           styles,
           // 公式输入语法：现在只有 LaTeX；以后接 UnicodeMath 在这里加一档
           math: { input: 'latex' },
+          // 便签动效强度：low / mid / high（high 暂时等同 mid）
+          motion: { level: String(appearance.motionLevel ?? 'low') },
           background,
           title,
           icons,

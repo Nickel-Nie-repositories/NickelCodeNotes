@@ -85,6 +85,7 @@ suite('外观设置', () => {
         'todoFold',
         'todoPress',
         'todoFont',
+        'motionLevel',
         'bgColor',
         'bgTexture',
         'bgTextureSize',

@@ -628,6 +628,22 @@
           ],
           "description": "正文的字体。都是字体栈，系统缺字体时自动回退。"
         },
+        "nickelCodeNotes.motion.level": {
+          "type": "string",
+          "default": "low",
+          "scope": "application",
+          "enum": [
+            "low",
+            "mid",
+            "high"
+          ],
+          "enumDescriptions": [
+            "只做拿起放大和松手回弹（现在的效果）",
+            "再加绕图钉的摆动与更重的投影",
+            "暂未实现，先按「中」处理"
+          ],
+          "description": "便签拖拽/落下时的动画强度。"
+        },
         "nickelCodeNotes.background.color": {
           "type": "string",
           "default": "#23262d",

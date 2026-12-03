@@ -132,6 +132,7 @@
 | `nickelCodeNotes.<kind>.press` | `off` / `on`（底部压痕） | `on` |
 | `nickelCodeNotes.<kind>.fontScheme` | `board` / `editor` / `serif` / `mono` | `board` |
 | `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块，三种便签共用） | `14` |
+| `nickelCodeNotes.motion.level` | `low` 低 / `mid` 中 / `high` 高（便签拖拽动效；`high` 暂未实现，按 `mid` 处理） | `low` |
 | `nickelCodeNotes.note.tableMaxWidth` | 240–960 世界单位（滑块） | `460` |
 | `nickelCodeNotes.note.tableMaxHeight` | 160–800 世界单位（滑块） | `380` |
 | `nickelCodeNotes.note.photoMaxWidth` | 240–720 世界单位（滑块，图片显示宽度上限） | `420` |

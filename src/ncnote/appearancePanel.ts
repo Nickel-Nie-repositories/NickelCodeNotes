@@ -81,7 +81,7 @@ export class AppearancePanel {
     const values = readAppearance();
     void this.panel.webview.postMessage({
       type: 'state',
-      controls: APPEARANCE_CONTROLS,
+      controls: APPEARANCE_CONTROLS.filter((control) => !control.hidden),
       values,
       background: boardBackground(values),
       title: titleStyle(values),

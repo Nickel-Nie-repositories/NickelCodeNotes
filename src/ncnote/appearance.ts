@@ -35,6 +35,7 @@ export type AppearanceKey =
   | 'todoFold'
   | 'todoPress'
   | 'todoFont'
+  | 'motionLevel'
   | 'photoPaper'
   | 'photoPin'
   | 'bgColor'
@@ -95,6 +96,8 @@ interface ControlBase {
   config: string;
   title: string;
   description: string;
+  /** 只在设置页出现，不进外观面板（也不做示意图） */
+  hidden?: boolean;
 }
 
 /** 枚举型：渲染成下拉框，值变成 CSS class */
@@ -372,6 +375,22 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     default: 420,
   },
   ...kindControls('待办便签', 'todo', 'todo', 'note', 'pin'),
+  {
+    kind: 'select',
+    section: '便签动效',
+    key: 'motionLevel',
+    prefix: 'motion',
+    config: 'motion.level',
+    title: '动效等级',
+    description: '便签拖拽/落下时的动画强度。低 = 只放大与回弹；中 = 再加绕图钉的摆动与更重的投影。',
+    default: 'low',
+    hidden: true,
+    options: [
+      { value: 'low', label: '低', hint: '拿起放大 + 松手回弹（现在的效果）' },
+      { value: 'mid', label: '中', hint: '再加绕图钉的摆动、更重的投影' },
+      { value: 'high', label: '高', hint: '暂未实现，先按「中」处理' },
+    ],
+  },
   {
     kind: 'color',
     section: '背景',

@@ -399,6 +399,10 @@
 
   /** 当前输入语法 */
   let mathInputMode = 'latex';
+
+  /** 便签动效等级：low（只有拿起/回弹）| mid（加摆动与重投影）| high（暂按 mid） */
+  let motionLevel = 'low';
+
   /** 已渲染的公式：归一化后的源码 → 节点（按行内/块级区分） */
   const mathCache = new Map();
   /** MathJax 还没就绪时先排队，就绪后统一替换 */
@@ -2707,6 +2711,11 @@
       mathInputMode = payload.math.input;
     }
 
+    // 便签动效强度：low / mid / high（high 暂时按 mid 处理）
+    if (payload.motion && typeof payload.motion.level === 'string') {
+      motionLevel = payload.motion.level;
+    }
+
     // 每种便签各自的外观：整份替换（字段少一个就退回默认值）
     if (payload.styles && typeof payload.styles === 'object') {
       for (const kind of ['text', 'table', 'photo', 'todo']) {
@@ -2974,6 +2983,13 @@
 
     // 绳子立刻跟着动，而不是等提交后的整板重绘
     refreshRopesFor(moved);
+
+    // 摆动：角度由横向速度决定，做一次指数平滑，避免抖动
+    if (drag.swayEl && drag.swayEl.isConnected) {
+      const target = Math.max(-2.4, Math.min(2.4, -(drag.vx ?? 0) * 0.12));
+      drag.sway = (drag.sway ?? 0) * 0.72 + target * 0.28;
+      drag.swayEl.style.setProperty('--note-sway', `${drag.sway.toFixed(2)}deg`);
+    }
   }
 
   /** 待执行的拖动重绘（合并到下一帧） */
@@ -4181,6 +4197,19 @@
         member.el.classList.add('is-dragging');
       }
       document.body.classList.add('is-dragging');
+
+      // 中/高档：被按住的那张绕抓取点摆动（只动这一张，其余刚体跟随）
+      if (drag.kind === 'drag' && motionLevel !== 'low') {
+        const swayEl = drag.noteEl;
+        if (swayEl) {
+          drag.swayEl = swayEl;
+          drag.sway = 0;
+          // 旋转中心就在图钉/抓取点上，纸才会像挂着的
+          swayEl.style.setProperty('--note-origin-x', `${drag.grabX}px`);
+          swayEl.style.setProperty('--note-origin-y', `${drag.grabY}px`);
+          swayEl.classList.add('is-swaying');
+        }
+      }
     }
 
     viewportEl.setPointerCapture(event.pointerId);
@@ -4260,10 +4289,16 @@
       updateDragGeometry();
     }
 
-    const { kind, moved, noteEl, titleEl, additive, group, vx, vy } = drag;
+    const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl } = drag;
     // 松手回弹：先排好队，等整板重渲染时给新元素套上
     if (kind === 'drag' && moved >= MOVE_SLOP && group && group.length > 0) {
       queueSettle(group, vx ?? 0, vy ?? 0);
+    }
+    if (swayEl) {
+      swayEl.classList.remove('is-swaying');
+      swayEl.style.removeProperty?.('--note-sway');
+      swayEl.style.removeProperty?.('--note-origin-x');
+      swayEl.style.removeProperty?.('--note-origin-y');
     }
     drag = null;
     cancelDragFrame();
