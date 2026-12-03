@@ -155,6 +155,28 @@
       return;
     }
 
+    if (name === '表格便签') {
+      const note = document.createElement('div');
+      note.className = 'preview-note preview-note--kind';
+      const table = document.createElement('div');
+      table.className = 'preview-mini-table';
+      table.textContent = '项目 | 数量';
+      note.appendChild(table);
+      container.appendChild(note);
+      return;
+    }
+
+    if (name === '图片便签') {
+      const note = document.createElement('div');
+      note.className = 'preview-note preview-note--kind';
+      const frame = document.createElement('div');
+      frame.className = 'preview-mini-photo';
+      frame.textContent = '+';
+      note.appendChild(frame);
+      container.appendChild(note);
+      return;
+    }
+
     const note = document.createElement('div');
     note.className = 'preview-note';
     const grip = document.createElement('span');

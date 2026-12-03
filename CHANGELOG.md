@@ -88,6 +88,11 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 修复右侧燕尾的顶点顺序：之前把两个顶点顺序写反，右边缘变成"削掉一个角"，现在按 右上 → 中间内收 → 右下 的顺序，缺口落在右侧中部。
 - 修复便签纸色不生效：页面提交时带了 `tint`，但扩展的 `setText` 处理里没把它转给 `updateNote`，所以颜色从未写进文件；现在补齐转发，重新打开弹窗也能读到当前的 `tint`。
 - Markdown 支持任务列表：`- [ ]` / `- [x]` 渲染成可勾选的方框（无序、有序列表都行），点一下在页面上翻转并把新正文写回文件；方框按「这张便签里的第几个任务」定位，空白行、其他行原样保留。
+- 便签外观按 kind 分组：新增「表格便签」「图片便签」两组设置，每种便签各自选**纸张**（便签 / 相纸 / 活页纸 / 记事本页）和**图钉风格**；默认图片便签是相纸 + 胶带，普通便签仍是便签 + 圆头图钉。原来的 `pin.style` 拆成 `note.pin` / `table.pin` / `photo.pin`，表格与图片的尺寸设置也各自归组。新增 `media/ncnote-papers.css`：相纸的留白边框与角落标题/说明、活页纸的孔列、两种纸的横线与撕口。
+- 六项外观（图钉位置、阴影、倾斜、卷边、压痕、字体）也改为每种便签各自配置，`pin.position` 拆成 `note.pos` / `table.pos` / `photo.pos`，其余同名拆成 `<kind>.shadow|rotation|fold|press|fontScheme`；`package.json` 的设置项改为由控件表生成，避免再次对不上。
+- 纸张细化：相纸改成直角、留白 18px；活页纸的孔用 `mask` 真打穿纸面（透出背景），并从孔左侧撕开一条缝；撕口不再是底边锯齿——活页纸只有孔上的缺口，记事本页只在纸面左侧做一条略不齐的撕边；裁剪只作用在纸面层，图钉不再被裁掉。
+- 修复外观面板入口丢失：设置项改为脚本生成时把原来的 `command:` 链接说明冲掉了；现在在最上面固定一条 `nickelCodeNotes.appearancePanel`，说明里带「打开外观面板」的链接。
+- 纸张调整：原来的活页纸实现（`mask-composite: subtract`）把整张纸都挖透了，效果更像透明板，于是把它独立成新选项「塑料卡」（`plastic`：半透明、圆角、高光、轻微磨砂）；「活页纸」重做——孔改成单层 `mask` 真挖穿，撕缝改用 `::after` 上的细缝，每 34px 一条，对齐孔的位置。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

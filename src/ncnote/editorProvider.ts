@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { boardBackground, noteClasses, noteVars, readAppearance, titleStyle } from './appearance';
+import { boardBackground, noteStyles, noteVars, readAppearance, titleStyle } from './appearance';
 import { parseBoard, serializeBoard, upsertRope, type BoardIcon } from './format';
 import { loadIcons } from './icons';
 import { sampleBoard } from './sample';
@@ -60,7 +60,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     };
     panel.webview.html = buildWebviewHtml(this.context, panel.webview, {
       script: 'ncnote.js',
-      styles: ['ncnote.css'],
+      styles: ['ncnote.css', 'ncnote-papers.css'],
       title: 'NickelCodeNotes',
       body: /* html */ `
   <div id="viewport" tabindex="-1">
@@ -159,7 +159,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       const result = parseBoard(document.getText());
       // 装饰 class、CSS 变量、背景都由扩展侧算好，页面只负责贴上去
       const appearance = readAppearance();
-      const decoration = noteClasses(appearance);
+      // 每张便签的 class 由页面按 kind 从 styles 里拼，装饰不再全局下发
+      const decoration: string[] = [];
       const vars = noteVars(appearance);
       // PNG 纹理要换成 webview 能加载的 URI（页面拿不到扩展目录）
       const background = boardBackground(appearance, (file) =>
@@ -168,6 +169,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           .toString(),
       );
       const title = titleStyle(appearance);
+      // 每种便签各自的纸张与图钉
+      const styles = noteStyles(appearance);
       // 内置图标 + 文件内嵌图标（文件里的优先，便于逐板覆盖）
       const icons: Record<string, BoardIcon> = result.ok
         ? { ...this.icons, ...result.board.icons }
@@ -179,6 +182,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           name,
           decoration,
           vars,
+          styles,
           background,
           title,
           icons,
@@ -224,6 +228,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           name,
           decoration,
           vars,
+          styles,
           background,
           title,
           icons,

@@ -2,8 +2,6 @@ import * as vscode from 'vscode';
 
 /** 外观设置项在扩展内部的键名 */
 export type AppearanceKey =
-  | 'pinStyle'
-  | 'pinPosition'
   | 'noteTextOffset'
   | 'noteShadow'
   | 'noteRotate'
@@ -13,6 +11,25 @@ export type AppearanceKey =
   | 'noteTableMaxW'
   | 'noteTableMaxH'
   | 'notePhotoMaxW'
+  | 'notePos'
+  | 'notePaper'
+  | 'notePin'
+  | 'tablePos'
+  | 'tableShadow'
+  | 'tableRotate'
+  | 'tableFold'
+  | 'tablePress'
+  | 'tableFont'
+  | 'tablePaper'
+  | 'tablePin'
+  | 'photoPos'
+  | 'photoShadow'
+  | 'photoRotate'
+  | 'photoFold'
+  | 'photoPress'
+  | 'photoFont'
+  | 'photoPaper'
+  | 'photoPin'
   | 'bgColor'
   | 'bgTexture'
   | 'bgTextureSize'
@@ -120,34 +137,39 @@ const DASH_PATTERN: Record<string, string> = {
 /** 网格单元边长（世界单位） */
 export const GRID_CELL = 24;
 
-/**
- * 唯一的事实来源：设置项、控件、默认值、CSS 名全部由这张表派生。
- */
-export const APPEARANCE_CONTROLS: AppearanceControl[] = [
+/** 图钉/装饰的做法：三种便签各自选一份 */
+const PIN_OPTIONS: AppearanceOption[] = [
+  { value: 'none', label: '无', hint: '不凸出任何东西，只在上沿压一条暗痕' },
+  { value: 'tape', label: '胶带', hint: '半透明胶条压在纸的上沿' },
+  { value: 'magnet', label: '白板磁铁', hint: '扁平的圆片，几乎贴在纸面上' },
+  { value: 'pin', label: '圆头图钉', hint: '有体积的球头，斜着钉进纸里，带落影' },
+  { value: 'thumbtack', label: '平头图钉', hint: '平顶盖 + 柱身 + 帽沿，整体斜钉' },
+  { value: 'ring', label: '活页环', hint: '金属圆环，环孔透过纸面看到背景' },
+];
+
+/** 纸的类型：所有便签都可以从这几种里挑 */
+const PAPER_OPTIONS: AppearanceOption[] = [
+  { value: 'note', label: '便签', hint: '现在的样子，一张方形便条' },
+  { value: 'photo', label: '相纸', hint: '直角留白边框，标题在左上、说明在右下' },
+  { value: 'plastic', label: '塑料卡', hint: '半透明塑料片，带高光和圆角' },
+  { value: 'binder', label: '活页纸', hint: '左边一列打穿的孔 + 撕缝，内容有横线' },
+  { value: 'tear', label: '记事本页', hint: '左边略有不齐的撕边 + 横线，没有孔' },
+];
+
+/** 每种便签都要单独配的公共外观（枚举三组共用） */
+const KIND_DECORATIONS: Array<{
+  suffix: string;
+  prefix: string;
+  config: string;
+  title: string;
+  description: string;
+  default: string;
+  options: AppearanceOption[];
+}> = [
   {
-    kind: 'select',
-    section: '便签',
-    key: 'pinStyle',
-    prefix: 'pin',
-    config: 'pin.style',
-    title: '图钉风格',
-    description: '便签顶部的做法。',
-    default: 'pin',
-    options: [
-      { value: 'none', label: '无', hint: '不凸出任何东西，只在上沿压一条暗痕' },
-      { value: 'tape', label: '胶带', hint: '半透明胶条压在纸的上沿' },
-      { value: 'magnet', label: '白板磁铁', hint: '扁平的圆片，几乎贴在纸面上' },
-      { value: 'pin', label: '圆头图钉', hint: '有体积的球头，斜着钉进纸里，带落影' },
-      { value: 'thumbtack', label: '平头图钉', hint: '平顶盖 + 柱身 + 帽沿，整体斜钉' },
-      { value: 'ring', label: '活页环', hint: '金属圆环，环孔透过纸面看到背景' },
-    ],
-  },
-  {
-    kind: 'select',
-    section: '便签',
-    key: 'pinPosition',
+    suffix: 'Pos',
     prefix: 'pos',
-    config: 'pin.position',
+    config: 'pos',
     title: '图钉位置',
     description: '装饰贴在便签上沿的哪个位置。',
     default: 'center',
@@ -158,25 +180,9 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     ],
   },
   {
-    kind: 'range',
-    section: '便签',
-    key: 'noteTextOffset',
-    cssVar: '--text-offset',
-    config: 'note.textOffset',
-    title: '文字下移',
-    description: '便签顶部留出的空白，文字整体往下挪。',
-    min: 0,
-    max: 40,
-    step: 2,
-    unit: 'px',
-    default: 14,
-  },
-  {
-    kind: 'select',
-    section: '便签',
-    key: 'noteShadow',
+    suffix: 'Shadow',
     prefix: 'shadow',
-    config: 'note.shadow',
+    config: 'shadow',
     title: '阴影',
     description: '纸张离平面的距离感。',
     default: 'double',
@@ -187,41 +193,35 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     ],
   },
   {
-    kind: 'select',
-    section: '便签',
-    key: 'noteRotate',
+    suffix: 'Rotate',
     prefix: 'rotate',
-    config: 'note.rotation',
+    config: 'rotation',
     title: '倾斜',
-    description: '便签轻微歪一点，更像手贴上去的。',
+    description: '整张纸的歪斜角度。',
     default: 'slight',
     options: [
-      { value: 'none', label: '端正', hint: '不旋转' },
-      { value: 'slight', label: '轻微', hint: '约 -0.7°' },
-      { value: 'strong', label: '明显', hint: '约 -2°' },
+      { value: 'none', label: '端正', hint: '' },
+      { value: 'slight', label: '轻微', hint: '' },
+      { value: 'strong', label: '明显', hint: '' },
     ],
   },
   {
-    kind: 'select',
-    section: '便签',
-    key: 'noteFold',
+    suffix: 'Fold',
     prefix: 'fold',
-    config: 'note.fold',
+    config: 'fold',
     title: '卷边',
-    description: '便签一角微微翘起。',
+    description: '右下角/左下角卷起一点。',
     default: 'none',
     options: [
-      { value: 'none', label: '无卷边', hint: '' },
-      { value: 'right', label: '右下卷起', hint: '' },
-      { value: 'left', label: '左下卷起', hint: '' },
+      { value: 'none', label: '无', hint: '' },
+      { value: 'right', label: '右下', hint: '' },
+      { value: 'left', label: '左下', hint: '' },
     ],
   },
   {
-    kind: 'select',
-    section: '便签',
-    key: 'notePress',
+    suffix: 'Press',
     prefix: 'press',
-    config: 'note.press',
+    config: 'press',
     title: '底部压痕',
     description: '纸面底部压暗，模拟被按住的地方。',
     default: 'on',
@@ -231,13 +231,11 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     ],
   },
   {
-    kind: 'select',
-    section: '便签',
-    key: 'noteFontScheme',
+    suffix: 'Font',
     prefix: 'font',
-    config: 'note.fontScheme',
+    config: 'fontScheme',
     title: '字体方案',
-    description: '便签正文的字体。都是字体栈，系统缺字体时自动回退。',
+    description: '正文的字体。都是字体栈，系统缺字体时自动回退。',
     default: 'board',
     options: [
       { value: 'board', label: '便签', hint: '无衬线正文，接近手写便条' },
@@ -246,12 +244,84 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'mono', label: '等宽', hint: '像打字稿' },
     ],
   },
+];
+
+/** 一种便签的控件：纸张 + 图钉 + 上面那六项公共外观 */
+function kindControls(
+  section: string,
+  keyPrefix: 'note' | 'table' | 'photo',
+  configPrefix: string,
+  paperDefault: string,
+  pinDefault: string,
+): AppearanceControl[] {
+  const controls: AppearanceControl[] = [
+    {
+      kind: 'select',
+      section,
+      key: `${keyPrefix}Paper` as AppearanceKey,
+      prefix: 'paper',
+      config: `${configPrefix}.paper`,
+      title: '纸张',
+      description: '这类便签用哪种纸。',
+      default: paperDefault,
+      options: PAPER_OPTIONS,
+    },
+    {
+      kind: 'select',
+      section,
+      key: `${keyPrefix}Pin` as AppearanceKey,
+      prefix: 'pin',
+      config: `${configPrefix}.pin`,
+      title: '图钉风格',
+      description: '这类便签顶部的做法。',
+      default: pinDefault,
+      options: PIN_OPTIONS,
+    },
+  ];
+
+  for (const spec of KIND_DECORATIONS) {
+    controls.push({
+      kind: 'select',
+      section,
+      key: `${keyPrefix}${spec.suffix}` as AppearanceKey,
+      prefix: spec.prefix,
+      config: `${configPrefix}.${spec.config}`,
+      title: spec.title,
+      description: spec.description,
+      default: spec.default,
+      options: spec.options,
+    });
+  }
+
+  return controls;
+}
+
+/**
+ * 唯一的事实来源：设置项、控件、默认值、CSS 名全部由这张表派生。
+ */
+export const APPEARANCE_CONTROLS: AppearanceControl[] = [
+  ...kindControls('便签', 'note', 'note', 'note', 'pin'),
   {
     kind: 'range',
     section: '便签',
+    key: 'noteTextOffset',
+    cssVar: '--text-offset',
+    config: 'note.textOffset',
+    title: '文字下移',
+    description: '便签顶部留出的空白，文字整体往下挪（三种便签共用）。',
+    min: 0,
+    max: 40,
+    step: 2,
+    unit: 'px',
+    default: 14,
+  },
+  ...kindControls('表格便签', 'table', 'table', 'note', 'pin'),
+  {
+    kind: 'range',
+    section: '表格便签',
     key: 'noteTableMaxW',
     config: 'note.tableMaxWidth',
-    title: '表格便签最大宽',
+    title: '最大宽度',
     description: '表格便签最多长到这么宽，再宽就出现横向滚动条。',
     min: 240,
     max: 960,
@@ -262,10 +332,10 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   {
     kind: 'range',
-    section: '便签',
+    section: '表格便签',
     key: 'noteTableMaxH',
     config: 'note.tableMaxHeight',
-    title: '表格便签最大高',
+    title: '最大高度',
     description: '表格便签最多长到这么高，再高就出现纵向滚动条。',
     min: 160,
     max: 800,
@@ -274,12 +344,13 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     cssVar: '--table-note-max-h',
     default: 380,
   },
+  ...kindControls('图片便签', 'photo', 'photo', 'photo', 'tape'),
   {
     kind: 'range',
-    section: '便签',
+    section: '图片便签',
     key: 'notePhotoMaxW',
     config: 'note.photoMaxWidth',
-    title: '图片便签最大宽',
+    title: '图片最大宽度',
     description: '图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。',
     min: 240,
     max: 720,
@@ -874,10 +945,80 @@ export function readAppearance(): Appearance {
 }
 
 /** 画板便签需要的全部装饰 class（只来自枚举型设置） */
-export function noteClasses(appearance: Appearance): string[] {
-  return APPEARANCE_CONTROLS.filter((control): control is SelectControl => control.kind === 'select')
-    .filter((control) => control.section === '便签')
-    .map((control) => `note--${control.prefix}-${appearance[control.key]}`);
+/** 一张便签的全部外观 class（纸张、图钉、位置、阴影、倾斜、卷边、压痕、字体） */
+export interface NoteStyle {
+  paper: string;
+  pin: string;
+  pos: string;
+  shadow: string;
+  rotate: string;
+  fold: string;
+  press: string;
+  font: string;
+}
+
+/** 每种便签各自的外观，页面按 kind 取用 */
+export function noteStyles(appearance: Appearance): Record<
+  'text' | 'table' | 'photo',
+  NoteStyle
+> {
+  const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, fold: string, press: string, font: string): NoteStyle => ({
+    paper,
+    pin,
+    pos,
+    shadow,
+    rotate,
+    fold,
+    press,
+    font,
+  });
+
+  return {
+    text: of(
+      String(appearance.notePaper),
+      String(appearance.notePin),
+      String(appearance.notePos),
+      String(appearance.noteShadow),
+      String(appearance.noteRotate),
+      String(appearance.noteFold),
+      String(appearance.notePress),
+      String(appearance.noteFontScheme),
+    ),
+    table: of(
+      String(appearance.tablePaper),
+      String(appearance.tablePin),
+      String(appearance.tablePos),
+      String(appearance.tableShadow),
+      String(appearance.tableRotate),
+      String(appearance.tableFold),
+      String(appearance.tablePress),
+      String(appearance.tableFont),
+    ),
+    photo: of(
+      String(appearance.photoPaper),
+      String(appearance.photoPin),
+      String(appearance.photoPos),
+      String(appearance.photoShadow),
+      String(appearance.photoRotate),
+      String(appearance.photoFold),
+      String(appearance.photoPress),
+      String(appearance.photoFont),
+    ),
+  };
+}
+
+/** 便签的全部 class：每种便签用自己的那一份 */
+export function noteStyleClasses(style: NoteStyle): string[] {
+  return [
+    `note--paper-${style.paper}`,
+    `note--pin-${style.pin}`,
+    `note--pos-${style.pos}`,
+    `note--shadow-${style.shadow}`,
+    `note--rotate-${style.rotate}`,
+    `note--fold-${style.fold}`,
+    `note--press-${style.press}`,
+    `note--font-${style.font}`,
+  ];
 }
 
 /** 画板便签需要的 CSS 变量（来自带 cssVar 的数值型设置） */

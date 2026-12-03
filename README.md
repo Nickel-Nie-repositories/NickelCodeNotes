@@ -99,7 +99,12 @@
 
 | 设置项 | 可选值 | 默认 |
 | --- | --- | --- |
-| `nickelCodeNotes.pin.style` | `none` 无 / `tape` 胶带 / `magnet` 白板磁铁 / `pin` 圆头图钉 / `thumbtack` 平头图钉 / `ring` 活页环 | `pin` |
+| `nickelCodeNotes.note.paper` | `note` 便签 / `photo` 相纸 / `plastic` 塑料卡 / `binder` 活页纸 / `tear` 记事本页（普通便签用哪种纸） | `note` |
+| `nickelCodeNotes.note.pin` | `none` 无 / `tape` 胶带 / `magnet` 白板磁铁 / `pin` 圆头图钉 / `thumbtack` 平头图钉 / `ring` 活页环 | `pin` |
+| `nickelCodeNotes.table.paper` | 同上（表格便签用哪种纸） | `note` |
+| `nickelCodeNotes.table.pin` | 同上（表格便签的图钉） | `pin` |
+| `nickelCodeNotes.photo.paper` | 同上（图片便签用哪种纸） | `photo` |
+| `nickelCodeNotes.photo.pin` | 同上（图片便签的图钉） | `tape` |
 | `nickelCodeNotes.barePin.style` | `round` 圆头 / `thumbtack` 平头（裸图钉用） | `round` |
 | `nickelCodeNotes.rope.style` | `braid` 编织麻绳 / `ribbon` 条带 / `chain` 锁链（绳子默认） | `braid` |
 | `nickelCodeNotes.rope.color` | 绳子主色调（取色器） | `#b98b5e` |
@@ -118,13 +123,15 @@
 | `nickelCodeNotes.chain.curve` | `catenary` 悬链线 / `parabola` 抛物线（锁链下垂形状） | `catenary` |
 | `nickelCodeNotes.chain.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.chain.shadow` | `none` 无 / `drop` 有（`feDropShadow` 按环轮廓） | `drop` |
-| `nickelCodeNotes.pin.position` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
-| `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块） | `14` |
-| `nickelCodeNotes.note.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |
-| `nickelCodeNotes.note.rotation` | `none` 端正 / `slight` 轻微 / `strong` 明显 | `slight` |
-| `nickelCodeNotes.note.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
-| `nickelCodeNotes.note.press` | `off` / `on` | `on` |
-| `nickelCodeNotes.note.fontScheme` | `board` 便签 / `editor` 跟随 VS Code / `serif` 衬线 / `mono` 等宽 | `board` |
+| `nickelCodeNotes.<kind>.paper` | `note` 便签 / `photo` 相纸 / `binder` 活页纸 / `tear` 记事本页（`<kind>` = `note` / `table` / `photo`） | 普通与表格 `note`，图片 `photo` |
+| `nickelCodeNotes.<kind>.pin` | `none` / `tape` / `magnet` / `pin` / `thumbtack` / `ring` | 普通与表格 `pin`，图片 `tape` |
+| `nickelCodeNotes.<kind>.pos` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
+| `nickelCodeNotes.<kind>.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |
+| `nickelCodeNotes.<kind>.rotation` | `none` 端正 / `slight` 轻微 / `strong` 明显 | `slight` |
+| `nickelCodeNotes.<kind>.fold` | `none` 无 / `right` 右下 / `left` 左下 | `none` |
+| `nickelCodeNotes.<kind>.press` | `off` / `on`（底部压痕） | `on` |
+| `nickelCodeNotes.<kind>.fontScheme` | `board` / `editor` / `serif` / `mono` | `board` |
+| `nickelCodeNotes.note.textOffset` | 0–40 像素（滑块，三种便签共用） | `14` |
 | `nickelCodeNotes.note.tableMaxWidth` | 240–960 世界单位（滑块） | `460` |
 | `nickelCodeNotes.note.tableMaxHeight` | 160–800 世界单位（滑块） | `380` |
 | `nickelCodeNotes.note.photoMaxWidth` | 240–720 世界单位（滑块，图片显示宽度上限） | `420` |
@@ -238,6 +245,23 @@
 ```
 
 同名时文件里的定义覆盖内置；表为空时不写进文件。
+
+### 纸张与图钉
+
+三种便签（普通 / 表格 / 图片）各自在外观面板里有**独立的一组**「纸张 + 图钉」：
+
+| 纸张 | 样子 |
+| --- | --- |
+| `note` 便签 | 现在的方形便条 |
+| `photo` 相纸 | 四周留白边框，图片嵌在框里；标题在左上、说明在右下 |
+| `plastic` 塑料卡 | 半透明塑料片：圆角 10px、斜向高光、`backdrop-filter` 轻微磨砂 |
+| `binder` 活页纸 | 左边一列**打穿**的孔（真正透出背景）+ 每孔往左一条撕缝，内容有横线 |
+| `tear` 记事本页 | 左边一条略不齐的撕边 + 横线，没有孔 |
+
+- 默认：普通便签 = 便签 + 圆头图钉；表格便签 = 便签 + 圆头图钉；**图片便签 = 相纸 + 胶带**；
+- 纸张决定纸面纹理与内容排布（`note--paper-*`），图钉决定顶部的装饰（`note--pin-*`），两者互不影响；
+- 三种便签各有**独立的一组**：纸张、图钉、图钉位置、阴影、倾斜、卷边、压痕、字体；表格/图片的尺寸也各自归组，只有 `note.textOffset`（文字下移）三种共用；
+- 活页纸的孔用**单层** `mask`（每 34px 一个径向渐变）挖穿纸面，撕缝画在 `::after` 上；记事本页的撕边用 `::before` 上的 `clip-path`。两者都只作用于纸面这一层，**图钉不会被裁掉**；
 
 ### 表格便签
 

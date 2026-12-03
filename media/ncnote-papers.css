@@ -1,0 +1,146 @@
+/* ---------- 纸张类型 ---------- */
+/*
+ * 每种便签在设置里各自选纸张（note--paper-*）和图钉（note--pin-*）。
+ * 纸面仍然是 .note::before 那一层，这里只改它的底色/纹理和内容排布。
+ * 注意：所有裁剪都只作用在 ::before（纸面）上，不能给 .note 加 clip-path，
+ * 否则顶部的图钉会被一起裁掉。
+ */
+
+/* 便签：保持原样，不需要额外规则 */
+
+/* 相纸：直角、四周 18px 留白，标题在左上、说明在右下 */
+.note--paper-photo,
+.note--paper-photo::before {
+  border-radius: 0;
+}
+
+.note--paper-photo {
+  padding: 18px 18px 22px;
+}
+
+.note--paper-photo::before {
+  background-color: #f8f6f1;
+}
+
+/* 标题/说明要相对整张纸定位，所以这一层不能做包含块 */
+.note--paper-photo .note__text {
+  position: static;
+}
+
+.note--paper-photo .note__photo-title {
+  position: absolute;
+  top: 3px;
+  left: 18px;
+  max-width: calc(100% - 36px);
+  font-size: 0.78em;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.note--paper-photo .note__photo-caption {
+  position: absolute;
+  right: 18px;
+  bottom: 5px;
+  max-width: calc(100% - 36px);
+  font-size: 0.78em;
+  text-align: right;
+  opacity: 0.7;
+}
+
+.note--paper-photo .note__photo-img {
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  box-shadow: none;
+}
+
+/* ---------- 塑料卡：半透明塑料片 ---------- */
+.note--paper-plastic::before {
+  background-color: rgba(255, 255, 255, 0.12);
+  background-image:
+    linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0.1) 38%,
+      rgba(255, 255, 255, 0.3) 100%
+    ),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.45), transparent 14%);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 0 22px rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+/* ---------- 活页纸 / 记事本页：横线 ---------- */
+.note--paper-binder::before,
+.note--paper-tear::before {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 22px,
+    rgba(0, 0, 0, 0.09) 22px 23px
+  );
+}
+
+/* 活页纸：左边一列真打穿的孔（单层 mask，孔是真的透出背景），
+   再从孔往左画一条撕缝，看起来是从活页环上扯下来的 */
+.note--paper-binder {
+  padding-left: 34px;
+}
+
+.note--paper-binder::before {
+  /* 孔：每 34px 一个，圆心在 (14px, 17px)，半径 7px */
+  -webkit-mask-image: radial-gradient(circle at 14px 17px, transparent 0 6px, #000 7px);
+  mask-image: radial-gradient(circle at 14px 17px, transparent 0 6px, #000 7px);
+  -webkit-mask-size: 100% 34px;
+  mask-size: 100% 34px;
+  -webkit-mask-repeat: repeat-y;
+  mask-repeat: repeat-y;
+}
+
+/* 撕缝：孔左侧到纸边的一条细缝，只画在纸面上，不参与挖孔 */
+.note--paper-binder::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 15px;
+  width: 9px;
+  bottom: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    rgba(0, 0, 0, 0.28) 2px 5px,
+    transparent 5px 34px
+  );
+  border-radius: 0 2px 2px 0;
+  pointer-events: none;
+}
+
+/* 记事本页：左边一条略不齐的撕边（只裁纸面，图钉不受影响） */
+.note--paper-tear::before {
+  clip-path: polygon(
+    2px 0,
+    0 5%,
+    2px 10%,
+    0 15%,
+    2px 20%,
+    0 25%,
+    2px 30%,
+    0 35%,
+    2px 40%,
+    0 45%,
+    2px 50%,
+    0 55%,
+    2px 60%,
+    0 65%,
+    2px 70%,
+    0 75%,
+    2px 80%,
+    0 85%,
+    2px 90%,
+    0 95%,
+    2px 100%,
+    100% 100%,
+    100% 0
+  );
+}

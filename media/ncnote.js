@@ -279,6 +279,13 @@
   // 全程用 createElement / createTextNode 构建，不碰 innerHTML：
   // 用户写进来的 <script> 之类天然是文本，不需要额外的消毒步骤。
 
+  /** 每种便签各自的外观（纸、图钉、位置、阴影、倾斜、卷边、压痕、字体） */
+  let noteStyles = {
+    text: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
+    table: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
+    photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
+  };
+
   /** 附属标签的尺寸（来自「标签」这组设置） */
   let tagWidth = 88;
   let tagHeight = 22;
@@ -814,12 +821,21 @@
     for (const note of notes) {
       const isTable = note.kind === 'table';
       const isPhoto = note.kind === 'photo';
+      const kindStyle = noteStyles[isTable ? 'table' : isPhoto ? 'photo' : 'text'];
       const el = document.createElement('div');
       el.className =
         `note note--${note.color} ${extra}` +
         (isTable ? ' note--table' : '') +
         (isPhoto ? ' note--photo' : '') +
-        (note.tint ? ' note--custom' : '');
+        (note.tint ? ' note--custom' : '') +
+        ` note--paper-${kindStyle.paper}` +
+        ` note--pin-${kindStyle.pin}` +
+        ` note--pos-${kindStyle.pos}` +
+        ` note--shadow-${kindStyle.shadow}` +
+        ` note--rotate-${kindStyle.rotate}` +
+        ` note--fold-${kindStyle.fold}` +
+        ` note--press-${kindStyle.press}` +
+        ` note--font-${kindStyle.font}`;
       el.style.left = `${note.x}px`;
       el.style.top = `${note.y}px`;
       // 表格便签和图片便签的尺寸由内容决定（CSS 里 fit-content + 上限），不写死宽度
@@ -2426,6 +2442,22 @@
     // 图标表：内置 + 文件内嵌（扩展侧已合并好）
     if (payload.icons && typeof payload.icons === 'object') {
       iconMap = payload.icons;
+    }
+
+    // 每种便签各自的外观：整份替换（字段少一个就退回默认值）
+    if (payload.styles && typeof payload.styles === 'object') {
+      for (const kind of ['text', 'table', 'photo']) {
+        const source = payload.styles[kind];
+        if (source && typeof source === 'object') {
+          const next = { ...noteStyles[kind] };
+          for (const field of ['paper', 'pin', 'pos', 'shadow', 'rotate', 'fold', 'press', 'font']) {
+            if (typeof source[field] === 'string') {
+              next[field] = source[field];
+            }
+          }
+          noteStyles[kind] = next;
+        }
+      }
     }
 
     // 标签尺寸（用于沿边摆放）

@@ -47,8 +47,38 @@
     "configuration": {
       "title": "NickelCodeNotes",
       "properties": {
-        "nickelCodeNotes.pin.style": {
+        "nickelCodeNotes.appearancePanel": {
           "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "外观面板入口（这个值不用改）。",
+          "markdownDescription": "**[▶ 打开外观面板](command:nickelCodeNotes.openAppearancePanel)**　这个设置只是入口，值不需要修改。"
+        },
+        "nickelCodeNotes.note.paper": {
+          "type": "string",
+          "default": "note",
+          "scope": "application",
+          "enum": [
+            "note",
+            "photo",
+            "plastic",
+            "binder",
+            "tear"
+          ],
+          "enumDescriptions": [
+            "现在的样子，一张方形便条",
+            "直角留白边框，标题在左上、说明在右下",
+            "半透明塑料片，带高光和圆角",
+            "左边一列打穿的孔 + 撕缝，内容有横线",
+            "左边略有不齐的撕边 + 横线，没有孔"
+          ],
+          "description": "这类便签用哪种纸。",
+          "markdownDescription": "这类便签用哪种纸。　[打开外观面板](command:nickelCodeNotes.openAppearancePanel)"
+        },
+        "nickelCodeNotes.note.pin": {
+          "type": "string",
+          "default": "pin",
+          "scope": "application",
           "enum": [
             "none",
             "tape",
@@ -58,32 +88,110 @@
             "ring"
           ],
           "enumDescriptions": [
-            "不凸出任何东西，只在纸的上沿压一条暗痕",
+            "不凸出任何东西，只在上沿压一条暗痕",
             "半透明胶条压在纸的上沿",
             "扁平的圆片，几乎贴在纸面上",
             "有体积的球头，斜着钉进纸里，带落影",
             "平顶盖 + 柱身 + 帽沿，整体斜钉",
-            "金属活页环，环孔能透过纸面看到背景"
+            "金属圆环，环孔透过纸面看到背景"
           ],
-          "default": "pin",
-          "scope": "application",
-          "markdownDescription": "便签顶部的做法。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)，那里能一边调一边看示例。"
+          "description": "这类便签顶部的做法。"
         },
-        "nickelCodeNotes.pin.position": {
+        "nickelCodeNotes.note.pos": {
           "type": "string",
+          "default": "center",
+          "scope": "application",
           "enum": [
             "left",
             "right",
             "center"
           ],
           "enumDescriptions": [
-            "贴在便签上沿的左侧",
-            "贴在便签上沿的右侧",
-            "贴在便签上沿的中间"
+            "",
+            "",
+            ""
           ],
-          "default": "center",
+          "description": "装饰贴在便签上沿的哪个位置。"
+        },
+        "nickelCodeNotes.note.shadow": {
+          "type": "string",
+          "default": "double",
           "scope": "application",
-          "markdownDescription": "装饰的位置。也可以[在画板外观面板里选择](command:nickelCodeNotes.openAppearancePanel)。"
+          "enum": [
+            "off",
+            "single",
+            "double"
+          ],
+          "enumDescriptions": [
+            "完全平贴",
+            "一层柔和投影",
+            "近处小阴影 + 远处大阴影"
+          ],
+          "description": "纸张离平面的距离感。"
+        },
+        "nickelCodeNotes.note.rotation": {
+          "type": "string",
+          "default": "slight",
+          "scope": "application",
+          "enum": [
+            "none",
+            "slight",
+            "strong"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "整张纸的歪斜角度。"
+        },
+        "nickelCodeNotes.note.fold": {
+          "type": "string",
+          "default": "none",
+          "scope": "application",
+          "enum": [
+            "none",
+            "right",
+            "left"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "右下角/左下角卷起一点。"
+        },
+        "nickelCodeNotes.note.press": {
+          "type": "string",
+          "default": "on",
+          "scope": "application",
+          "enum": [
+            "off",
+            "on"
+          ],
+          "enumDescriptions": [
+            "",
+            ""
+          ],
+          "description": "纸面底部压暗，模拟被按住的地方。"
+        },
+        "nickelCodeNotes.note.fontScheme": {
+          "type": "string",
+          "default": "board",
+          "scope": "application",
+          "enum": [
+            "board",
+            "editor",
+            "serif",
+            "mono"
+          ],
+          "enumDescriptions": [
+            "无衬线正文，接近手写便条",
+            "用编辑器的字体设置",
+            "更像旧档案、报纸",
+            "像打字稿"
+          ],
+          "description": "正文的字体。都是字体栈，系统缺字体时自动回退。"
         },
         "nickelCodeNotes.note.textOffset": {
           "type": "number",
@@ -92,69 +200,378 @@
           "multipleOf": 2,
           "default": 14,
           "scope": "application",
-          "description": "便签顶部留出的空白：文字整体下移的距离（像素）。"
+          "description": "便签顶部留出的空白，文字整体往下挪（三种便签共用）。"
         },
-        "nickelCodeNotes.note.shadow": {
+        "nickelCodeNotes.table.paper": {
           "type": "string",
+          "default": "note",
+          "scope": "application",
+          "enum": [
+            "note",
+            "photo",
+            "plastic",
+            "binder",
+            "tear"
+          ],
+          "enumDescriptions": [
+            "现在的样子，一张方形便条",
+            "直角留白边框，标题在左上、说明在右下",
+            "半透明塑料片，带高光和圆角",
+            "左边一列打穿的孔 + 撕缝，内容有横线",
+            "左边略有不齐的撕边 + 横线，没有孔"
+          ],
+          "description": "这类便签用哪种纸。"
+        },
+        "nickelCodeNotes.table.pin": {
+          "type": "string",
+          "default": "pin",
+          "scope": "application",
+          "enum": [
+            "none",
+            "tape",
+            "magnet",
+            "pin",
+            "thumbtack",
+            "ring"
+          ],
+          "enumDescriptions": [
+            "不凸出任何东西，只在上沿压一条暗痕",
+            "半透明胶条压在纸的上沿",
+            "扁平的圆片，几乎贴在纸面上",
+            "有体积的球头，斜着钉进纸里，带落影",
+            "平顶盖 + 柱身 + 帽沿，整体斜钉",
+            "金属圆环，环孔透过纸面看到背景"
+          ],
+          "description": "这类便签顶部的做法。"
+        },
+        "nickelCodeNotes.table.pos": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "right",
+            "center"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "装饰贴在便签上沿的哪个位置。"
+        },
+        "nickelCodeNotes.table.shadow": {
+          "type": "string",
+          "default": "double",
+          "scope": "application",
           "enum": [
             "off",
             "single",
             "double"
           ],
           "enumDescriptions": [
-            "没有投影，纸完全平贴",
+            "完全平贴",
             "一层柔和投影",
-            "近处小阴影 + 远处大阴影，有翘起的层次"
+            "近处小阴影 + 远处大阴影"
           ],
-          "default": "double",
-          "scope": "application",
-          "description": "便签的投影方式。"
+          "description": "纸张离平面的距离感。"
         },
-        "nickelCodeNotes.note.rotation": {
+        "nickelCodeNotes.table.rotation": {
           "type": "string",
+          "default": "slight",
+          "scope": "application",
           "enum": [
             "none",
             "slight",
             "strong"
           ],
           "enumDescriptions": [
-            "端正，不旋转",
-            "轻微倾斜（约 -0.7°）",
-            "明显倾斜（约 -2°）"
+            "",
+            "",
+            ""
           ],
-          "default": "slight",
-          "scope": "application",
-          "description": "便签的倾斜程度，让纸片更像手贴上去的。"
+          "description": "整张纸的歪斜角度。"
         },
-        "nickelCodeNotes.note.fold": {
+        "nickelCodeNotes.table.fold": {
           "type": "string",
+          "default": "none",
+          "scope": "application",
           "enum": [
             "none",
             "right",
             "left"
           ],
           "enumDescriptions": [
-            "四角平整",
-            "右下角卷起",
-            "左下角卷起"
+            "",
+            "",
+            ""
           ],
-          "default": "none",
-          "scope": "application",
-          "description": "便签卷边的位置。"
+          "description": "右下角/左下角卷起一点。"
         },
-        "nickelCodeNotes.note.press": {
+        "nickelCodeNotes.table.press": {
           "type": "string",
+          "default": "on",
+          "scope": "application",
           "enum": [
             "off",
             "on"
           ],
           "enumDescriptions": [
-            "纸面颜色均匀",
-            "底部压暗，模拟被按住的地方"
+            "",
+            ""
           ],
+          "description": "纸面底部压暗，模拟被按住的地方。"
+        },
+        "nickelCodeNotes.table.fontScheme": {
+          "type": "string",
+          "default": "board",
+          "scope": "application",
+          "enum": [
+            "board",
+            "editor",
+            "serif",
+            "mono"
+          ],
+          "enumDescriptions": [
+            "无衬线正文，接近手写便条",
+            "用编辑器的字体设置",
+            "更像旧档案、报纸",
+            "像打字稿"
+          ],
+          "description": "正文的字体。都是字体栈，系统缺字体时自动回退。"
+        },
+        "nickelCodeNotes.note.tableMaxWidth": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 960,
+          "multipleOf": 20,
+          "default": 460,
+          "scope": "application",
+          "description": "表格便签最多长到这么宽，再宽就出现横向滚动条。"
+        },
+        "nickelCodeNotes.note.tableMaxHeight": {
+          "type": "number",
+          "minimum": 160,
+          "maximum": 800,
+          "multipleOf": 20,
+          "default": 380,
+          "scope": "application",
+          "description": "表格便签最多长到这么高，再高就出现纵向滚动条。"
+        },
+        "nickelCodeNotes.photo.paper": {
+          "type": "string",
+          "default": "photo",
+          "scope": "application",
+          "enum": [
+            "note",
+            "photo",
+            "plastic",
+            "binder",
+            "tear"
+          ],
+          "enumDescriptions": [
+            "现在的样子，一张方形便条",
+            "直角留白边框，标题在左上、说明在右下",
+            "半透明塑料片，带高光和圆角",
+            "左边一列打穿的孔 + 撕缝，内容有横线",
+            "左边略有不齐的撕边 + 横线，没有孔"
+          ],
+          "description": "这类便签用哪种纸。"
+        },
+        "nickelCodeNotes.photo.pin": {
+          "type": "string",
+          "default": "tape",
+          "scope": "application",
+          "enum": [
+            "none",
+            "tape",
+            "magnet",
+            "pin",
+            "thumbtack",
+            "ring"
+          ],
+          "enumDescriptions": [
+            "不凸出任何东西，只在上沿压一条暗痕",
+            "半透明胶条压在纸的上沿",
+            "扁平的圆片，几乎贴在纸面上",
+            "有体积的球头，斜着钉进纸里，带落影",
+            "平顶盖 + 柱身 + 帽沿，整体斜钉",
+            "金属圆环，环孔透过纸面看到背景"
+          ],
+          "description": "这类便签顶部的做法。"
+        },
+        "nickelCodeNotes.photo.pos": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "right",
+            "center"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "装饰贴在便签上沿的哪个位置。"
+        },
+        "nickelCodeNotes.photo.shadow": {
+          "type": "string",
+          "default": "double",
+          "scope": "application",
+          "enum": [
+            "off",
+            "single",
+            "double"
+          ],
+          "enumDescriptions": [
+            "完全平贴",
+            "一层柔和投影",
+            "近处小阴影 + 远处大阴影"
+          ],
+          "description": "纸张离平面的距离感。"
+        },
+        "nickelCodeNotes.photo.rotation": {
+          "type": "string",
+          "default": "slight",
+          "scope": "application",
+          "enum": [
+            "none",
+            "slight",
+            "strong"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "整张纸的歪斜角度。"
+        },
+        "nickelCodeNotes.photo.fold": {
+          "type": "string",
+          "default": "none",
+          "scope": "application",
+          "enum": [
+            "none",
+            "right",
+            "left"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "右下角/左下角卷起一点。"
+        },
+        "nickelCodeNotes.photo.press": {
+          "type": "string",
           "default": "on",
           "scope": "application",
-          "description": "是否在便签底部加一层压痕。"
+          "enum": [
+            "off",
+            "on"
+          ],
+          "enumDescriptions": [
+            "",
+            ""
+          ],
+          "description": "纸面底部压暗，模拟被按住的地方。"
+        },
+        "nickelCodeNotes.photo.fontScheme": {
+          "type": "string",
+          "default": "board",
+          "scope": "application",
+          "enum": [
+            "board",
+            "editor",
+            "serif",
+            "mono"
+          ],
+          "enumDescriptions": [
+            "无衬线正文，接近手写便条",
+            "用编辑器的字体设置",
+            "更像旧档案、报纸",
+            "像打字稿"
+          ],
+          "description": "正文的字体。都是字体栈，系统缺字体时自动回退。"
+        },
+        "nickelCodeNotes.note.photoMaxWidth": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 720,
+          "multipleOf": 20,
+          "default": 420,
+          "scope": "application",
+          "description": "图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。"
+        },
+        "nickelCodeNotes.background.color": {
+          "type": "string",
+          "default": "#23262d",
+          "scope": "application",
+          "description": "画布的底色。"
+        },
+        "nickelCodeNotes.background.texture": {
+          "type": "string",
+          "default": "none",
+          "scope": "application",
+          "enum": [
+            "none",
+            "grain",
+            "fiber",
+            "speckle",
+            "wood",
+            "cork"
+          ],
+          "enumDescriptions": [
+            "只有纯色",
+            "细密噪点，像纸张的纤维",
+            "横向细纹，像牛皮纸",
+            "几团很淡的明暗，像旧纸",
+            "顺纹的深浅条纹 + 细颗粒",
+            "碎粒压制的公告板，无方向性"
+          ],
+          "description": "叠在底色上的噪声，避免纯色太刺眼。"
+        },
+        "nickelCodeNotes.background.textureSize": {
+          "type": "number",
+          "minimum": 16,
+          "maximum": 256,
+          "multipleOf": 4,
+          "default": 16,
+          "scope": "application",
+          "description": "纹理的重复周期，越大颗粒越粗。"
+        },
+        "nickelCodeNotes.background.grid": {
+          "type": "string",
+          "default": "dotted",
+          "scope": "application",
+          "enum": [
+            "none",
+            "solid",
+            "dashed",
+            "dotted",
+            "dashDot",
+            "dashDotDot"
+          ],
+          "enumDescriptions": [
+            "不画网格",
+            "",
+            "",
+            "由点组成",
+            "长划线 + 点",
+            "长划线 + 两个点"
+          ],
+          "description": "网格线的线型（与办公软件的边框线型同名）。"
+        },
+        "nickelCodeNotes.background.gridSize": {
+          "type": "number",
+          "minimum": 32,
+          "maximum": 384,
+          "multipleOf": 4,
+          "default": 32,
+          "scope": "application",
+          "description": "一个格子的边长（世界单位，会随画板缩放）。"
         },
         "nickelCodeNotes.background.gridWidth": {
           "type": "number",
@@ -172,214 +589,100 @@
           "multipleOf": 5,
           "default": 35,
           "scope": "application",
-          "description": "网格线的颜色深度：0 几乎看不见、100 最重。"
+          "description": "网格线的颜色深度，0 几乎看不见、100 最重。"
         },
-        "nickelCodeNotes.note.fontScheme": {
-          "type": "string",
-          "default": "board",
-          "scope": "application",
-          "enum": [
-            "board",
-            "editor",
-            "serif",
-            "mono"
-          ],
-          "enumDescriptions": [
-            "无衬线正文，接近手写便条",
-            "跟随 VS Code 的字体设置",
-            "更像旧档案、报纸",
-            "像打字稿"
-          ],
-          "description": "便签正文的字体方案。都是字体栈，系统缺字体时自动回退。"
-        },
-        "nickelCodeNotes.note.tableMaxWidth": {
+        "nickelCodeNotes.title.width": {
           "type": "number",
-          "minimum": 240,
-          "maximum": 960,
-          "multipleOf": 20,
-          "default": 460,
-          "scope": "application",
-          "description": "表格便签的最大宽度：表格更宽时出现横向滚动条。"
-        },
-        "nickelCodeNotes.note.tableMaxHeight": {
-          "type": "number",
-          "minimum": 160,
-          "maximum": 800,
-          "multipleOf": 20,
-          "default": 380,
-          "scope": "application",
-          "description": "表格便签的最大高度：表格更高时出现纵向滚动条。"
-        },
-        "nickelCodeNotes.note.photoMaxWidth": {
-          "type": "number",
-          "minimum": 240,
+          "minimum": 120,
           "maximum": 720,
           "multipleOf": 20,
-          "default": 420,
+          "default": 320,
           "scope": "application",
-          "description": "图片便签里图片显示的最大宽度（世界单位）；比它小的图保持原尺寸。"
+          "description": "标题栏的宽度；高度随文字大小和行数自动变化。"
         },
-        "nickelCodeNotes.tag.length": {
-          "type": "number",
-          "minimum": 40,
-          "maximum": 160,
-          "multipleOf": 4,
-          "default": 88,
+        "nickelCodeNotes.title.align": {
+          "type": "string",
+          "default": "center",
           "scope": "application",
-          "description": "便签附属标签的长度；文字超出显示省略号。"
+          "enum": [
+            "left",
+            "center"
+          ],
+          "enumDescriptions": [
+            "",
+            ""
+          ],
+          "description": "标题文字在框内的对齐方式。"
         },
-        "nickelCodeNotes.tag.height": {
+        "nickelCodeNotes.title.size": {
           "type": "number",
-          "minimum": 16,
-          "maximum": 36,
+          "minimum": 10,
+          "maximum": 40,
           "multipleOf": 2,
-          "default": 22,
-          "scope": "application",
-          "description": "便签附属标签的厚度。"
-        },
-        "nickelCodeNotes.tag.gap": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 8,
-          "multipleOf": 1,
-          "default": 6,
-          "scope": "application",
-          "description": "同一条边上相邻两个标签之间的空隙。"
-        },
-        "nickelCodeNotes.tag.alignLeft": {
-          "type": "string",
-          "default": "center",
-          "scope": "application",
-          "enum": [
-            "left",
-            "center",
-            "right"
-          ],
-          "enumDescriptions": [
-            "文字靠左",
-            "文字居中",
-            "文字靠右"
-          ],
-          "description": "贴在左侧的标签，文字怎么对齐。"
-        },
-        "nickelCodeNotes.tag.alignRight": {
-          "type": "string",
-          "default": "center",
-          "scope": "application",
-          "enum": [
-            "left",
-            "center",
-            "right"
-          ],
-          "enumDescriptions": [
-            "文字靠左",
-            "文字居中",
-            "文字靠右"
-          ],
-          "description": "贴在右侧的标签，文字怎么对齐。"
-        },
-        "nickelCodeNotes.tag.alignBottom": {
-          "type": "string",
-          "default": "center",
-          "scope": "application",
-          "enum": [
-            "left",
-            "center",
-            "right"
-          ],
-          "enumDescriptions": [
-            "文字靠左",
-            "文字居中",
-            "文字靠右"
-          ],
-          "description": "贴在下侧的标签，文字怎么对齐（沿条子方向）。"
-        },
-        "nickelCodeNotes.tag.shape": {
-          "type": "string",
-          "default": "round",
-          "scope": "application",
-          "enum": [
-            "round",
-            "square",
-            "triangle",
-            "swallowtail"
-          ],
-          "enumDescriptions": [
-            "两端圆角",
-            "两端直角",
-            "外端收成一个尖",
-            "外端开一个 V 形缺口"
-          ],
-          "description": "标签短窄条外端的形状。"
-        },
-        "nickelCodeNotes.background.color": {
-          "type": "string",
-          "format": "color-hex",
-          "default": "#23262d",
-          "scope": "application",
-          "description": "画布底色（十六进制，如 #23262d）。"
-        },
-        "nickelCodeNotes.background.texture": {
-          "type": "string",
-          "enum": [
-            "none",
-            "grain",
-            "fiber",
-            "speckle",
-            "wood",
-            "cork"
-          ],
-          "enumDescriptions": [
-            "只有纯色",
-            "细密噪点，像纸张的纤维",
-            "横向细纹，像牛皮纸",
-            "几团很淡的明暗，像旧纸",
-            "顺纹的深浅条纹 + 细颗粒",
-            "碎粒压制的公告板，无方向性"
-          ],
-          "default": "none",
-          "scope": "application",
-          "description": "叠在底色上的噪声，避免纯色太刺眼。"
-        },
-        "nickelCodeNotes.background.textureSize": {
-          "type": "number",
-          "minimum": 16,
-          "maximum": 256,
-          "multipleOf": 4,
           "default": 16,
           "scope": "application",
-          "description": "纹理的重复周期（像素），越大颗粒越粗。"
+          "description": "标题文字的字号。"
         },
-        "nickelCodeNotes.background.grid": {
+        "nickelCodeNotes.title.border": {
           "type": "string",
+          "default": "topBottom",
+          "scope": "application",
           "enum": [
-            "none",
-            "solid",
-            "dashed",
-            "dotted",
-            "dashDot",
-            "dashDotDot"
+            "topBottom",
+            "box",
+            "none"
           ],
           "enumDescriptions": [
-            "不画网格",
-            "实线",
-            "虚线",
-            "点线（由点组成）",
-            "点划线（长划线 + 点）",
-            "双点划线（长划线 + 两个点）"
+            "只有上下两条",
+            "四周都包起来",
+            "只剩中间的半透明区域"
           ],
-          "default": "dotted",
-          "scope": "application",
-          "description": "网格线的线型，名称与办公软件的边框线型一致。"
+          "description": "标题栏四周的边框样式。"
         },
-        "nickelCodeNotes.background.gridSize": {
-          "type": "number",
-          "minimum": 32,
-          "maximum": 384,
-          "multipleOf": 4,
-          "default": 32,
+        "nickelCodeNotes.title.color": {
+          "type": "string",
+          "default": "#9aa0a6",
           "scope": "application",
-          "description": "一个格子的边长（世界单位），会随画板缩放。"
+          "description": "边框的主色，材质会在这个颜色上做明暗。"
+        },
+        "nickelCodeNotes.title.material": {
+          "type": "string",
+          "default": "metal",
+          "scope": "application",
+          "enum": [
+            "metal",
+            "wood",
+            "ceramic"
+          ],
+          "enumDescriptions": [
+            "高光与暗边交替，像拉丝金属",
+            "顺纹的深浅条纹",
+            "柔和高光，表面温润"
+          ],
+          "description": "边框的材质效果。"
+        },
+        "nickelCodeNotes.title.opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "中间文字区域的半透明程度，0 完全透明、100 完全不透明。"
+        },
+        "nickelCodeNotes.title.collapsed": {
+          "type": "string",
+          "default": "expanded",
+          "scope": "application",
+          "enum": [
+            "expanded",
+            "collapsed"
+          ],
+          "enumDescriptions": [
+            "打开文件时完整显示标题栏",
+            "只露出底边，悬停时展开"
+          ],
+          "description": "收起后标题栏只露出一条窄边，鼠标移上去会滑下来展开。"
         },
         "nickelCodeNotes.barePin.style": {
           "type": "string",
@@ -393,7 +696,7 @@
             "复用便签的圆头图钉",
             "复用便签的平头图钉"
           ],
-          "description": "不依附便签的「裸图钉」用哪种样式。"
+          "description": "不依附便签的图钉；以后绳子会挂在它们身上。"
         },
         "nickelCodeNotes.rope.style": {
           "type": "string",
@@ -409,21 +712,19 @@
             "一条实心带子，边缘有明暗",
             "一节一节的链环"
           ],
-          "description": "新建绳子时的默认样式；单条绳子可以在文件里单独指定。"
+          "description": "新建绳子时用的默认样式；单条绳子可以在文件里单独指定。"
         },
         "nickelCodeNotes.rope.color": {
           "type": "string",
-          "format": "color-hex",
           "default": "#b98b5e",
           "scope": "application",
-          "description": "绳子的主色调（默认）。"
+          "description": "绳子的底色。"
         },
         "nickelCodeNotes.rope.accent": {
           "type": "string",
-          "format": "color-hex",
           "default": "#7a5232",
           "scope": "application",
-          "description": "绳子的辅色调：编织的另一股，或条带的暗边（默认）。"
+          "description": "编织的另一股颜色，或条带的暗边。"
         },
         "nickelCodeNotes.rope.width": {
           "type": "number",
@@ -432,7 +733,7 @@
           "multipleOf": 1,
           "default": 5,
           "scope": "application",
-          "description": "绳子的粗细（世界单位），会随画板缩放。"
+          "description": "绳子的宽度（世界单位，会随画板缩放）。"
         },
         "nickelCodeNotes.rope.physics": {
           "type": "string",
@@ -448,7 +749,7 @@
             "整根绳子像一根弹簧，被拽时抖两下",
             "切成小段逐段模拟，抖动会沿着绳子传"
           ],
-          "description": "拖动图钉时绳子的抖动方式。"
+          "description": "拖动图钉时绳子怎么跟着晃。无 = 完全解析、最省。"
         },
         "nickelCodeNotes.braid.curve": {
           "type": "string",
@@ -462,7 +763,7 @@
             "真实绳子在重力下的形状",
             "更规整的对称下垂"
           ],
-          "description": "编织麻绳在中段下垂的数学形状。"
+          "description": "绳子在中段下垂的数学形状。"
         },
         "nickelCodeNotes.braid.sag": {
           "type": "number",
@@ -471,7 +772,7 @@
           "multipleOf": 5,
           "default": 45,
           "scope": "application",
-          "description": "编织麻绳的下垂程度，0 表示绷直。"
+          "description": "0 表示绷直不下垂，越大越松垮。"
         },
         "nickelCodeNotes.braid.rough": {
           "type": "number",
@@ -480,7 +781,21 @@
           "multipleOf": 5,
           "default": 35,
           "scope": "application",
-          "description": "编织麻绳的毛糙度：feTurbulence 位移强度，0 为光滑。"
+          "description": "用 feTurbulence 位移做出麻纤维的毛边，0 为光滑。"
+        },
+        "nickelCodeNotes.braid.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "绳子在板子上投下的影子。"
         },
         "nickelCodeNotes.ribbon.curve": {
           "type": "string",
@@ -503,7 +818,7 @@
           "multipleOf": 5,
           "default": 45,
           "scope": "application",
-          "description": "条带的下垂程度，0 表示绷直。"
+          "description": "0 表示绷直不下垂。"
         },
         "nickelCodeNotes.ribbon.gloss": {
           "type": "number",
@@ -512,7 +827,30 @@
           "multipleOf": 5,
           "default": 45,
           "scope": "application",
-          "description": "条带的高光强度，越大越亮。"
+          "description": "沿条带边缘打多少高光；越大越亮、扭转感越明显。"
+        },
+        "nickelCodeNotes.ribbon.twist": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "multipleOf": 5,
+          "default": 45,
+          "scope": "application",
+          "description": "带子被拧过的程度：0 是平直的一条，越大宽窄与明暗的变化越明显。"
+        },
+        "nickelCodeNotes.ribbon.shadow": {
+          "type": "string",
+          "default": "soft",
+          "scope": "application",
+          "enum": [
+            "none",
+            "soft"
+          ],
+          "enumDescriptions": [
+            "不画影子",
+            "偏移的柔和描边"
+          ],
+          "description": "绳子在板子上投下的影子。"
         },
         "nickelCodeNotes.chain.curve": {
           "type": "string",
@@ -535,58 +873,7 @@
           "multipleOf": 5,
           "default": 45,
           "scope": "application",
-          "description": "锁链的下垂程度，0 表示绷直。"
-        },
-        "nickelCodeNotes.title.collapsed": {
-          "type": "string",
-          "default": "expanded",
-          "scope": "application",
-          "enum": [
-            "expanded",
-            "collapsed"
-          ],
-          "enumDescriptions": [
-            "打开文件时完整显示标题栏",
-            "只露出底边，鼠标悬停时展开"
-          ],
-          "description": "标题栏的默认状态：收起时只露出一条窄边，悬停展开。"
-        },
-        "nickelCodeNotes.braid.shadow": {
-          "type": "string",
-          "default": "soft",
-          "scope": "application",
-          "enum": [
-            "none",
-            "soft"
-          ],
-          "enumDescriptions": [
-            "不画影子",
-            "偏移的柔和描边"
-          ],
-          "description": "编织麻绳的阴影。"
-        },
-        "nickelCodeNotes.ribbon.twist": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 100,
-          "multipleOf": 5,
-          "default": 45,
-          "scope": "application",
-          "description": "条带被拧过的程度：0 是平直的一条，越大宽窄与明暗变化越明显。"
-        },
-        "nickelCodeNotes.ribbon.shadow": {
-          "type": "string",
-          "default": "soft",
-          "scope": "application",
-          "enum": [
-            "none",
-            "soft"
-          ],
-          "enumDescriptions": [
-            "不画影子",
-            "偏移的柔和描边"
-          ],
-          "description": "条带的阴影。"
+          "description": "0 表示绷直不下垂。"
         },
         "nickelCodeNotes.chain.shadow": {
           "type": "string",
@@ -600,87 +887,100 @@
             "不画影子",
             "按链环轮廓投影（feDropShadow）"
           ],
-          "description": "锁链的阴影；环之间有缝，所以用滤镜按轮廓投影。"
+          "description": "锁链有环，影子要用 feDropShadow 跟着环的轮廓走。"
         },
-        "nickelCodeNotes.title.width": {
+        "nickelCodeNotes.tag.length": {
           "type": "number",
-          "minimum": 120,
-          "maximum": 720,
-          "multipleOf": 20,
-          "default": 320,
+          "minimum": 40,
+          "maximum": 160,
+          "multipleOf": 4,
+          "default": 88,
           "scope": "application",
-          "description": "标题栏的宽度；高度随文字大小和行数自动变化。"
+          "description": "贴在便签边缘的短窄条有多长；文字超出这个长度就显示省略号。"
         },
-        "nickelCodeNotes.title.align": {
-          "type": "string",
-          "enum": [
-            "left",
-            "center"
-          ],
-          "enumDescriptions": [
-            "文字靠左",
-            "文字居中"
-          ],
-          "default": "center",
-          "scope": "application",
-          "description": "标题文字在框内的对齐方式。"
-        },
-        "nickelCodeNotes.title.size": {
+        "nickelCodeNotes.tag.height": {
           "type": "number",
-          "minimum": 10,
-          "maximum": 40,
+          "minimum": 16,
+          "maximum": 36,
           "multipleOf": 2,
-          "default": 16,
+          "default": 22,
           "scope": "application",
-          "description": "标题文字的字号。"
+          "description": "短窄条有多宽（垂直于贴边方向）。"
         },
-        "nickelCodeNotes.title.border": {
-          "type": "string",
-          "enum": [
-            "topBottom",
-            "box",
-            "none"
-          ],
-          "enumDescriptions": [
-            "只有上下两条",
-            "四周都包起来",
-            "只剩中间的半透明区域"
-          ],
-          "default": "topBottom",
-          "scope": "application",
-          "description": "标题栏四周的边框样式。"
-        },
-        "nickelCodeNotes.title.color": {
-          "type": "string",
-          "format": "color-hex",
-          "default": "#9aa0a6",
-          "scope": "application",
-          "description": "边框的主色，材质会在这个颜色上做明暗。"
-        },
-        "nickelCodeNotes.title.material": {
-          "type": "string",
-          "enum": [
-            "metal",
-            "wood",
-            "ceramic"
-          ],
-          "enumDescriptions": [
-            "高光与暗边交替，像拉丝金属",
-            "顺纹的深浅条纹",
-            "柔和高光，表面温润"
-          ],
-          "default": "metal",
-          "scope": "application",
-          "description": "边框的材质效果。"
-        },
-        "nickelCodeNotes.title.opacity": {
+        "nickelCodeNotes.tag.gap": {
           "type": "number",
           "minimum": 0,
-          "maximum": 100,
-          "multipleOf": 5,
-          "default": 45,
+          "maximum": 8,
+          "multipleOf": 1,
+          "default": 6,
           "scope": "application",
-          "description": "标题文字区域的半透明程度：0 全透明，100 不透明。"
+          "description": "同一条边上相邻两个标签之间的空隙。"
+        },
+        "nickelCodeNotes.tag.alignLeft": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "贴在左边的标签，文字怎么对齐。"
+        },
+        "nickelCodeNotes.tag.alignRight": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "贴在右边的标签，文字怎么对齐。"
+        },
+        "nickelCodeNotes.tag.alignBottom": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enumDescriptions": [
+            "靠上（靠近便签的一端）",
+            "",
+            "靠下"
+          ],
+          "description": "贴在下边的标签，文字沿条子方向怎么对齐（左 = 靠近便签的那一端）。"
+        },
+        "nickelCodeNotes.tag.shape": {
+          "type": "string",
+          "default": "round",
+          "scope": "application",
+          "enum": [
+            "round",
+            "square",
+            "triangle",
+            "swallowtail"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            "外端收成一个尖",
+            "外端开一个 V 形缺口"
+          ],
+          "description": "短窄条外端的形状：圆角、直角，或者索引贴常见的尖头和燕尾。"
         }
       }
     }

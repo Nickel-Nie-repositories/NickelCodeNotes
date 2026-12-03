@@ -5,7 +5,8 @@ import {
   DEFAULT_APPEARANCE,
   boardBackground,
   isAppearanceKey,
-  noteClasses,
+  noteStyleClasses,
+  noteStyles,
   noteVars,
   titleStyle,
 } from '../ncnote/appearance';
@@ -49,16 +50,33 @@ suite('外观设置', () => {
     assert.deepEqual(
       APPEARANCE_CONTROLS.map((control) => control.key),
       [
-        'pinStyle',
-        'pinPosition',
-        'noteTextOffset',
+        'notePaper',
+        'notePin',
+        'notePos',
         'noteShadow',
         'noteRotate',
         'noteFold',
         'notePress',
-        'noteFontScheme',
+        'noteFont',
+        'noteTextOffset',
+        'tablePaper',
+        'tablePin',
+        'tablePos',
+        'tableShadow',
+        'tableRotate',
+        'tableFold',
+        'tablePress',
+        'tableFont',
         'noteTableMaxW',
         'noteTableMaxH',
+        'photoPaper',
+        'photoPin',
+        'photoPos',
+        'photoShadow',
+        'photoRotate',
+        'photoFold',
+        'photoPress',
+        'photoFont',
         'notePhotoMaxW',
         'bgColor',
         'bgTexture',
@@ -134,14 +152,50 @@ suite('外观设置', () => {
     }
   });
 
-  test('默认外观对应的 class 完整（背景项不参与便签 class）', () => {
-    assert.deepEqual(noteClasses(DEFAULT_APPEARANCE), [
+  test('默认外观对应的 class 完整（纸张/图钉按 kind 单独取）', () => {
+    const styles = noteStyles(DEFAULT_APPEARANCE);
+    assert.deepEqual(styles, {
+      text: {
+        paper: 'note',
+        pin: 'pin',
+        pos: 'center',
+        shadow: 'double',
+        rotate: 'slight',
+        fold: 'none',
+        press: 'on',
+        font: 'board',
+      },
+      table: {
+        paper: 'note',
+        pin: 'pin',
+        pos: 'center',
+        shadow: 'double',
+        rotate: 'slight',
+        fold: 'none',
+        press: 'on',
+        font: 'board',
+      },
+      photo: {
+        paper: 'photo',
+        pin: 'tape',
+        pos: 'center',
+        shadow: 'double',
+        rotate: 'slight',
+        fold: 'none',
+        press: 'on',
+        font: 'board',
+      },
+    });
+
+    assert.deepEqual(noteStyleClasses(styles.text), [
+      'note--paper-note',
       'note--pin-pin',
       'note--pos-center',
       'note--shadow-double',
       'note--rotate-slight',
       'note--fold-none',
       'note--press-on',
+      'note--font-board',
     ]);
   });
 
@@ -234,7 +288,8 @@ suite('外观设置', () => {
   });
 
   test('键名白名单', () => {
-    assert.equal(isAppearanceKey('pinStyle'), true);
+    assert.equal(isAppearanceKey('notePaper'), true);
+    assert.equal(isAppearanceKey('pinStyle'), false);
     assert.equal(isAppearanceKey('bgGrid'), true);
     assert.equal(isAppearanceKey('somethingElse'), false);
     assert.equal(isAppearanceKey(undefined), false);
