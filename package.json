@@ -276,22 +276,6 @@
           ],
           "description": "纸张离平面的距离感。"
         },
-        "nickelCodeNotes.table.rotation": {
-          "type": "string",
-          "default": "slight",
-          "scope": "application",
-          "enum": [
-            "none",
-            "slight",
-            "strong"
-          ],
-          "enumDescriptions": [
-            "",
-            "",
-            ""
-          ],
-          "description": "整张纸的歪斜角度。"
-        },
         "nickelCodeNotes.table.fold": {
           "type": "string",
           "default": "none",

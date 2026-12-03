@@ -483,7 +483,52 @@ body {
   cursor: pointer;
   /* 让纸面层（::before）的负层级只作用在本元素内部 */
   isolation: isolate;
+  /*
+   * 三个可动画的分量都走变量：
+   *   --note-tilt   每张便签自己的小角度（按 id 生成，见页面里的 tiltForNote）
+   *   --note-lift   拿起时放大
+   *   --note-shift  松手回弹时的瞬时位移
+   * 位置本身仍然由 left/top 控制，所以这里的 transform 不参与拖拽定位。
+   */
+  transform: translate3d(var(--note-shift-x, 0px), var(--note-shift-y, 0px), 0)
+    rotate(var(--note-tilt, 0deg)) scale(var(--note-lift, 1));
+  transform-origin: center center;
+  transition: transform 120ms ease-out;
   /* 投影、倾斜、卷边由 note--* 装饰类决定 */
+}
+
+/* 被拿起来的便签：轻微放大，表示离开板面 */
+.note.is-dragging {
+  --note-lift: 1.03;
+}
+
+/* 松手回弹：一次性的小过冲，速度越快幅度越大（--settle-x/y 由页面按拖动速度写入） */
+@keyframes note-settle {
+  0% {
+    transform: translate3d(var(--settle-x, 8px), var(--settle-y, 0px), 0)
+      rotate(var(--note-tilt, 0deg)) scale(1.03);
+  }
+  55% {
+    transform: translate3d(calc(var(--settle-x, 8px) * -0.12), calc(var(--settle-y, 0px) * -0.12), 0)
+      rotate(var(--note-tilt, 0deg)) scale(0.992);
+  }
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(var(--note-tilt, 0deg)) scale(1);
+  }
+}
+
+.note.is-settling {
+  animation: note-settle 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note {
+    transition: none;
+  }
+
+  .note.is-settling {
+    animation: none;
+  }
 }
 
 /*
@@ -1395,11 +1440,11 @@ body.is-dragging * {
 /* ---------- 倾斜 ---------- */
 
 .note--rotate-slight {
-  transform: rotate(-0.7deg);
+  --note-tilt-range: 1.2deg;
 }
 
 .note--rotate-strong {
-  transform: rotate(-2deg);
+  --note-tilt-range: 3deg;
 }
 
 /* ---------- 底部压痕 ---------- */

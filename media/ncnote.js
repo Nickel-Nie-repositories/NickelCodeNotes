@@ -186,6 +186,8 @@
   let menuOpen = false;
   /** 新建便签后等待下一次渲染出现的 id（用于自动打开编辑弹窗） */
   let pendingEditId = null;
+  /** 拖拽松手后的回弹：只对新渲染出来的元素播一次 */
+  let pendingSettle = null;
   /** 元素 → 原始文本；元素每次重渲染会换新，所以随渲染重建 */
   const noteTexts = new WeakMap();
 
@@ -1033,10 +1035,30 @@
     }
   }
 
+  /** 由 id 生成一个稳定的小角度：同一张便签每次都一样，不同便签方向不同 */
+  function tiltForNote(id, rotate) {
+    if (rotate !== 'slight' && rotate !== 'strong') {
+      return 0;
+    }
+    // 轻微 ±1.2°，明显 ±3°
+    const limit = rotate === 'strong' ? 3 : 1.2;
+    let hash = 2166136261;
+    for (let index = 0; index < id.length; index += 1) {
+      hash ^= id.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    // -1..1 的伪随机数：同一 id 永远得到同一个角度
+    const unit = ((hash >>> 0) % 2000) / 1000 - 1;
+    return unit * limit;
+  }
+
   function renderNotes(notes, decoration) {
     const fragment = document.createDocumentFragment();
     const extra = decoration.join(' ');
     tagLayers = [];
+    // 回弹只给这一轮新渲染的元素播一次
+    const settlePlan = pendingSettle;
+    pendingSettle = null;
 
     for (const note of notes) {
       const isTable = note.kind === 'table';
@@ -1068,6 +1090,20 @@
       // 用户自己挑的纸色：覆盖预设颜色（CSS 里 --note-tint）
       if (note.tint) {
         el.style.setProperty('--note-tint', note.tint);
+      }
+
+      // 每张自己的倾斜角：由 id 决定，所以重渲染不会变
+      const tilt = isTable ? 0 : tiltForNote(note.id, kindStyle.rotate);
+      el.style.setProperty('--note-tilt', `${tilt.toFixed(2)}deg`);
+
+      // 松手回弹：给刚拖过的那几张播一次
+      const settle = settlePlan;
+      if (settle && settle.ids.has(note.id) && performance.now() - settle.at < 800) {
+        el.style.setProperty('--settle-x', `${settle.x}px`);
+        el.style.setProperty('--settle-y', `${settle.y}px`);
+        el.classList.add('is-settling');
+        const target = el;
+        setTimeout(() => target.classList.remove('is-settling'), 340);
       }
 
       // 抓取点是真实元素：图钉 / 活页环 / 无钉时的一条胶带，由 CSS 按装饰类切换外观
@@ -4166,6 +4202,11 @@
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
     drag.moved += Math.hypot(dx, dy);
+    // 拖拽速度（指数平滑）：松手时用它算回弹的幅度和方向
+    if (drag.kind === 'drag' || drag.kind === 'pin') {
+      drag.vx = (drag.vx ?? 0) * 0.55 + dx * 0.45;
+      drag.vy = (drag.vy ?? 0) * 0.55 + dy * 0.45;
+    }
 
     if (drag.kind === 'pan') {
       camera.x += dx;
@@ -4178,6 +4219,36 @@
     }
   });
 
+  /**
+   * 排队一次回弹：位移沿松手方向，幅度按速度衰减。
+   * 拖得很慢就不播，免得「轻轻一挪」也晃一下。
+   */
+  function queueSettle(group, vx, vy) {
+    const ids = new Set();
+    for (const member of group) {
+      const id = idOf(member.el);
+      if (id) {
+        ids.add(id);
+      }
+    }
+    if (ids.size === 0) {
+      return;
+    }
+    const speed = Math.hypot(vx, vy);
+    if (speed < 1.5) {
+      return;
+    }
+    const limit = 14;
+    const zoom = camera.zoom || 1;
+    pendingSettle = {
+      ids,
+      // 速度是屏幕像素，回弹位移要用世界坐标，所以除掉缩放
+      x: Math.max(-limit, Math.min(limit, (vx * 0.8) / zoom)),
+      y: Math.max(-limit, Math.min(limit, (vy * 0.8) / zoom)),
+      at: performance.now(),
+    };
+  }
+
   function endDrag(event) {
     if (!drag || drag.pointerId !== event.pointerId) {
       return;
@@ -4189,7 +4260,11 @@
       updateDragGeometry();
     }
 
-    const { kind, moved, noteEl, titleEl, additive, group } = drag;
+    const { kind, moved, noteEl, titleEl, additive, group, vx, vy } = drag;
+    // 松手回弹：先排好队，等整板重渲染时给新元素套上
+    if (kind === 'drag' && moved >= MOVE_SLOP && group && group.length > 0) {
+      queueSettle(group, vx ?? 0, vy ?? 0);
+    }
     drag = null;
     cancelDragFrame();
     stopEdgeLoop();

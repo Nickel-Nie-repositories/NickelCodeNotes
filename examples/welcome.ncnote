@@ -168,8 +168,8 @@
     },
     {
       "id": "97df20f3-5ff5-4669-a31f-d51be007c05d",
-      "x": 322.1,
-      "y": 482.3,
+      "x": 350.9,
+      "y": 472.7,
       "w": 220,
       "color": "yellow",
       "text": "今天去 :flag: 现场 :pin: 一下\n\n$\\int_{-\\infty}^{\\infty} e^{-x^2} \\, dx = \\sqrt{\\pi}$"
@@ -199,6 +199,14 @@
       "w": 220,
       "color": "yellow",
       "text": "$\\sqrt{x^2+y^2}$"
+    },
+    {
+      "id": "b02c1c7e-c550-43cb-9101-3f16d6dc1afd",
+      "x": 172.1,
+      "y": 621,
+      "w": 220,
+      "color": "yellow",
+      "text": ">这是一条引用文字"
     }
   ],
   "pins": [

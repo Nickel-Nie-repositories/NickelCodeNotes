@@ -16,7 +16,6 @@ export type AppearanceKey =
   | 'notePin'
   | 'tablePos'
   | 'tableShadow'
-  | 'tableRotate'
   | 'tableFold'
   | 'tablePress'
   | 'tableFont'
@@ -261,6 +260,8 @@ function kindControls(
   configPrefix: string,
   paperDefault: string,
   pinDefault: string,
+  /** 这一组不提供的装饰（比如表格便签必须端正，就不给「倾斜」） */
+  skip: string[] = [],
 ): AppearanceControl[] {
   const controls: AppearanceControl[] = [
     {
@@ -288,6 +289,9 @@ function kindControls(
   ];
 
   for (const spec of KIND_DECORATIONS) {
+    if (skip.includes(spec.suffix)) {
+      continue;
+    }
     controls.push({
       kind: 'select',
       section,
@@ -323,7 +327,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     unit: 'px',
     default: 14,
   },
-  ...kindControls('表格便签', 'table', 'table', 'note', 'pin'),
+  ...kindControls('表格便签', 'table', 'table', 'note', 'pin', ['Rotate']),
   {
     kind: 'range',
     section: '表格便签',
@@ -998,7 +1002,8 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.tablePin),
       String(appearance.tablePos),
       String(appearance.tableShadow),
-      String(appearance.tableRotate),
+      // 表格便签必须端正：这一组没有「倾斜」设置
+      'none',
       String(appearance.tableFold),
       String(appearance.tablePress),
       String(appearance.tableFont),
