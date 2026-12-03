@@ -514,6 +514,44 @@ body {
   margin: 0 0 0.12em;
 }
 
+/* Markdown 任务列表：方框 + 勾，点一下翻转 */
+.note__text .md-task-item {
+  list-style: none;
+}
+
+.note__text .md-task {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  border: 1.5px solid rgba(0, 0, 0, 0.45);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.4);
+  vertical-align: -0.1em;
+  cursor: pointer;
+}
+
+.note__text .md-task:hover {
+  border-color: rgba(0, 0, 0, 0.7);
+}
+
+.note__text .md-task--done {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+/* 勾：旋转过的 L 形边框 */
+.note__text .md-task--done::after {
+  content: '';
+  width: 0.42em;
+  height: 0.22em;
+  border-left: 2px solid #1f2328;
+  border-bottom: 2px solid #1f2328;
+  transform: rotate(-45deg) translate(0.03em, -0.06em);
+}
+
 .note__text .md-quote {
   margin: 0 0 0.45em;
   padding-left: 0.7em;

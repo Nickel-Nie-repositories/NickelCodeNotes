@@ -303,6 +303,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         noteId?: unknown;
         tagId?: unknown;
         color?: unknown;
+        tint?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -322,6 +323,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             title: message.title,
             caption: message.caption,
             tags: message.tags,
+            tint: message.tint,
           });
           return;
         }

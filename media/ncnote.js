@@ -570,6 +570,8 @@
     const fragment = document.createDocumentFragment();
     const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
     let index = 0;
+    // 这张便签里第几个任务：勾选框用它回去改原文
+    let taskCount = 0;
 
     while (index < lines.length) {
       const line = lines[index];
@@ -626,7 +628,7 @@
         continue;
       }
 
-      // 列表（一层，不处理嵌套缩进）
+      // 列表（一层，不处理嵌套缩进）；`- [ ]` / `- [x]` 渲染成可勾选的任务
       if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
         const ordered = /^\s*\d/.test(line);
         const list = document.createElement(ordered ? 'ol' : 'ul');
@@ -637,7 +639,22 @@
             break;
           }
           const li = document.createElement('li');
-          renderInline(item[1], li);
+          const task = /^\[([ xX])\]\s*(.*)$/.exec(item[1]);
+          if (task) {
+            const checked = task[1] !== ' ';
+            li.className = 'md-task-item';
+            const box = document.createElement('span');
+            box.className = checked ? 'md-task md-task--done' : 'md-task';
+            box.setAttribute('role', 'checkbox');
+            box.setAttribute('aria-checked', checked ? 'true' : 'false');
+            // 第几个任务：点它的时候按这个序号回去翻转原文里的那个方括号
+            box.dataset.taskIndex = String(taskCount);
+            taskCount += 1;
+            li.appendChild(box);
+            renderInline(task[2], li);
+          } else {
+            renderInline(item[1], li);
+          }
           list.appendChild(li);
           index += 1;
         }
@@ -3695,10 +3712,13 @@
       return;
     }
 
-    // 点在附属标签上：不进入拖拽，单击/双击交给 click 处理
-    if (event.button === 0 && event.target?.closest?.('.note__tag')) {
-      return;
-    }
+        // 点在附属标签上：不进入拖拽，单击/双击交给 click 处理
+        if (
+          event.button === 0 &&
+          (event.target?.closest?.('.note__tag') || event.target?.closest?.('.md-task'))
+        ) {
+          return;
+        }
 
     // 绳子模式：左键点端点，不进入其它交互
     if (ropeMode) {
@@ -3930,8 +3950,45 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
 
+  /** 把第 index 个任务方括号翻一下（[ ] ↔ [x]），其余行原样保留 */
+  function toggleTaskInText(text, index) {
+    const lines = String(text ?? '').split('\n');
+    let seen = 0;
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+      const match = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\].*)$/.exec(lines[lineIndex]);
+      if (!match) {
+        continue;
+      }
+      if (seen === index) {
+        lines[lineIndex] = match[1] + (match[2] === ' ' ? 'x' : ' ') + match[3];
+        return lines.join('\n');
+      }
+      seen += 1;
+    }
+    return text;
+  }
+
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // Markdown 任务框：点一下翻转，并把新正文写回文件
+    const taskEl = event.target?.closest?.('.md-task');
+    if (taskEl) {
+      event.preventDefault();
+      event.stopPropagation();
+      const noteEl = taskEl.closest?.('.note');
+      const id = noteEl?.dataset?.id;
+      const taskIndex = Number(taskEl.dataset?.taskIndex);
+      if (id && Number.isFinite(taskIndex)) {
+        const current = noteTexts.get(noteEl) ?? '';
+        const next = toggleTaskInText(current, taskIndex);
+        if (next !== current) {
+          noteTexts.set(noteEl, next);
+          vscode.postMessage({ type: 'setText', id, text: next });
+        }
+      }
+      return;
+    }
+
     // 附属标签：单击聚焦，双击打开它自己的小弹窗
     const tagStrip = event.target?.closest?.('.note__tag');
     if (tagStrip) {

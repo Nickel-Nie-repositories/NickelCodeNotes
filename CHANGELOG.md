@@ -86,6 +86,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 标签成为可点击对象：单击聚焦（橙色描边，同时清掉便签的选中），双击弹出它自己的小弹窗（只有文本框 + 拾色器），保存走新的 `setTag` 消息；便签编辑弹窗新增拾色器，可给单张便签挑纸色（存 `tint`，选回预设色时自动清掉）。
 - 标签形状新增「三角尖形」和「燕尾形」：只裁远端（左右标签在侧边、下标签在下端），靠便签的一端保持平口；用 `clip-path` 实现，文字会避让尖端 10px。
 - 修复右侧燕尾的顶点顺序：之前把两个顶点顺序写反，右边缘变成"削掉一个角"，现在按 右上 → 中间内收 → 右下 的顺序，缺口落在右侧中部。
+- 修复便签纸色不生效：页面提交时带了 `tint`，但扩展的 `setText` 处理里没把它转给 `updateNote`，所以颜色从未写进文件；现在补齐转发，重新打开弹窗也能读到当前的 `tint`。
+- Markdown 支持任务列表：`- [ ]` / `- [x]` 渲染成可勾选的方框（无序、有序列表都行），点一下在页面上翻转并把新正文写回文件；方框按「这张便签里的第几个任务」定位，空白行、其他行原样保留。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

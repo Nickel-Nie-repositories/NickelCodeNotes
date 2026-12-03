@@ -62,12 +62,12 @@
       "y": 415.3,
       "w": 220,
       "color": "yellow",
-      "text": "#这是一个标题\n---\n这是一段文字**加粗** *斜体*\n\n\n\n\n\n~~这是一条带删除线的文字~~\n",
+      "text": "#这是一个标题\n---\n这是一段文字**加粗** *斜体*\n\n\n- [ ] xxx\n\n\n~~这是一条带删除线的文字~~\n",
       "tags": [
         {
           "id": "tag-mx6a6aci-0",
           "text": "标签1",
-          "color": "#d9d4c5",
+          "color": "#ffffff",
           "side": "right",
           "kind": "label"
         },
@@ -96,8 +96,8 @@
     },
     {
       "id": "d3ac9571-847b-477f-bf74-41668356d08c",
-      "x": 639.7,
-      "y": 286.5,
+      "x": 671.6,
+      "y": 300.6,
       "w": 220,
       "color": "yellow",
       "text": "| 列 1 | 列 2 |\n| --- | --- |\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n|00  |  11|\n",
@@ -121,7 +121,7 @@
         {
           "id": "tag-mx69hez9-2",
           "text": "下标签",
-          "color": "#d9d4c5",
+          "color": "#816513",
           "side": "bottom",
           "kind": "label"
         },
@@ -150,8 +150,8 @@
     },
     {
       "id": "3895c324-54b7-46be-ba1e-b38c3178a8fc",
-      "x": 987.5,
-      "y": 432.3,
+      "x": 1015.3,
+      "y": 350.1,
       "w": 220,
       "color": "yellow",
       "text": "",
@@ -163,7 +163,8 @@
         "data": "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"
       },
       "title": "图片便签",
-      "caption": "（这是一张图片便签）"
+      "caption": "（这是一张图片便签）",
+      "tint": "#ffffff"
     },
     {
       "id": "97df20f3-5ff5-4669-a31f-d51be007c05d",
