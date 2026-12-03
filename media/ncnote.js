@@ -288,6 +288,7 @@
     photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
     todo: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
     annotation: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
+    shader: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
   };
 
   /** 附属标签的尺寸（来自「标签」这组设置） */
@@ -468,6 +469,265 @@
     return `matrix3d(${a},${d},0,${g},${b},${e},0,${h},0,0,1,0,${c},${f},0,1)`;
   }
 
+
+  // ---------- 着色器便签 ----------
+  /*
+   * 一个共享的 WebGL 上下文负责出图：
+   *   - 静态帧渲染一次，缓存成 2D canvas，之后每个便签只是把图贴上去；
+   *   - 点播放时，只有正在播放的那一张占用上下文、逐帧重绘；
+   *   - 编译失败就在便签上显示一个红色感叹号，不做错误面板。
+   */
+
+  const SHADER_W = 320;
+  const SHADER_H = 320;
+  /** 静态帧缓存：源码 + 尺寸 → { canvas, error } */
+  const shaderFrames = new Map();
+  /** 编译缓存：源码 → { program, uniforms } 或 { error } */
+  const shaderPrograms = new Map();
+  /** 屏上每个着色器便签的状态：id → {...} */
+  const shaderNotes = new Map();
+  /** 当前正在播放的那一张 */
+  let shaderPlaying = null;
+  /** 共享的离屏 GL 画布 */
+  let shaderGL = null;
+
+  const SHADER_VERTEX = 'attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.0,1.0);}';
+  const SHADER_PREFIX = [
+    'precision highp float;',
+    'uniform vec3 iResolution;',
+    'uniform float iTime;',
+    '',
+  ].join('\n');
+  const SHADER_EPILOGUE = [
+    '',
+    'void main() {',
+    '  vec4 color = vec4(0.0, 0.0, 0.0, 1.0);',
+    '  mainImage(color, gl_FragCoord.xy);',
+    '  gl_FragColor = color;',
+    '}',
+  ].join('\n');
+
+  function ensureShaderGL() {
+    if (shaderGL) {
+      return shaderGL;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = SHADER_W;
+    canvas.height = SHADER_H;
+    const gl = canvas.getContext?.('webgl', { preserveDrawingBuffer: true, antialias: false });
+    if (!gl) {
+      return null;
+    }
+
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, SHADER_VERTEX);
+    gl.compileShader(vs);
+    if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+      return null;
+    }
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+    shaderGL = { canvas, gl, vs, buffer };
+    return shaderGL;
+  }
+
+  /** 编译（带缓存）；失败返回 { error } */
+  function shaderProgram(source) {
+    const cached = shaderPrograms.get(source);
+    if (cached) {
+      return cached;
+    }
+
+    const context = ensureShaderGL();
+    if (!context) {
+      const result = { error: 'WebGL 不可用' };
+      shaderPrograms.set(source, result);
+      return result;
+    }
+
+    const { gl, vs } = context;
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(fs, SHADER_PREFIX + source + SHADER_EPILOGUE);
+    gl.compileShader(fs);
+    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+      const error = gl.getShaderInfoLog(fs) || '编译失败';
+      gl.deleteShader(fs);
+      const result = { error };
+      shaderPrograms.set(source, result);
+      return result;
+    }
+
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const error = gl.getProgramInfoLog(program) || '链接失败';
+      gl.deleteProgram(program);
+      const result = { error };
+      shaderPrograms.set(source, result);
+      return result;
+    }
+
+    const result = {
+      program,
+      aPos: gl.getAttribLocation(program, 'aPos'),
+      iResolution: gl.getUniformLocation(program, 'iResolution'),
+      iTime: gl.getUniformLocation(program, 'iTime'),
+    };
+    shaderPrograms.set(source, result);
+    return result;
+  }
+
+  /** 把源码渲染一帧到共享画布；失败返回 null */
+  function drawShaderFrame(source, time) {
+    const compiled = shaderProgram(source);
+    if (compiled.error) {
+      return null;
+    }
+    const context = ensureShaderGL();
+    if (!context) {
+      return null;
+    }
+    const { canvas, gl, buffer } = context;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(compiled.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(compiled.aPos);
+    gl.vertexAttribPointer(compiled.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3f(compiled.iResolution, canvas.width, canvas.height, 1);
+    gl.uniform1f(compiled.iTime, time);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return canvas;
+  }
+
+  /** 把一帧贴到便签自己的 2D 画布上 */
+  function blitShader(state, sourceCanvas) {
+    const ctx = state.canvas.getContext?.('2d');
+    if (!ctx || !sourceCanvas) {
+      return;
+    }
+    ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
+    ctx.drawImage(sourceCanvas, 0, 0, state.canvas.width, state.canvas.height);
+  }
+
+  /** 静态帧：每个源码 + 尺寸只渲染一次，缓存成离屏 2D 画布 */
+  function paintShaderStatic(state) {
+    const key = `${state.canvas.width}x${state.canvas.height}\u0000${state.source}`;
+    const cached = shaderFrames.get(key);
+    if (cached) {
+      if (cached.error) {
+        state.error.hidden = false;
+        state.error.title = cached.error;
+      } else {
+        blitShader(state, cached.canvas);
+      }
+      return;
+    }
+
+    const rendered = drawShaderFrame(state.source, 0.8);
+    if (!rendered) {
+      const compiled = shaderProgram(state.source);
+      const message = compiled.error || '渲染失败';
+      shaderFrames.set(key, { error: message });
+      state.error.hidden = false;
+      state.error.title = message;
+      return;
+    }
+
+    const snapshot = document.createElement('canvas');
+    snapshot.width = state.canvas.width;
+    snapshot.height = state.canvas.height;
+    const snapshotCtx = snapshot.getContext?.('2d');
+    if (snapshotCtx) {
+      snapshotCtx.drawImage(rendered, 0, 0, snapshot.width, snapshot.height);
+    }
+    shaderFrames.set(key, { canvas: snapshot });
+    blitShader(state, rendered);
+  }
+
+  function stopShaderPlayback() {
+    if (!shaderPlaying) {
+      return;
+    }
+    cancelAnimationFrame(shaderPlaying.raf);
+    shaderPlaying.state.play.textContent = '▶';
+    shaderPlaying.state.play.setAttribute('aria-label', '播放');
+    shaderPlaying = null;
+  }
+
+  function startShaderPlayback(state) {
+    stopShaderPlayback();
+    if (shaderProgram(state.source).error) {
+      state.error.hidden = false;
+      return;
+    }
+    const startedAt = performance.now();
+    const tick = () => {
+      if (!shaderPlaying || shaderPlaying.state !== state) {
+        return;
+      }
+      const time = (performance.now() - startedAt) / 1000;
+      const rendered = drawShaderFrame(state.source, time);
+      if (!rendered) {
+        stopShaderPlayback();
+        state.error.hidden = false;
+        return;
+      }
+      blitShader(state, rendered);
+      shaderPlaying.raf = requestAnimationFrame(tick);
+    };
+
+    shaderPlaying = { state, raf: 0 };
+    state.play.textContent = '⏸';
+    state.play.setAttribute('aria-label', '暂停');
+    shaderPlaying.raf = requestAnimationFrame(tick);
+  }
+
+  function toggleShaderPlayback(state) {
+    if (shaderPlaying && shaderPlaying.state === state) {
+      stopShaderPlayback();
+      return;
+    }
+    startShaderPlayback(state);
+  }
+
+  /** 便签里的着色器区块：画布 + 播放按钮 + 错误角标 */
+  function renderShaderNote(note) {
+    const wrap = document.createElement('span');
+    wrap.className = 'note__shader';
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'note__shader-canvas';
+    canvas.width = SHADER_W;
+    canvas.height = SHADER_H;
+
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'note__shader-play';
+    play.textContent = '▶';
+    play.setAttribute('aria-label', '播放');
+    play.title = '播放 / 暂停';
+
+    const error = document.createElement('span');
+    error.className = 'note__shader-error';
+    error.textContent = '!';
+    error.hidden = true;
+    error.title = '着色器编译失败';
+
+    wrap.appendChild(canvas);
+    wrap.appendChild(play);
+    wrap.appendChild(error);
+
+    const state = { id: note.id, source: note.text, canvas, play, error };
+    shaderNotes.set(note.id, state);
+    paintShaderStatic(state);
+    return wrap;
+  }
 
   /*
    * 渲染用 MathJax 的 SVG 输出：矢量，随画板缩放不糊，也不需要字体文件。
@@ -1160,7 +1420,9 @@
               ? 'todo'
               : note.kind === 'annotation'
                 ? 'annotation'
-                : 'text'
+                : note.kind === 'shader'
+                  ? 'shader'
+                  : 'text'
       ];
       const el = document.createElement('div');
       el.className =
@@ -1285,6 +1547,16 @@
           caption.textContent = note.caption;
           text.appendChild(caption);
         }
+      } else if (note.kind === 'shader') {
+        // 着色器便签：正文就是 GLSL 源码，便签上渲成一张方图
+        el.classList.add('note--shader');
+        if (note.title) {
+          const heading = document.createElement('div');
+          heading.className = 'note__shader-title';
+          heading.textContent = note.title;
+          text.appendChild(heading);
+        }
+        text.appendChild(renderShaderNote(note));
       } else {
         // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
         text.appendChild(renderMarkdown(note.text));
@@ -1302,6 +1574,12 @@
     }
 
     notesLayerEl.replaceChildren(fragment);
+
+    // 正在播放的着色器便签如果被重渲染换掉了，立刻停下，避免对着旧元素画
+    if (shaderPlaying && !shaderPlaying.state.canvas.isConnected) {
+      stopShaderPlayback();
+    }
+
     // 标签位置依赖便签的实际尺寸，画完再量
     layoutNoteTags();
     requestAnimationFrame(layoutNoteTags);
@@ -2828,7 +3106,7 @@
 
     // 每种便签各自的外观：整份替换（字段少一个就退回默认值）
     if (payload.styles && typeof payload.styles === 'object') {
-      for (const kind of ['text', 'table', 'photo', 'todo', 'annotation']) {
+      for (const kind of ['text', 'table', 'photo', 'todo', 'annotation', 'shader']) {
         const source = payload.styles[kind];
         if (source && typeof source === 'object') {
           const next = { ...noteStyles[kind] };
@@ -3799,6 +4077,7 @@
     const isTitle = target.kind === 'title';
     const isTableNote = !isTitle && target.el?.classList?.contains('note--table');
     const isPhotoNote = !isTitle && target.el?.classList?.contains('note--photo');
+    const isShaderNote = !isTitle && target.el?.classList?.contains('note--shader');
 
     dialogOpen = true;
     dialogTarget = target;
@@ -3809,9 +4088,11 @@
       ? '编辑标题栏'
       : isTableNote
         ? '编辑表格便签'
-        : '编辑便签';
-    // 表格便签多一个「表格标题」输入框，图片便签多一个图片框
-    dialogNameField.hidden = !isTitle && !isTableNote && !isPhotoNote;
+        : isShaderNote
+          ? '编辑着色器便签'
+          : '编辑便签';
+    // 表格/着色器便签多一个标题输入框，图片便签多一个图片框
+    dialogNameField.hidden = !isTitle && !isTableNote && !isPhotoNote && !isShaderNote;
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
     dialogImageField.hidden = !isPhotoNote;
@@ -3922,6 +4203,7 @@
     if (id) {
       const isTable = target.el.classList?.contains('note--table');
       const isPhoto = target.el.classList?.contains('note--photo');
+      const isShader = target.el.classList?.contains('note--shader');
       const tags = collectTags();
 
       // 纸色：和预设色一样就不写 tint，换回预设时也能清掉
@@ -3941,7 +4223,7 @@
         text,
         tags,
         tint,
-        ...(isTable ? { title } : {}),
+        ...(isTable || isShader ? { title } : {}),
       });
     }
   }
@@ -4278,6 +4560,7 @@
           { label: '普通便签', run: () => createNoteAt(world, 'text') },
           { label: '待办便签', run: () => createNoteAt(world, 'todo') },
           { label: '注释便签', run: () => createNoteAt(world, 'annotation') },
+          { label: '着色器便签（实验性）', run: () => createNoteAt(world, 'shader') },
           { label: '表格便签', run: () => createNoteAt(world, 'table') },
           { label: '图片便签', run: () => createNoteAt(world, 'photo') },
         ],
@@ -4323,10 +4606,12 @@
       return;
     }
 
-        // 点在附属标签上：不进入拖拽，单击/双击交给 click 处理
+        // 点在附属标签 / 任务框 / 着色器播放按钮上：不进入拖拽，交给 click 处理
         if (
           event.button === 0 &&
-          (event.target?.closest?.('.note__tag') || event.target?.closest?.('.md-task'))
+          (event.target?.closest?.('.note__tag') ||
+            event.target?.closest?.('.md-task') ||
+            event.target?.closest?.('.note__shader-play'))
         ) {
           return;
         }
@@ -4674,6 +4959,19 @@
 
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // 着色器便签的播放按钮：播放 / 暂停，同一时刻只允许一张在动
+    const playEl = event.target?.closest?.('.note__shader-play');
+    if (playEl) {
+      event.preventDefault();
+      event.stopPropagation();
+      const noteEl = playEl.closest?.('.note');
+      const state = shaderNotes.get(noteEl?.dataset?.id);
+      if (state) {
+        toggleShaderPlayback(state);
+      }
+      return;
+    }
+
     // Markdown 任务框：点一下翻转，并把新正文写回文件
     const taskEl = event.target?.closest?.('.md-task');
     if (taskEl) {

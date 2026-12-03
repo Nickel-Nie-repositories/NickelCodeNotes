@@ -850,12 +850,15 @@ async function addNote(
   const isPhoto = kind === 'photo';
   const isTodo = kind === 'todo';
   const isAnnotation = kind === 'annotation';
+  const isShader = kind === 'shader';
   // 待办 / 注释便签和普通便签同构，只是换 kind，好让它们单独取纸张/图钉
   const template = isTable
     ? '| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n'
     : isTodo
       ? '- [ ] 第一项\n- [ ] 第二项\n'
-      : '';
+      : isShader
+        ? 'void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 uv = fragCoord / iResolution.xy;\n  vec3 col = 0.5 + 0.5 * cos(iTime + uv.xyx + vec3(0.0, 2.0, 4.0));\n  fragColor = vec4(col, 1.0);\n}\n'
+        : '';
 
   notes.push({
     id,
@@ -868,6 +871,7 @@ async function addNote(
     ...(isPhoto ? { kind: 'photo' } : {}),
     ...(isTodo ? { kind: 'todo' } : {}),
     ...(isAnnotation ? { kind: 'annotation' } : {}),
+    ...(isShader ? { kind: 'shader' } : {}),
   });
   await replaceRaw(document, record);
 }

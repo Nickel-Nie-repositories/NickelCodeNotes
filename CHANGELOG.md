@@ -106,6 +106,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 弯曲形状修正：之前下边两角位移远大于上边，竖边被剪成斜的，整体看着像平行四边形。改成「同一条边上的上下两个角位移相同」——左右边保持竖直，拖尾侧整边滞后、前缘侧整边前探；上下两条边的张开交给法向透视。抖动相位也只按左右侧取，静止时不再有微小位移。
 - 新增「极高」档（motion.level = extreme）：在高档基础上把**纸面下缘**卷起来——纸面被 clip-path 裁掉下缘（轮廓不再是矩形），裁掉的那段用一条带弧形下缘的渐变带子（.note__billow）画纸背与明暗，再投一层随速度加深的影子。只卷纸面、文字不参与形变；记事本页自带撕边裁剪，这一档对它跳过纸面裁切。
 - 新增第五种便签 **注释便签**（`kind: "annotation"`）：和待办便签一样不引入新机制，渲染/编辑/拖拽/标签都走普通便签的路径，只是单独占一组外观设置（`annotation.paper|pin|pos|shadow|rotation|press|fontScheme`），右键「新建便签」子菜单里多了一项。
+- 新增第六种便签 **着色器便签**（`kind: "shader"`）：正文就是 GLSL 源码（Shadertoy 风格的 `mainImage`），便签上渲成一张图。共享一个离屏 WebGL 上下文出图——静态帧按「源码 + 尺寸」缓存成 2D 画布，重渲染直接贴图；便签右下角有播放按钮，点开才逐帧动画，且同一时刻只允许一张在动；编译失败只在左上角显示一个红色感叹号（悬浮可看编译日志），不做错误面板。源码按原文存在 `text` 里，撤销/保存/diff 都走原有路径。
+- 着色器便签三处调整：画布改为正方形（320×320）；编辑弹窗对 shader 也显示「标题」输入框（标题渲染在画布上方一行）；修复改纸张不生效——kindStyle 的映射漏了 shader，一直回退到普通便签那组设置。
 - 顺带修复一个潜伏的 bug：文本便签的「字体方案」一直没生效——控件生成器产出的 key 是 `noteFont`，而 `noteStyles()` / `noteVars()` 还在读旧名字 `noteFontScheme`，读到的是 `undefined`。现在统一成 `noteFont`，普通便签换字体会真的变了。
 - 移除静态卷边：左下/右下角的折页（`note--fold-*`、`.note__curl` 层、四组 `fold` 设置）整套删掉，避免和「极高」的卷起动画互相打架；`NoteStyle` 里也不再带 `fold` 字段。
 - 修复极高档两个问题：①法向倾斜只在 motionLevel === high 时创建四角弹簧，极高档因此丢了侧梯形——改成 high || extreme；②卷起时 ::before 的 clip-path 会把纸面投影一起裁掉，阴影忽有忽无——卷起期间改用 .note.note.is-billowing::before { box-shadow: none }（提高优先级压过 .note.is-swaying::before）关掉纸面投影，投影由卷起层自己的 ox-shadow 提供，并给卷起加了起/收阈值迟滞（1.5px / 0.5px）避免临界抖动。

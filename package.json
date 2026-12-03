@@ -687,6 +687,129 @@
           ],
           "description": "正文的字体。都是字体栈，系统缺字体时自动回退。"
         },
+        "nickelCodeNotes.shader.paper": {
+          "type": "string",
+          "default": "note",
+          "scope": "application",
+          "enum": [
+            "note",
+            "photo",
+            "plastic",
+            "binder",
+            "tear"
+          ],
+          "enumDescriptions": [
+            "现在的样子，一张方形便条",
+            "直角留白边框，标题在左上、说明在右下",
+            "半透明塑料片，带高光和圆角",
+            "左边一列打穿的孔 + 撕缝，内容有横线",
+            "左边略有不齐的撕边 + 横线，没有孔"
+          ],
+          "description": "（实验性）着色器便签用哪种纸。",
+          "markdownDescription": "这类便签用哪种纸。　[打开外观面板](command:nickelCodeNotes.openAppearancePanel)"
+        },
+        "nickelCodeNotes.shader.pin": {
+          "type": "string",
+          "default": "pin",
+          "scope": "application",
+          "enum": [
+            "none",
+            "tape",
+            "magnet",
+            "pin",
+            "thumbtack",
+            "ring"
+          ],
+          "enumDescriptions": [
+            "不凸出任何东西，只在上沿压一条暗痕",
+            "半透明胶条压在纸的上沿",
+            "扁平的圆片，几乎贴在纸面上",
+            "有体积的球头，斜着钉进纸里，带落影",
+            "平顶盖 + 柱身 + 帽沿，整体斜钉",
+            "金属圆环，环孔透过纸面看到背景"
+          ],
+          "description": "（实验性）着色器便签顶部的做法。"
+        },
+        "nickelCodeNotes.shader.pos": {
+          "type": "string",
+          "default": "center",
+          "scope": "application",
+          "enum": [
+            "left",
+            "right",
+            "center"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "（实验性）装饰贴在便签上沿的哪个位置。"
+        },
+        "nickelCodeNotes.shader.shadow": {
+          "type": "string",
+          "default": "double",
+          "scope": "application",
+          "enum": [
+            "off",
+            "single",
+            "double"
+          ],
+          "enumDescriptions": [
+            "完全平贴",
+            "一层柔和投影",
+            "近处小阴影 + 远处大阴影"
+          ],
+          "description": "（实验性）纸张离平面的距离感。"
+        },
+        "nickelCodeNotes.shader.rotation": {
+          "type": "string",
+          "default": "slight",
+          "scope": "application",
+          "enum": [
+            "none",
+            "slight",
+            "strong"
+          ],
+          "enumDescriptions": [
+            "",
+            "",
+            ""
+          ],
+          "description": "（实验性）整张纸的歪斜角度。"
+        },
+        "nickelCodeNotes.shader.press": {
+          "type": "string",
+          "default": "on",
+          "scope": "application",
+          "enum": [
+            "off",
+            "on"
+          ],
+          "enumDescriptions": [
+            "",
+            ""
+          ],
+          "description": "（实验性）纸面底部压暗，模拟被按住的地方。"
+        },
+        "nickelCodeNotes.shader.fontScheme": {
+          "type": "string",
+          "default": "board",
+          "scope": "application",
+          "enum": [
+            "board",
+            "editor",
+            "serif",
+            "mono"
+          ],
+          "enumDescriptions": [
+            "无衬线正文，接近手写便条",
+            "用编辑器的字体设置",
+            "更像旧档案、报纸",
+            "像打字稿"
+          ],
+          "description": "（实验性）正文的字体。都是字体栈，系统缺字体时自动回退。"
+        },
         "nickelCodeNotes.motion.level": {
           "type": "string",
           "default": "low",

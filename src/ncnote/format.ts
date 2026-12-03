@@ -21,7 +21,7 @@ export interface BoardCamera {
 }
 
 /** 便签种类：普通文本（默认）、表格（按内容自适应尺寸）或图片 */
-export type NoteKind = 'text' | 'table' | 'photo' | 'todo' | 'annotation';
+export type NoteKind = 'text' | 'table' | 'photo' | 'todo' | 'annotation' | 'shader';
 
 /**
  * 图片便签里的图片。
@@ -465,7 +465,9 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
           ? 'todo'
           : value.kind === 'annotation'
             ? 'annotation'
-            : 'text';
+            : value.kind === 'shader'
+              ? 'shader'
+              : 'text';
 
   return {
     id: typeof value.id === 'string' && value.id ? value.id : `note-${index + 1}`,

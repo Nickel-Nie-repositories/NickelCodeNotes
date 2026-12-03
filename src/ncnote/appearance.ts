@@ -38,6 +38,13 @@ export type AppearanceKey =
   | 'annotationRotate'
   | 'annotationPress'
   | 'annotationFont'
+  | 'shaderPaper'
+  | 'shaderPin'
+  | 'shaderPos'
+  | 'shaderShadow'
+  | 'shaderRotate'
+  | 'shaderPress'
+  | 'shaderFont'
   | 'motionLevel'
   | 'photoPaper'
   | 'photoPin'
@@ -249,7 +256,7 @@ const KIND_DECORATIONS: Array<{
 /** 一种便签的控件：纸张 + 图钉 + 上面那六项公共外观 */
 function kindControls(
   section: string,
-  keyPrefix: 'note' | 'table' | 'photo' | 'todo' | 'annotation',
+  keyPrefix: 'note' | 'table' | 'photo' | 'todo' | 'annotation' | 'shader',
   configPrefix: string,
   paperDefault: string,
   pinDefault: string,
@@ -366,6 +373,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
   },
   ...kindControls('待办便签', 'todo', 'todo', 'note', 'pin'),
   ...kindControls('注释便签', 'annotation', 'annotation', 'note', 'pin'),
+  ...kindControls('着色器便签（实验性）', 'shader', 'shader', 'note', 'pin'),
   {
     kind: 'select',
     section: '便签动效',
@@ -982,7 +990,7 @@ export interface NoteStyle {
 
 /** 每种便签各自的外观，页面按 kind 取用 */
 export function noteStyles(appearance: Appearance): Record<
-  'text' | 'table' | 'photo' | 'todo' | 'annotation',
+  'text' | 'table' | 'photo' | 'todo' | 'annotation' | 'shader',
   NoteStyle
 > {
   const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, press: string, font: string): NoteStyle => ({
@@ -1041,6 +1049,15 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.annotationRotate),
       String(appearance.annotationPress),
       String(appearance.annotationFont),
+    ),
+    shader: of(
+      String(appearance.shaderPaper),
+      String(appearance.shaderPin),
+      String(appearance.shaderPos),
+      String(appearance.shaderShadow),
+      String(appearance.shaderRotate),
+      String(appearance.shaderPress),
+      String(appearance.shaderFont),
     ),
   };
 }

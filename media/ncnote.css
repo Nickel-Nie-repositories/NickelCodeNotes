@@ -811,6 +811,85 @@ body {
   overflow-x: auto;
 }
 
+/* ---------- 着色器便签 ---------- */
+
+.note--shader {
+  cursor: pointer;
+}
+
+.note--shader .note__text {
+  display: block;
+}
+
+.note__shader {
+  display: block;
+  position: relative;
+  line-height: 0;
+}
+
+/* 着色器便签的标题：画布上方一行 */
+.note__shader-title {
+  margin: 0 0 6px;
+  font-size: 0.85em;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.note__shader-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+  background: #101216;
+}
+
+/* 播放按钮：只在便签上占一小块，点它不会拖便签 */
+.note__shader-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #f5f5f5;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.note__shader-play:hover {
+  opacity: 1;
+}
+
+/* 编译失败：一个红点感叹号，不做错误面板 */
+.note__shader-error {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #d0342c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+
+.note__shader-error[hidden] {
+  display: none;
+}
+
 /* ---------- 数学公式（MathJax → SVG） ---------- */
 
 /* 占位节点：MathJax 就绪前先显示源码，就绪后换成 SVG */
