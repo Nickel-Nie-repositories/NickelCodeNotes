@@ -152,6 +152,17 @@
   let barePinStyle = 'round';
   /** 新建绳子时用的默认外观（来自「绳子（默认）」这组设置） */
   let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5, physics: 'spring' };
+  /** 右键「新建箭头」用的默认值（来自「默认箭头」这组设置） */
+  let arrowDefaults = {
+    style: 'line',
+    color: '#d24b4b',
+    accent: '#4a8ad2',
+    width: 8,
+    head: 'triangleFill',
+    tail: 'chevron',
+  };
+  /** 绳头/绳尾可用的箭头形状（与 format.ts 的白名单保持一致） */
+  const ROPE_ENDS = ['none', 'chevron', 'chevronIn', 'triangle', 'triangleFill', 'diamond', 'diamondFill'];
   /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
   let braidSettings = { curve: 'catenary', sag: 45, rough: 35 };
   /** 条带的形状与光泽（来自「条带」这组设置） */
@@ -1961,7 +1972,30 @@
     const width = Math.max(1, Number(rope.width) || 5);
     const parts = [];
     const center = centerOverride ?? ropeCurve(from, to, curveConfigFor(rope.style));
-    const centerPath = polylinePath(center);
+
+    /*
+     * 端头箭头：先按箭头长度把线身裁短一截，箭头画在端点上，
+     * 这样线头不会从空心箭头里穿出来。
+     */
+    const headType = ROPE_ENDS.includes(rope.head) ? rope.head : 'none';
+    const tailType = ROPE_ENDS.includes(rope.tail) ? rope.tail : 'none';
+    const arrowSize = arrowLength(width);
+    const body = trimCenter(
+      center,
+      headType === 'none' ? 0 : arrowSize * 0.85,
+      tailType === 'none' ? 0 : arrowSize * 0.85,
+    );
+    const finish = (styleParts) => {
+      const all = parts.concat(styleParts);
+      if (headType !== 'none') {
+        all.push(...arrowParts(rope, center, width, headType, true));
+      }
+      if (tailType !== 'none') {
+        all.push(...arrowParts(rope, center, width, tailType, false));
+      }
+      return all;
+    };
+    const centerPath = polylinePath(body);
 
     // 影子：同一根线偏移一点、画得粗一点。锁链的环之间有缝，垫一条实线会露出来
     const shadowOn = curveConfigFor(rope.style).shadow !== false;
@@ -1992,31 +2026,31 @@
     );
 
     if (rope.style === 'chain') {
-      return parts.concat(chainParts(rope, center, width, shadowOn));
+      return finish(chainParts(rope, body, width, shadowOn));
     }
 
     if (rope.style === 'ribbon') {
-      return parts.concat(ribbonParts(rope, center, width));
+      return finish(ribbonParts(rope, body, width));
     }
 
     if (rope.style === 'cable') {
-      return parts.concat(cableParts(rope, center, width));
+      return finish(cableParts(rope, body, width));
     }
 
     if (rope.style === 'twisted') {
-      return parts.concat(twistedParts(rope, center, width));
+      return finish(twistedParts(rope, body, width));
     }
 
     if (rope.style === 'tape') {
-      return parts.concat(tapeParts(rope, center, width));
+      return finish(tapeParts(rope, body, width));
     }
 
     if (rope.style.startsWith('duo') || rope.style === 'line' || rope.style === 'dash' || rope.style === 'double') {
-      return parts.concat(simpleLineParts(rope, center, width));
+      return finish(simpleLineParts(rope, body, width));
     }
 
     // 编织麻绳：之字形折线，奇偶段交替用主色 / 辅色
-    const verts = ropeZigzag(center, width);
+    const verts = ropeZigzag(body, width);
     const even = [];
     const odd = [];
     for (let i = 0; i < verts.length - 1; i += 1) {
@@ -2098,7 +2132,7 @@
       }),
     );
 
-    return parts;
+    return finish([]);
   }
 
   /** 两个颜色按比例混合（用于条带的明暗分段） */
@@ -2643,6 +2677,113 @@
       }
     }
     return parts;
+  }
+
+  /** 箭头长度：跟随绳子粗细，细绳也不会缩成一粒 */
+  function arrowLength(width) {
+    return Math.max(width * 2.4, width + 10);
+  }
+
+  /** 按长度裁掉折线两端（0 表示不裁），用于给箭头让位 */
+  function trimCenter(center, headLength, tailLength) {
+    const trim = (points, length, fromStart) => {
+      let remaining = length;
+      const out = points.slice();
+      while (remaining > 0.01 && out.length > 2) {
+        const a = fromStart ? out[0] : out[out.length - 1];
+        const b = fromStart ? out[1] : out[out.length - 2];
+        const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        if (remaining >= d) {
+          remaining -= d;
+          if (fromStart) {
+            out.shift();
+          } else {
+            out.pop();
+          }
+        } else {
+          const t = remaining / d;
+          const point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          if (fromStart) {
+            out[0] = point;
+          } else {
+            out[out.length - 1] = point;
+          }
+          remaining = 0;
+        }
+      }
+      return out;
+    };
+
+    let points = center;
+    if (headLength > 0) {
+      points = trim(points, headLength, true);
+    }
+    if (tailLength > 0) {
+      points = trim(points, tailLength, false);
+    }
+    return points;
+  }
+
+  /**
+   * 绳子端头的箭头：尖端点落在锚点上，形状朝绳内展开。
+   * chevron 系列是描边的折线，其余是闭合多边形（空心/实心）。
+   */
+  function arrowParts(rope, center, width, type, atStart) {
+    if (center.length < 2) {
+      return [];
+    }
+
+    const tip = atStart ? center[0] : center[center.length - 1];
+    const before = atStart ? center[1] : center[center.length - 2];
+    const dx = tip.x - before.x;
+    const dy = tip.y - before.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const dir = { x: dx / len, y: dy / len };
+    const normal = { x: -dir.y, y: dir.x };
+
+    const size = arrowLength(width);
+    // 半宽至少是绳子的半粗，箭头不会比绳子还窄
+    const half = Math.max(size * 0.5, width * 0.95);
+    // 折线箭头的笔画也不比绳子细
+    const strokeWidth = Math.max(1.5, width);
+
+    const at = (along, across) => ({
+      x: tip.x - dir.x * along + normal.x * across,
+      y: tip.y - dir.y * along + normal.y * across,
+    });
+
+    if (type === 'chevron' || type === 'chevronIn') {
+      const points =
+        type === 'chevron'
+          ? [at(size, half), at(0, 0), at(size, -half)]
+          : [at(0, half), at(size, 0), at(0, -half)];
+      return [
+        svgNode('path', {
+          d: points.map((point) => `${num(point.x)} ${num(point.y)}`).join('L').replace(/^/, 'M'),
+          fill: 'none',
+          stroke: rope.color,
+          'stroke-width': strokeWidth,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }),
+      ];
+    }
+
+    const filled = type === 'triangleFill' || type === 'diamondFill';
+    const points =
+      type === 'triangle' || type === 'triangleFill'
+        ? [at(0, 0), at(size, half), at(size, -half)]
+        : [at(0, 0), at(size * 0.5, half * 0.9), at(size, 0), at(size * 0.5, -half * 0.9)];
+
+    return [
+      svgNode('path', {
+        d: `M${points.map((point) => `${num(point.x)} ${num(point.y)}`).join('L')}Z`,
+        fill: filled ? rope.color : 'none',
+        stroke: filled ? 'none' : rope.color,
+        'stroke-width': filled ? 0 : Math.max(1.2, width * 0.7),
+        'stroke-linejoin': 'round',
+      }),
+    ];
   }
 
   function chainParts(rope, center, width, shadowOn) {
@@ -3597,6 +3738,16 @@
         accent: payload.rope.accent ?? ropeDefaults.accent,
         width: payload.rope.width ?? ropeDefaults.width,
         physics: payload.rope.physics ?? ropeDefaults.physics,
+      };
+    }
+    if (payload.arrow) {
+      arrowDefaults = {
+        style: typeof payload.arrow.style === 'string' ? payload.arrow.style : arrowDefaults.style,
+        color: typeof payload.arrow.color === 'string' ? payload.arrow.color : arrowDefaults.color,
+        accent: typeof payload.arrow.accent === 'string' ? payload.arrow.accent : arrowDefaults.accent,
+        width: Number.isFinite(payload.arrow.width) ? payload.arrow.width : arrowDefaults.width,
+        head: typeof payload.arrow.head === 'string' ? payload.arrow.head : arrowDefaults.head,
+        tail: typeof payload.arrow.tail === 'string' ? payload.arrow.tail : arrowDefaults.tail,
       };
     }
     if (payload.braid) {
@@ -4976,6 +5127,35 @@
   }
 
   /** 在点击的位置新建一张空便签，创建后自动打开编辑弹窗 */
+  /** 新建箭头：两个图钉 + 一条带端头的绳子，一次写进文件 */
+  function createArrowAt(world) {
+    const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
+    const makeId = (prefix) =>
+      cryptoApi && typeof cryptoApi.randomUUID === 'function'
+        ? cryptoApi.randomUUID()
+        : `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const pins = [
+      { id: makeId('pin'), x: world.x, y: world.y },
+      { id: makeId('pin'), x: world.x + 160, y: world.y + 40 },
+    ];
+
+    pendingSelectId = null;
+    vscode.postMessage({
+      type: 'addArrow',
+      pins,
+      rope: {
+        id: makeId('rope'),
+        style: arrowDefaults.style,
+        color: arrowDefaults.color,
+        accent: arrowDefaults.accent,
+        width: arrowDefaults.width,
+        head: arrowDefaults.head,
+        tail: arrowDefaults.tail,
+      },
+    });
+  }
+
   function createNoteAt(world, kind) {
     const cryptoApi = typeof crypto !== 'undefined' ? crypto : undefined;
     const id =
@@ -5038,7 +5218,10 @@
         selectOnly(id);
       }
 
-      const items = [{ label: '删除', run: () => removeItems([id]) }];
+      const items = [
+        { label: '编辑', run: () => openRopeDialog(id) },
+        { label: '删除', run: () => removeItems([id]) },
+      ];
       if (selectedIds.size > 1) {
         items.push({
           label: `全部删除（${selectedIds.size} 项）`,
@@ -5108,6 +5291,7 @@
         ],
       },
       { label: '新建图钉', run: () => createPinAt(world) },
+      { label: '新建箭头', run: () => createArrowAt(world) },
       { label: '新建绳子', run: () => enterRopeMode() },
     ]);
   });

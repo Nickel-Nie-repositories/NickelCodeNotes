@@ -1443,6 +1443,111 @@
           "scope": "application",
           "description": "0 = 一段段矩形拼接；越大每段越像朝前倾斜的平行四边形。"
         },
+        "nickelCodeNotes.arrow.style": {
+          "type": "string",
+          "default": "line",
+          "scope": "application",
+          "enum": [
+            "braid",
+            "ribbon",
+            "chain",
+            "cable",
+            "twisted",
+            "tape",
+            "line",
+            "dash",
+            "double",
+            "duoLine",
+            "duoDash",
+            "duoDouble",
+            "duoDoubleDash"
+          ],
+          "enumDescriptions": [
+            "两色斜纹交替，像麻绳",
+            "一条实心带子，边缘有明暗",
+            "一节一节的链环",
+            "光滑圆柱，辅色在表面走一条线",
+            "半透明外壳里两股线缠绕",
+            "金属光泽的宽条，辅色带缠绕",
+            "纯主色的一条实线",
+            "纯主色，按疏密断开",
+            "两条平行的主色线",
+            "主色与辅色一段一段交替",
+            "交替配色，每段再断开",
+            "两条平行的双色线",
+            "两条平行的双色虚线"
+          ],
+          "description": "右键「新建箭头」时用的绳子样式。"
+        },
+        "nickelCodeNotes.arrow.color": {
+          "type": "string",
+          "default": "#d24b4b",
+          "scope": "application",
+          "description": "箭头绳子的主色。"
+        },
+        "nickelCodeNotes.arrow.accent": {
+          "type": "string",
+          "default": "#4a8ad2",
+          "scope": "application",
+          "description": "箭头绳子的辅色。"
+        },
+        "nickelCodeNotes.arrow.width": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 20,
+          "multipleOf": 1,
+          "default": 8,
+          "scope": "application",
+          "description": "箭头绳子的粗细。"
+        },
+        "nickelCodeNotes.arrow.head": {
+          "type": "string",
+          "default": "triangleFill",
+          "scope": "application",
+          "enum": [
+            "none",
+            "chevron",
+            "chevronIn",
+            "triangle",
+            "triangleFill",
+            "diamond",
+            "diamondFill"
+          ],
+          "enumDescriptions": [
+            "不加箭头",
+            "两段折线",
+            "两段折线，顶点朝内",
+            "只描边的三角",
+            "填主色的三角",
+            "只描边的菱形",
+            "填主色的菱形"
+          ],
+          "description": "箭头起点那一端的形状。"
+        },
+        "nickelCodeNotes.arrow.tail": {
+          "type": "string",
+          "default": "chevron",
+          "scope": "application",
+          "enum": [
+            "none",
+            "chevron",
+            "chevronIn",
+            "triangle",
+            "triangleFill",
+            "diamond",
+            "diamondFill"
+          ],
+          "enumDescriptions": [
+            "不加箭头",
+            "两段折线",
+            "两段折线，顶点朝内",
+            "只描边的三角",
+            "填主色的三角",
+            "只描边的菱形",
+            "填主色的菱形"
+          ],
+          "description": "箭头终点那一端的形状。"
+        },
         "nickelCodeNotes.tag.length": {
           "type": "number",
           "minimum": 40,

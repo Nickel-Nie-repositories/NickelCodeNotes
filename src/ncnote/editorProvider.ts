@@ -8,8 +8,13 @@ import {
   titleStyle,
 } from './appearance';
 import {
+  DEFAULT_ROPE_ACCENT,
+  DEFAULT_ROPE_COLOR,
+  DEFAULT_ROPE_STYLE,
+  DEFAULT_ROPE_WIDTH,
   MAX_ROPE_WIDTH,
   MIN_ROPE_WIDTH,
+  ROPE_END_LABELS,
   ROPE_ENDS,
   ROPE_STYLES,
   parseBoard,
@@ -106,8 +111,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
-      <div id="ropes-layer"></div>
       <div id="notes-layer"></div>
+      <div id="ropes-layer"></div>
       <div id="pins-layer"></div>
     </div>
     <div id="rope-hint" class="rope-hint" hidden></div>
@@ -226,14 +231,14 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       <label class="dialog__field">
         <span class="dialog__label">绳头</span>
         <select id="rope-dialog-head" class="dialog__input">
-          <option value="none">无</option>
+          ${ropeEndOptions()}
         </select>
       </label>
 
       <label class="dialog__field">
         <span class="dialog__label">绳尾</span>
         <select id="rope-dialog-tail" class="dialog__input">
-          <option value="none">无</option>
+          ${ropeEndOptions()}
         </select>
       </label>
 
@@ -296,6 +301,14 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             accent: appearance.ropeAccent,
             width: appearance.ropeWidth,
             physics: appearance.ropePhysics,
+          },
+          arrow: {
+            style: appearance.arrowStyle,
+            color: appearance.arrowColor,
+            accent: appearance.arrowAccent,
+            width: appearance.arrowWidth,
+            head: appearance.arrowHead,
+            tail: appearance.arrowTail,
           },
           braid: {
             curve: appearance.ropeCurve,
@@ -375,6 +388,14 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             accent: appearance.ropeAccent,
             width: appearance.ropeWidth,
             physics: appearance.ropePhysics,
+          },
+          arrow: {
+            style: appearance.arrowStyle,
+            color: appearance.arrowColor,
+            accent: appearance.arrowAccent,
+            width: appearance.arrowWidth,
+            head: appearance.arrowHead,
+            tail: appearance.arrowTail,
           },
           braid: {
             curve: appearance.ropeCurve,
@@ -525,6 +546,12 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 标题栏右键：跳到 VS Code 里本扩展的设置页
         if (message?.type === 'openSettings') {
           void openSettings(this.context.extension.id);
+          return;
+        }
+
+        // 新建箭头：两根图钉 + 一条带端头的绳子
+        if (message?.type === 'addArrow') {
+          void addArrow(document, message);
           return;
         }
 
@@ -789,6 +816,79 @@ async function setTag(
   );
 }
 
+/** 新建箭头：一次写入两根图钉和它们之间的绳子，保证原子性 */
+async function addArrow(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
+  const pins = message.pins;
+  const rope = message.rope;
+  if (!Array.isArray(pins) || pins.length !== 2 || !rope || typeof rope !== 'object') {
+    return;
+  }
+
+  const parsedPins: Array<{ id: string; x: number; y: number }> = [];
+  for (const pin of pins) {
+    if (!pin || typeof pin !== 'object') {
+      return;
+    }
+    const record = pin as { id?: unknown; x?: unknown; y?: unknown };
+    if (typeof record.id !== 'string' || typeof record.x !== 'number' || typeof record.y !== 'number') {
+      return;
+    }
+    parsedPins.push({ id: record.id, x: record.x, y: record.y });
+  }
+
+  const spec = rope as Record<string, unknown>;
+  if (typeof spec.id !== 'string' || !spec.id) {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const notes = Array.isArray(record.notes) ? record.notes : [];
+  const existingPins = Array.isArray(record.pins) ? record.pins : [];
+  const existingRopes = Array.isArray(record.ropes) ? record.ropes : [];
+
+  const hex = /^#[0-9a-f]{6}$/i;
+  const style = typeof spec.style === 'string' && ROPE_STYLES.includes(spec.style as RopeStyle)
+    ? (spec.style as RopeStyle)
+    : DEFAULT_ROPE_STYLE;
+  const end = (value: unknown): RopeEnd =>
+    typeof value === 'string' && ROPE_ENDS.includes(value as RopeEnd) ? (value as RopeEnd) : 'none';
+  const width = Math.round(
+    Math.min(MAX_ROPE_WIDTH, Math.max(MIN_ROPE_WIDTH, typeof spec.width === 'number' ? spec.width : DEFAULT_ROPE_WIDTH)),
+  );
+
+  record.notes = notes;
+  record.pins = [
+    ...existingPins,
+    ...parsedPins.map((pin) => ({ id: pin.id, x: round1(pin.x), y: round1(pin.y) })),
+  ];
+  record.ropes = [
+    ...existingRopes,
+    {
+      id: spec.id,
+      from: { kind: 'pin', id: parsedPins[0].id },
+      to: { kind: 'pin', id: parsedPins[1].id },
+      style,
+      color: typeof spec.color === 'string' && hex.test(spec.color) ? spec.color.toLowerCase() : DEFAULT_ROPE_COLOR,
+      accent: typeof spec.accent === 'string' && hex.test(spec.accent) ? spec.accent.toLowerCase() : DEFAULT_ROPE_ACCENT,
+      width,
+      head: end(spec.head),
+      tail: end(spec.tail),
+    },
+  ];
+
+  await replaceRaw(document, record);
+}
+
 /** 编辑一条绳子：只允许白名单里的样式与合法颜色 */
 async function setRope(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
   const id = message.id;
@@ -862,6 +962,13 @@ async function setRope(document: vscode.TextDocument, message: Record<string, un
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑绳子',
   );
+}
+
+/** 绳头/绳尾下拉的选项 */
+function ropeEndOptions(): string {
+  return ROPE_ENDS.map(
+    (value) => `          <option value="${value}">${ROPE_END_LABELS[value]}</option>`,
+  ).join('\n');
 }
 
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */

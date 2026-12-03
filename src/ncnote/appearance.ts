@@ -99,6 +99,12 @@ export type AppearanceKey =
   | 'duoSag'
   | 'duoPeriod'
   | 'duoSlant'
+  | 'arrowStyle'
+  | 'arrowColor'
+  | 'arrowAccent'
+  | 'arrowWidth'
+  | 'arrowHead'
+  | 'arrowTail'
   | 'tagLength'
   | 'tagThickness'
   | 'tagGap'
@@ -186,9 +192,19 @@ const PIN_OPTIONS: AppearanceOption[] = [
   { value: 'ring', label: '活页环', hint: '金属圆环，环孔透过纸面看到背景' },
 ];
 
+/** 绳子端头可选的形状（与 format.ts 的 ROPE_ENDS 对应） */
+const ROPE_END_OPTIONS: AppearanceOption[] = [
+  { value: 'none', label: '无', hint: '不加箭头' },
+  { value: 'chevron', label: '普通箭头', hint: '两段折线' },
+  { value: 'chevronIn', label: '倒普通箭头', hint: '两段折线，顶点朝内' },
+  { value: 'triangle', label: '空心三角', hint: '只描边的三角' },
+  { value: 'triangleFill', label: '实心三角', hint: '填主色的三角' },
+  { value: 'diamond', label: '空心菱形', hint: '只描边的菱形' },
+  { value: 'diamondFill', label: '实心菱形', hint: '填主色的菱形' },
+];
+
 /** 纸的类型：所有便签都可以从这几种里挑 */
-const PAPER_OPTIONS: AppearanceOption[] = [
-  { value: 'note', label: '便签', hint: '现在的样子，一张方形便条' },
+const PAPER_OPTIONS: AppearanceOption[] = [  { value: 'note', label: '便签', hint: '现在的样子，一张方形便条' },
   { value: 'photo', label: '相纸', hint: '直角留白边框，标题在左上、说明在右下' },
   { value: 'plastic', label: '塑料卡', hint: '半透明塑料片，带高光和圆角' },
   { value: 'binder', label: '活页纸', hint: '左边一列打穿的孔 + 撕缝，内容有横线' },
@@ -1114,6 +1130,84 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     step: 5,
     unit: '%',
     default: 0,
+  },
+  {
+    kind: 'select',
+    section: '默认箭头',
+    key: 'arrowStyle',
+    prefix: 'arrow',
+    config: 'arrow.style',
+    title: '绳子种类',
+    description: '右键「新建箭头」时用的绳子样式。',
+    default: 'line',
+    options: [
+      { value: 'braid', label: '编织麻绳', hint: '两色斜纹交替，像麻绳' },
+      { value: 'ribbon', label: '条带', hint: '一条实心带子，边缘有明暗' },
+      { value: 'chain', label: '锁链', hint: '一节一节的链环' },
+      { value: 'cable', label: '线缆', hint: '光滑圆柱，辅色在表面走一条线' },
+      { value: 'twisted', label: '双绞线', hint: '半透明外壳里两股线缠绕' },
+      { value: 'tape', label: '彩带', hint: '金属光泽的宽条，辅色带缠绕' },
+      { value: 'line', label: '线（实线）', hint: '纯主色的一条实线' },
+      { value: 'dash', label: '线（虚线）', hint: '纯主色，按疏密断开' },
+      { value: 'double', label: '线（双线）', hint: '两条平行的主色线' },
+      { value: 'duoLine', label: '线（双色实线）', hint: '主色与辅色一段一段交替' },
+      { value: 'duoDash', label: '线（双色虚线）', hint: '交替配色，每段再断开' },
+      { value: 'duoDouble', label: '线（双色双实线）', hint: '两条平行的双色线' },
+      { value: 'duoDoubleDash', label: '线（双色双虚线）', hint: '两条平行的双色虚线' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '默认箭头',
+    key: 'arrowColor',
+    config: 'arrow.color',
+    title: '主色',
+    description: '箭头绳子的主色。',
+    default: '#d24b4b',
+  },
+  {
+    kind: 'color',
+    section: '默认箭头',
+    key: 'arrowAccent',
+    config: 'arrow.accent',
+    title: '辅色',
+    description: '箭头绳子的辅色。',
+    default: '#4a8ad2',
+  },
+  {
+    kind: 'range',
+    section: '默认箭头',
+    key: 'arrowWidth',
+    config: 'arrow.width',
+    title: '粗细',
+    description: '箭头绳子的粗细。',
+    min: 1,
+    max: 40,
+    step: 1,
+    unit: 'px',
+    default: 8,
+  },
+  {
+    kind: 'select',
+    section: '默认箭头',
+    key: 'arrowHead',
+    prefix: 'arrow-head',
+    config: 'arrow.head',
+    title: '绳头',
+    description: '箭头起点那一端的形状。',
+    default: 'triangleFill',
+    options: ROPE_END_OPTIONS,
+  },
+  {
+    kind: 'select',
+    section: '默认箭头',
+    key: 'arrowTail',
+    prefix: 'arrow-tail',
+    config: 'arrow.tail',
+    title: '绳尾',
+    description: '箭头终点那一端的形状。',
+    default: 'chevron',
+    options: ROPE_END_OPTIONS,
   },
   {
     kind: 'range',

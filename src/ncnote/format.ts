@@ -113,10 +113,36 @@ export interface RopeAnchor {
   id: string;
 }
 
-/** 绳子端点的样子：目前只有「无」，预留给以后的箭头 */
-export type RopeEnd = 'none';
+/** 绳子端点的样子：无，或几种箭头 */
+export type RopeEnd =
+  | 'none'
+  | 'chevron'
+  | 'chevronIn'
+  | 'triangle'
+  | 'triangleFill'
+  | 'diamond'
+  | 'diamondFill';
 
-export const ROPE_ENDS: readonly RopeEnd[] = ['none'];
+export const ROPE_ENDS: readonly RopeEnd[] = [
+  'none',
+  'chevron',
+  'chevronIn',
+  'triangle',
+  'triangleFill',
+  'diamond',
+  'diamondFill',
+];
+
+/** 端头样式的显示名，编辑窗口用 */
+export const ROPE_END_LABELS: Readonly<Record<RopeEnd, string>> = {
+  none: '无',
+  chevron: '普通箭头',
+  chevronIn: '倒普通箭头',
+  triangle: '空心三角',
+  triangleFill: '实心三角',
+  diamond: '空心菱形',
+  diamondFill: '实心菱形',
+};
 
 export interface BoardRope {
   id: string;
