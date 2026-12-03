@@ -678,9 +678,6 @@ body {
 
 /* 占位节点：MathJax 就绪前先显示源码，就绪后换成 SVG */
 .note__text .md-math {
-  display: inline-block;
-  max-width: 100%;
-  vertical-align: -0.12em;
   font-family: var(--note-font-mono);
   font-size: 0.92em;
   opacity: 0.85;
@@ -692,11 +689,19 @@ body {
   opacity: 1;
 }
 
+/* 行内公式不要包成 inline-block：MathJax 自己会给 svg 写 vertical-align，
+   多一层行内块会再叠一个基线偏移 */
+.note__text .md-math:not(.md-math--block) {
+  display: inline;
+}
+
 .note__text .md-math--block {
   display: block;
-  margin: 0.4em 0;
+  margin: 0.45em 0;
+  /* 只允许横向滚动；纵向留一点 padding，避免根号的上横线被裁 */
   overflow-x: auto;
   overflow-y: hidden;
+  padding: 0.3em 0 0.1em;
 }
 
 /* MathJax 包在占位节点里的容器 */
@@ -705,14 +710,18 @@ body {
   color: inherit;
 }
 
-.note__text .md-math svg {
-  max-width: 100%;
-  height: auto;
+/* 兜底：万一 MathJax 还是塞了给读屏器的 MathML，别让它显示成第二份公式 */
+.note__text .md-math mjx-assistive-mml,
+.note__text .md-math math {
+  display: none !important;
 }
 
-/* 表格单元格里的公式跟着单元格缩小 */
-.note__text .md-cell .md-math svg {
-  max-width: 100%;
+/*
+ * 不要给 svg 设 max-width / height：那会把 MathJax 算好的尺寸改掉，
+ * 而 svg 里的坐标是按它自己的 viewBox 定的，改尺寸就会出现笔画错位。
+ */
+.note__text .md-math svg {
+  overflow: visible;
 }
 
 .note__text .md-table {

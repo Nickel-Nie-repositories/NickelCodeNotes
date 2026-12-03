@@ -12,12 +12,20 @@ export const BOARD_VIEW_TYPE = 'nickelCodeNotes.board';
 /**
  * 传给 MathJax 的配置：不自动排版（我们只在渲染便签时显式调 tex2svg），
  * 行内 `$...$`、块级 `$$...$$`，输出 SVG（矢量，缩放不糊，不需要字体文件）。
+ *
+ * fontCache 用 'none'：每个公式的 SVG 自带全部路径，不使用 <use> 引用。
+ * 画板本身有 transform 缩放，而 <use> 引用外部字体缓存时，
+ * 在缩放过的容器里会出现部分笔画错位（表现为根号的长横线飞到顶上）。
+ *
+ * enableAssistiveMml 关掉：MathJax 会额外塞一份 <math> 给读屏器，
+ * 它是靠注入的样式表才藏起来的；样式没生效时就会看到「同一个公式两种字体」
+ * （一份 SVG、一份 MathML）。画板里的公式用 aria-label 兜底就够了。
  */
 const MATHJAX_CONFIG = `
 window.MathJax = {
   tex: { inlineMath: [['$', '$']], displayMath: [['$$', '$$']], processEscapes: true },
-  svg: { fontCache: 'global' },
-  options: { enableMenu: false },
+  svg: { fontCache: 'none' },
+  options: { enableMenu: false, enableAssistiveMml: false },
   startup: { typeset: false },
 };`;
 

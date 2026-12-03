@@ -96,6 +96,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 新增第四种便签 **待办便签**（`kind: "todo"`）：渲染、编辑、拖拽、任务框等行为与普通便签完全一致，只是单独占一组外观设置（`todo.paper|pin|pos|shadow|rotation|fold|press|fontScheme`），因此可以单独选纸张。右键「新建便签」改成带 `›` 的子菜单：普通便签 / 待办便签 / 表格便签 / 图片便签，靠近右边缘时子菜单自动向左展开。
 - 修复子菜单收回：父项与子菜单之间原本有 4px 空隙，鼠标跨过去时 `:hover` 断掉导致子菜单关闭。现在改为贴边定位 + 6px 视觉间隙，并用子菜单的透明 `::before` 桥盖住这段空隙（左右翻都有镜像）。
 - 新增行内/块级数学公式：`$...$` 与 `$$ ... $$`，用 MathJax 3 渲染成 SVG（`media/mathjax/tex-svg.js` 随扩展打包，不联网、不需要字体文件）。实现上是「占位 → 升级」两段式，按源码缓存渲染结果；`$5` 这类金额不误判，`\$` 转义，行内代码里的 `$` 不解析，表格单元格里的 `|` 在公式内不切分。同时把 `style-src` 加上 `'unsafe-inline'`（MathJax 自己会插一条样式表）。输入语法做了归一化器这一层，留好接 UnicodeMath 的位置。
+- 修复根号横线错位：MathJax 默认的 `fontCache: 'global'` 会让每个公式用 `<use>` 引用页面级字体缓存，在画板这种 `transform: scale()` 过的容器里引用会错位（表现为根号的长横线飞到顶上）。改为 `fontCache: 'none'`，每个 SVG 自带全部路径；同时去掉 svg 上的 `max-width: 100%; height: auto`（改尺寸会让 SVG 内部坐标与外部盒子不一致），行内公式也不再包成 `inline-block`。
+- 修复同一公式显示两份：MathJax 默认 `enableAssistiveMml: true`，会额外塞一份 `<math>` 给读屏器，靠它注入的样式表隐藏；样式没生效时就会看到 SVG 与 MathML 各一份（字体还不同）。现在配置里关掉 `enableAssistiveMml`，CSS 也加了 `mjx-assistive-mml { display: none !important }` 兜底。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。
