@@ -562,6 +562,16 @@ body {
   );
 }
 
+/*
+ * clip-path 会把 ::before 上的投影一起裁掉，表现出来就是阴影忽有忽无。
+ * 卷起期间直接关掉纸面投影，改由卷起层自己的 box-shadow 提供，
+ * 这样阴影跟着卷曲的轮廓走，也不会闪。
+ * 选择器多加一个 .note 是为了压过后面的 .note.is-swaying::before。
+ */
+.note.note.is-billowing::before {
+  box-shadow: none;
+}
+
 /* 动效「中」：拖动中的投影更重，偏移与深浅由页面按速度写入变量 */
 .note.is-swaying::before {
   box-shadow:

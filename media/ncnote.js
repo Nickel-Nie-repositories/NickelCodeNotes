@@ -287,6 +287,7 @@
     table: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
     photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
     todo: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
+    annotation: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', press: 'on', font: 'board' },
   };
 
   /** 附属标签的尺寸（来自「标签」这组设置） */
@@ -1151,7 +1152,15 @@
       const isTable = note.kind === 'table';
       const isPhoto = note.kind === 'photo';
       const kindStyle = noteStyles[
-        note.kind === 'table' ? 'table' : note.kind === 'photo' ? 'photo' : note.kind === 'todo' ? 'todo' : 'text'
+        note.kind === 'table'
+          ? 'table'
+          : note.kind === 'photo'
+            ? 'photo'
+            : note.kind === 'todo'
+              ? 'todo'
+              : note.kind === 'annotation'
+                ? 'annotation'
+                : 'text'
       ];
       const el = document.createElement('div');
       el.className =
@@ -2819,7 +2828,7 @@
 
     // 每种便签各自的外观：整份替换（字段少一个就退回默认值）
     if (payload.styles && typeof payload.styles === 'object') {
-      for (const kind of ['text', 'table', 'photo', 'todo']) {
+      for (const kind of ['text', 'table', 'photo', 'todo', 'annotation']) {
         const source = payload.styles[kind];
         if (source && typeof source === 'object') {
           const next = { ...noteStyles[kind] };
@@ -3128,7 +3137,9 @@
       const cut = Math.max(0, Math.min(42, speed * 1.4));
       const skew = Math.max(-14, Math.min(14, (drag.vx ?? 0) * 0.5));
 
-      if (cut > 1.5) {
+      // 迟滞：起卷阈值 1.5px，收卷阈值 0.5px，避免在临界值附近来回闪
+      const threshold = billowEl.classList.contains('is-billowing') ? 0.5 : 1.5;
+      if (cut > threshold) {
         billowEl.classList.add('is-billowing');
         billowEl.style.setProperty('--billow-cut', `${cut.toFixed(1)}px`);
         billowEl.style.setProperty('--billow-skew', `${skew.toFixed(1)}deg`);
@@ -4266,6 +4277,7 @@
         children: [
           { label: '普通便签', run: () => createNoteAt(world, 'text') },
           { label: '待办便签', run: () => createNoteAt(world, 'todo') },
+          { label: '注释便签', run: () => createNoteAt(world, 'annotation') },
           { label: '表格便签', run: () => createNoteAt(world, 'table') },
           { label: '图片便签', run: () => createNoteAt(world, 'photo') },
         ],
@@ -4457,7 +4469,8 @@
           swayEl.classList.add('is-swaying');
 
           // 高档：再挂上四角弯曲
-          if (motionLevel === 'high') {
+          // 高档与极高都有「四角弹簧 + 法向倾斜」，极高再多一层纸面卷起
+          if (motionLevel === 'high' || motionLevel === 'extreme') {
             const noteHeight = Number(swayEl.offsetHeight) || 160;
             drag.bend = {
               w: noteWidth,

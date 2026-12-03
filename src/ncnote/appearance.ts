@@ -6,7 +6,7 @@ export type AppearanceKey =
   | 'noteShadow'
   | 'noteRotate'
   | 'notePress'
-  | 'noteFontScheme'
+  | 'noteFont'
   | 'noteTableMaxW'
   | 'noteTableMaxH'
   | 'notePhotoMaxW'
@@ -31,6 +31,13 @@ export type AppearanceKey =
   | 'todoRotate'
   | 'todoPress'
   | 'todoFont'
+  | 'annotationPaper'
+  | 'annotationPin'
+  | 'annotationPos'
+  | 'annotationShadow'
+  | 'annotationRotate'
+  | 'annotationPress'
+  | 'annotationFont'
   | 'motionLevel'
   | 'photoPaper'
   | 'photoPin'
@@ -242,7 +249,7 @@ const KIND_DECORATIONS: Array<{
 /** 一种便签的控件：纸张 + 图钉 + 上面那六项公共外观 */
 function kindControls(
   section: string,
-  keyPrefix: 'note' | 'table' | 'photo' | 'todo',
+  keyPrefix: 'note' | 'table' | 'photo' | 'todo' | 'annotation',
   configPrefix: string,
   paperDefault: string,
   pinDefault: string,
@@ -358,6 +365,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     default: 420,
   },
   ...kindControls('待办便签', 'todo', 'todo', 'note', 'pin'),
+  ...kindControls('注释便签', 'annotation', 'annotation', 'note', 'pin'),
   {
     kind: 'select',
     section: '便签动效',
@@ -974,7 +982,7 @@ export interface NoteStyle {
 
 /** 每种便签各自的外观，页面按 kind 取用 */
 export function noteStyles(appearance: Appearance): Record<
-  'text' | 'table' | 'photo' | 'todo',
+  'text' | 'table' | 'photo' | 'todo' | 'annotation',
   NoteStyle
 > {
   const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, press: string, font: string): NoteStyle => ({
@@ -995,7 +1003,7 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.noteShadow),
       String(appearance.noteRotate),
       String(appearance.notePress),
-      String(appearance.noteFontScheme),
+      String(appearance.noteFont),
     ),
     table: of(
       String(appearance.tablePaper),
@@ -1024,6 +1032,15 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.todoRotate),
       String(appearance.todoPress),
       String(appearance.todoFont),
+    ),
+    annotation: of(
+      String(appearance.annotationPaper),
+      String(appearance.annotationPin),
+      String(appearance.annotationPos),
+      String(appearance.annotationShadow),
+      String(appearance.annotationRotate),
+      String(appearance.annotationPress),
+      String(appearance.annotationFont),
     ),
   };
 }
@@ -1085,7 +1102,7 @@ export function noteVars(appearance: Appearance): Record<string, string> {
   }
 
   // 字体方案 → 两个变量：正文字体与等宽字体（代码、表格数字）
-  const scheme = String(appearance.noteFontScheme ?? 'board');
+  const scheme = String(appearance.noteFont ?? 'board');
   const stack = FONT_STACKS[scheme] ?? FONT_STACKS.board;
 
   vars['--note-font-body'] = stack.body;

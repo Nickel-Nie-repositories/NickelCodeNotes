@@ -849,7 +849,8 @@ async function addNote(
   const isTable = kind === 'table';
   const isPhoto = kind === 'photo';
   const isTodo = kind === 'todo';
-  // 待办便签和普通便签同构，只是换 kind，好让它单独取纸张/图钉
+  const isAnnotation = kind === 'annotation';
+  // 待办 / 注释便签和普通便签同构，只是换 kind，好让它们单独取纸张/图钉
   const template = isTable
     ? '| 列 1 | 列 2 |\n| --- | --- |\n|  |  |\n'
     : isTodo
@@ -866,6 +867,7 @@ async function addNote(
     ...(isTable ? { kind: 'table' } : {}),
     ...(isPhoto ? { kind: 'photo' } : {}),
     ...(isTodo ? { kind: 'todo' } : {}),
+    ...(isAnnotation ? { kind: 'annotation' } : {}),
   });
   await replaceRaw(document, record);
 }

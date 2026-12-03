@@ -42,8 +42,8 @@
     },
     {
       "id": "0fad3003-aded-4d3f-8ed0-e417848499ef",
-      "x": 268.9,
-      "y": 264.2,
+      "x": 317.7,
+      "y": 253.8,
       "w": 240,
       "color": "purple",
       "text": "camera 记录视角：\nx / y 是视野左上角，\nzoom 是缩放倍率。"
@@ -207,6 +207,16 @@
       "w": 220,
       "color": "yellow",
       "text": ">这是一条引用文字"
+    },
+    {
+      "id": "d50d1c96-dc24-41c5-9db9-382c829debf4",
+      "x": -93.3,
+      "y": -148.7,
+      "w": 220,
+      "color": "yellow",
+      "text": "*这是一张注释便签*",
+      "kind": "annotation",
+      "tint": "#ffffff"
     }
   ],
   "pins": [

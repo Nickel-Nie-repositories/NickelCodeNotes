@@ -81,6 +81,13 @@ suite('外观设置', () => {
         'todoRotate',
         'todoPress',
         'todoFont',
+        'annotationPaper',
+        'annotationPin',
+        'annotationPos',
+        'annotationShadow',
+        'annotationRotate',
+        'annotationPress',
+        'annotationFont',
         'motionLevel',
         'bgColor',
         'bgTexture',
@@ -195,6 +202,15 @@ suite('外观设置', () => {
         press: 'on',
         font: 'board',
       },
+      annotation: {
+        paper: 'note',
+        pin: 'pin',
+        pos: 'center',
+        shadow: 'double',
+        rotate: 'slight',
+        press: 'on',
+        font: 'board',
+      },
     });
 
     assert.deepEqual(noteStyleClasses(styles.text), [
@@ -216,10 +232,10 @@ suite('外观设置', () => {
       '--note-font-mono': 'ui-monospace, "Cascadia Code", Consolas, "Sarasa Mono SC", monospace',
     });
 
-    const mono = noteVars({ ...DEFAULT_APPEARANCE, noteFontScheme: 'mono' });
+    const mono = noteVars({ ...DEFAULT_APPEARANCE, noteFont: 'mono' });
     assert.equal(mono['--note-font-body'], mono['--note-font-mono'], '等宽方案正文也用等宽字体');
 
-    const editor = noteVars({ ...DEFAULT_APPEARANCE, noteFontScheme: 'editor' });
+    const editor = noteVars({ ...DEFAULT_APPEARANCE, noteFont: 'editor' });
     assert.ok(editor['--note-font-body'].includes('--vscode-font-family'), editor['--note-font-body']);
   });
 
