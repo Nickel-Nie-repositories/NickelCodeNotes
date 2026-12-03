@@ -106,6 +106,9 @@
 | `nickelCodeNotes.photo.paper` | 同上（图片便签用哪种纸） | `photo` |
 | `nickelCodeNotes.photo.pin` | 同上（图片便签的图钉） | `tape` |
 | `nickelCodeNotes.barePin.style` | `round` 圆头 / `thumbtack` 平头（裸图钉用） | `round` |
+| `nickelCodeNotes.note.selection` / `.selectionColor` / `.selectionWidth` / `.selectionOffset` | 便签选中效果：样式（`ring` / `dash` / `brackets` / `pulse` / `march` / `sketch` / `scan` / `flow` / `focus`）/ 颜色 / 厚度 / 外圈距离 | `ring` / `#ffd666` / `2` / `2` |
+| `nickelCodeNotes.rope.selection` / `.selectionColor` / `.selectionWidth` / `.selectionOffset` | 绳子选中效果：样式（`ring` / `pulse` / `scan` / `flow`）/ 颜色 / 厚度 / 外圈距离 | `ring` / `#ffd666` / `2` / `2` |
+| `nickelCodeNotes.pin.selection` / `.selectionColor` / `.selectionWidth` / `.selectionOffset` | 裸图钉选中效果：样式（`ring` / `pulse`）/ 颜色 / 厚度 / 外圈距离 | `ring` / `#ffd666` / `2` / `2` |
 | `nickelCodeNotes.rope.style` | `braid` 编织麻绳 / `ribbon` 条带 / `chain` 锁链（绳子默认） | `braid` |
 | `nickelCodeNotes.rope.color` | 绳子主色调（取色器） | `#b98b5e` |
 | `nickelCodeNotes.rope.accent` | 绳子辅色调（取色器） | `#7a5232` |

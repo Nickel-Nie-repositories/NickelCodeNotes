@@ -105,6 +105,18 @@ export type AppearanceKey =
   | 'arrowWidth'
   | 'arrowHead'
   | 'arrowTail'
+  | 'noteSelectionStyle'
+  | 'noteSelectionColor'
+  | 'ropeSelectionStyle'
+  | 'ropeSelectionColor'
+  | 'pinSelectionStyle'
+  | 'pinSelectionColor'
+  | 'noteSelectionWidth'
+  | 'noteSelectionOffset'
+  | 'ropeSelectionWidth'
+  | 'ropeSelectionOffset'
+  | 'pinSelectionWidth'
+  | 'pinSelectionOffset'
   | 'tagLength'
   | 'tagThickness'
   | 'tagGap'
@@ -1210,6 +1222,162 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     options: ROPE_END_OPTIONS,
   },
   {
+    kind: 'select',
+    section: '便签选中效果',
+    key: 'noteSelectionStyle',
+    prefix: 'note-sel',
+    config: 'note.selection',
+    title: '样式',
+    description: '便签被选中时怎么标出来。',
+    default: 'ring',
+    options: [
+      { value: 'ring', label: '光圈', hint: '沿边缘发光的一圈' },
+      { value: 'dash', label: '虚线框', hint: '一圈虚线描边' },
+      { value: 'brackets', label: '四角括号', hint: '四个角上的直角括号' },
+      { value: 'pulse', label: '呼吸闪烁', hint: '光圈缓慢明暗呼吸' },
+      { value: 'march', label: '流动虚线框', hint: '虚线沿边缘持续流动' },
+      { value: 'sketch', label: '手绘圈', hint: '选中的瞬间像笔一样绕一圈' },
+      { value: 'scan', label: '扫描线扫过', hint: '一道光带反复扫过' },
+      { value: 'flow', label: '描边流光', hint: '一束光沿着边缘流动' },
+      { value: 'focus', label: '聚焦箭头', hint: '一圈箭头有节奏地指向便签' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '便签选中效果',
+    key: 'noteSelectionColor',
+    config: 'note.selectionColor',
+    title: '颜色',
+    description: '便签选中光圈的颜色。',
+    default: '#ffd666',
+  },
+  {
+    kind: 'range',
+    section: '便签选中效果',
+    key: 'noteSelectionWidth',
+    config: 'note.selectionWidth',
+    title: '厚度',
+    description: '光圈 / 虚线 / 括号线条的粗细。',
+    min: 1,
+    max: 8,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'range',
+    section: '便签选中效果',
+    key: 'noteSelectionOffset',
+    config: 'note.selectionOffset',
+    title: '外圈距离',
+    description: '选中效果离便签边缘有多远。',
+    min: 0,
+    max: 16,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'select',
+    section: '绳子选中效果',
+    key: 'ropeSelectionStyle',
+    prefix: 'rope-sel',
+    config: 'rope.selection',
+    title: '样式',
+    description: '绳子被选中时怎么标出来。',
+    default: 'ring',
+    options: [
+      { value: 'ring', label: '光圈', hint: '沿绳子轮廓发光' },
+      { value: 'pulse', label: '呼吸闪烁', hint: '光晕缓慢明暗呼吸' },
+      { value: 'scan', label: '扫描线扫过', hint: '一道光带沿绳子扫过' },
+      { value: 'flow', label: '描边流光', hint: '一束光沿着绳子流动' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '绳子选中效果',
+    key: 'ropeSelectionColor',
+    config: 'rope.selectionColor',
+    title: '颜色',
+    description: '绳子选中光圈的颜色。',
+    default: '#ffd666',
+  },
+  {
+    kind: 'range',
+    section: '绳子选中效果',
+    key: 'ropeSelectionWidth',
+    config: 'rope.selectionWidth',
+    title: '厚度',
+    description: '光晕 / 括号线条的粗细（光晕越大越粗）。',
+    min: 1,
+    max: 8,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'range',
+    section: '绳子选中效果',
+    key: 'ropeSelectionOffset',
+    config: 'rope.selectionOffset',
+    title: '外圈距离',
+    description: '光晕往外扩的距离（括号不受影响）。',
+    min: 0,
+    max: 16,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'select',
+    section: '裸图钉选中效果',
+    key: 'pinSelectionStyle',
+    prefix: 'pin-sel',
+    config: 'pin.selection',
+    title: '样式',
+    description: '裸图钉被选中时怎么标出来。',
+    default: 'ring',
+    options: [
+      { value: 'ring', label: '光圈', hint: '沿图钉轮廓发光' },
+      { value: 'pulse', label: '呼吸闪烁', hint: '光晕缓慢明暗呼吸' },
+    ],
+  },
+  {
+    kind: 'color',
+    section: '裸图钉选中效果',
+    key: 'pinSelectionColor',
+    config: 'pin.selectionColor',
+    title: '颜色',
+    description: '裸图钉选中光圈的颜色。',
+    default: '#ffd666',
+  },
+  {
+    kind: 'range',
+    section: '裸图钉选中效果',
+    key: 'pinSelectionWidth',
+    config: 'pin.selectionWidth',
+    title: '厚度',
+    description: '光晕 / 括号线条的粗细。',
+    min: 1,
+    max: 8,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
+    kind: 'range',
+    section: '裸图钉选中效果',
+    key: 'pinSelectionOffset',
+    config: 'pin.selectionOffset',
+    title: '外圈距离',
+    description: '选中效果离图钉有多远。',
+    min: 0,
+    max: 16,
+    step: 1,
+    unit: 'px',
+    default: 2,
+  },
+  {
     kind: 'range',
     section: '标签',
     key: 'tagLength',
@@ -1479,6 +1647,19 @@ const FONT_STACKS: Record<string, { body: string; mono: string }> = {
   },
 };
 
+/** #rrggbb → rgba(r, g, b, a) */
+function hexToRgba(color: string, alpha: number): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) {
+    return color;
+  }
+  const value = Number.parseInt(match[1], 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export function noteVars(appearance: Appearance): Record<string, string> {
   const vars: Record<string, string> = {};
 
@@ -1493,6 +1674,36 @@ export function noteVars(appearance: Appearance): Record<string, string> {
       if (mapped !== undefined) {
         vars[control.cssVar] = mapped;
       }
+    }
+  }
+
+  // 选中效果的厚度与外圈距离：三种对象各自一份（像素）
+  const selectionSizes: Array<[string, unknown]> = [
+    ['--note-sel-width', appearance.noteSelectionWidth],
+    ['--note-sel-offset', appearance.noteSelectionOffset],
+    ['--rope-sel-width', appearance.ropeSelectionWidth],
+    ['--rope-sel-offset', appearance.ropeSelectionOffset],
+    ['--pin-sel-width', appearance.pinSelectionWidth],
+    ['--pin-sel-offset', appearance.pinSelectionOffset],
+  ];
+  for (const [name, value] of selectionSizes) {
+    const size = Number(value);
+    if (Number.isFinite(size)) {
+      vars[name] = `${size}px`;
+    }
+  }
+
+  // 选中效果的光圈颜色：实色 + 柔光，三种对象各自一份
+  const selectionVars: Array<[string, unknown]> = [
+    ['--note-sel', appearance.noteSelectionColor],
+    ['--rope-sel', appearance.ropeSelectionColor],
+    ['--pin-sel', appearance.pinSelectionColor],
+  ];
+  for (const [name, value] of selectionVars) {
+    const color = String(value ?? '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      vars[name] = color;
+      vars[`${name}-soft`] = hexToRgba(color, 0.45);
     }
   }
 

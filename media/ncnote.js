@@ -152,6 +152,13 @@
   let barePinStyle = 'round';
   /** 新建绳子时用的默认外观（来自「绳子（默认）」这组设置） */
   let ropeDefaults = { style: 'braid', color: '#b98b5e', accent: '#7a5232', width: 5, physics: 'spring' };
+  /** 各对象可用的选中效果（与外观面板的枚举一致） */
+  const NOTE_SELECTION_STYLES = ['ring', 'dash', 'brackets', 'pulse', 'march', 'sketch', 'scan', 'flow', 'focus'];
+  const LINE_SELECTION_STYLES = ['ring', 'pulse', 'scan', 'flow'];
+  /** 当前的选中效果样式 */
+  let noteSelectionStyle = 'ring';
+  let ropeSelectionStyle = 'ring';
+  let pinSelectionStyle = 'ring';
   /** 右键「新建箭头」用的默认值（来自「默认箭头」这组设置） */
   let arrowDefaults = {
     style: 'line',
@@ -1606,6 +1613,7 @@
     }
 
     notesLayerEl.replaceChildren(fragment);
+    applySelectionClass(notesLayerEl, 'sel-note', NOTE_SELECTION_STYLES, noteSelectionStyle);
 
     // 正在播放的着色器便签如果被重渲染换掉了，立刻停下，避免对着旧元素画
     if (shaderPlaying && !shaderPlaying.state.canvas.isConnected) {
@@ -1700,6 +1708,17 @@
    * 裸图钉：不带便签的独立物体，以后绳子的附着点。
    * left/top 存的是「钉入点」（针尖扎在纸上的位置），元素靠 CSS 的 translate 把身子摆到点的上方。
    */
+  /** 把选中效果的类刷到某一层上（先清旧类，再加新的） */
+  function applySelectionClass(layerEl, prefix, allowed, style) {
+    if (!layerEl) {
+      return;
+    }
+    for (const value of allowed) {
+      layerEl.classList?.remove(`${prefix}--${value}`);
+    }
+    layerEl.classList?.add(`${prefix}--${style}`);
+  }
+
   function renderPins(pins) {
     const fragment = document.createDocumentFragment();
 
@@ -1713,6 +1732,236 @@
     }
 
     pinsLayerEl.replaceChildren(fragment);
+    applySelectionClass(pinsLayerEl, 'sel-pin', LINE_SELECTION_STYLES, pinSelectionStyle);
+  }
+
+  /**
+   * 「手绘圈」：给选中的便签临时插一个 SVG，用描边动画画出歪歪扭扭的一圈。
+   * 每次选中都重建，动画才会重新播；取消选中就移除，不常驻。
+   */
+  function syncSketchOverlays() {
+    if (!notesLayerEl) {
+      return;
+    }
+    for (const noteEl of notesLayerEl.children) {
+      if (!noteEl || !noteEl.classList) {
+        continue;
+      }
+      const selected = noteEl.classList.contains('note--selected');
+      const sketch = noteEl.querySelector('.note__sketch');
+      const flow = noteEl.querySelector('.note__flow');
+
+      const wantSketch = noteSelectionStyle === 'sketch' && selected;
+      if (!wantSketch) {
+        sketch?.remove();
+      }
+
+      const wantFlow = noteSelectionStyle === 'flow' && selected;
+      if (!wantFlow) {
+        flow?.remove();
+      }
+
+      const focus = noteEl.querySelector('.note__focus');
+      const wantFocus = noteSelectionStyle === 'focus' && selected;
+      if (!wantFocus) {
+        focus?.remove();
+      }
+
+      if (wantSketch && !sketch) {
+        const width = noteEl.offsetWidth || parseFloat(noteEl.style.width) || 180;
+        const height = noteEl.offsetHeight || parseFloat(noteEl.style.height) || 120;
+        noteEl.appendChild(makeSketchOverlay(width, height, idOf(noteEl)));
+      }
+      if (wantFlow && !flow) {
+        const width = noteEl.offsetWidth || parseFloat(noteEl.style.width) || 180;
+        const height = noteEl.offsetHeight || parseFloat(noteEl.style.height) || 120;
+        noteEl.appendChild(makeFlowOverlay(width, height));
+      }
+      if (wantFocus && !focus) {
+        const width = noteEl.offsetWidth || parseFloat(noteEl.style.width) || 180;
+        const height = noteEl.offsetHeight || parseFloat(noteEl.style.height) || 120;
+        noteEl.appendChild(makeFocusOverlay(width, height));
+      }
+    }
+  }
+
+  /** 绳子的流光 / 扫描：按当前选中样式挂或摘 */
+  function syncRopeFlows() {
+    if (!ropesLayerEl) {
+      return;
+    }
+    for (const ropeEl of ropesLayerEl.children) {
+      const selected = String(ropeEl.className ?? '').split(/\s+/).includes('rope--selected');
+      for (const kind of ['flow', 'scan']) {
+        const className = `rope__${kind}`;
+        const want = ropeSelectionStyle === kind && selected;
+        if (want) {
+          ensureRopeOverlay(ropeEl, kind);
+        } else {
+          ropeEl.querySelector?.(`.${className}`)?.remove?.();
+        }
+      }
+    }
+  }
+
+  /** 便签「聚焦箭头」：一圈大小不一的箭头围在四周，一起朝内推 */
+  function makeFocusOverlay(width, height) {
+    const pad = 26;
+    const boxW = width + pad * 2;
+    const boxH = height + pad * 2;
+    const svg = svgNode('svg', {
+      class: 'note__focus',
+      viewBox: `${num(-pad)} ${num(-pad)} ${num(boxW)} ${num(boxH)}`,
+      width: String(boxW),
+      height: String(boxH),
+      style: `left: ${num(-pad)}px; top: ${num(-pad)}px; width: ${num(boxW)}px; height: ${num(boxH)}px;`,
+      'aria-hidden': 'true',
+    });
+
+    const cx = width / 2;
+    const cy = height / 2;
+    const rx = width / 2 + 10;
+    const ry = height / 2 + 10;
+    const count = 10;
+
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(angle) * rx;
+      const py = cy + Math.sin(angle) * ry;
+      // 箭头指向中心：本地画一支朝右的折线，再转到"指向圆心"的方向
+      const heading = angle + Math.PI;
+      const size = 6 + (index % 3) * 2.5;
+      const half = size * 0.55;
+
+      // 外层只负责摆位置和方向；内层挂动画，避免 CSS transform 覆盖 transform 属性
+      const placed = svgNode('g', {
+        transform: `translate(${num(px)} ${num(py)}) rotate(${num((heading * 180) / Math.PI)})`,
+      });
+      const arrow = svgNode('g', { class: 'note__focus-arrow' });
+      arrow.appendChild(
+        svgNode('path', {
+          d: `M${num(-size * 0.6)} ${num(-half)}L${num(size * 0.6)} 0L${num(-size * 0.6)} ${num(half)}`,
+          fill: 'none',
+        }),
+      );
+      placed.appendChild(arrow);
+      svg.appendChild(placed);
+    }
+
+    return svg;
+  }
+
+  /** 便签「描边流光」：一圈圆角矩形，用一小段虚线绕着跑 */
+  function makeFlowOverlay(width, height) {
+    const box = 12;
+    const svg = svgNode('svg', {
+      class: 'note__flow',
+      viewBox: `${num(-box)} ${num(-box)} ${num(width + box * 2)} ${num(height + box * 2)}`,
+      width: String(width + box * 2),
+      height: String(height + box * 2),
+      style: `left: ${num(-box)}px; top: ${num(-box)}px; width: ${num(width + box * 2)}px; height: ${num(height + box * 2)}px;`,
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(
+      svgNode('rect', {
+        x: '0',
+        y: '0',
+        width: String(num(width)),
+        height: String(num(height)),
+        rx: '6',
+        ry: '6',
+        pathLength: '100',
+        fill: 'none',
+      }),
+    );
+    return svg;
+  }
+
+  /** 找绳子上最粗的一条可见路径，用来克隆 */
+  function ropeShapePath(ropeEl) {
+    const paths = Array.from(ropeEl.querySelectorAll?.('path') ?? []);
+    let source = null;
+    let widest = -1;
+    for (const path of paths) {
+      const width = Number(path.getAttribute?.('stroke-width') ?? 0);
+      const stroke = String(path.getAttribute?.('stroke') ?? '');
+      if (stroke === 'transparent' || !stroke) {
+        continue;
+      }
+      if (width > widest) {
+        widest = width;
+        source = path;
+      }
+    }
+    return source;
+  }
+
+  /** 绳子的流光 / 扫描：都沿绳子路径叠一条克隆路径 */
+  function ensureRopeOverlay(ropeEl, kind) {
+    const className = `rope__${kind}`;
+    if (ropeEl.querySelector(`.${className}`)) {
+      return;
+    }
+    const source = ropeShapePath(ropeEl);
+    if (!source) {
+      return;
+    }
+    ropeEl.appendChild(
+      svgNode('path', {
+        class: className,
+        d: String(source.getAttribute('d') ?? ''),
+        pathLength: '100',
+      }),
+    );
+  }
+
+  /** 生成一个"手绘"的圆角框路径：控制点按 id 做伪随机抖动 */
+  function sketchPath(width, height, seed) {
+    const noise = (index) => {
+      const value = Math.sin((seed.length + 1) * 12.9898 + index * 78.233) * 43758.5453;
+      return (value - Math.floor(value) - 0.5) * 5;
+    };
+    const pad = 5;
+    const x0 = -pad;
+    const y0 = -pad;
+    const x1 = width + pad;
+    const y1 = height + pad;
+    const n = (index) => num(noise(index));
+
+    // 从右侧偏上起笔，绕一圈后多画一小段，像手抖的收笔
+    return [
+      `M${num(x1 - 12 + noise(0))} ${n(1) + y0 + 14}`,
+      `Q${num(x1 + 2 + noise(2))} ${num(y0 - 2 + noise(3))} ${num(x1 - 18 + noise(4))} ${num(y0)}`,
+      `L${num(x0 + 20 + noise(5))} ${num(y0 + noise(6))}`,
+      `Q${num(x0 - 3 + noise(7))} ${num(y0 + 1 + noise(8))} ${num(x0)} ${num(y0 + 22 + noise(9))}`,
+      `L${num(x0 + noise(10))} ${num(y1 - 24 + noise(11))}`,
+      `Q${num(x0 - 2 + noise(12))} ${num(y1 + 2 + noise(13))} ${num(x0 + 22 + noise(14))} ${num(y1)}`,
+      `L${num(x1 - 20 + noise(15))} ${num(y1 + noise(16))}`,
+      `Q${num(x1 + 3 + noise(17))} ${num(y1 - 1 + noise(18))} ${num(x1)} ${num(y1 - 22 + noise(19))}`,
+      `L${num(x1 + noise(20))} ${num(y0 + 18 + noise(21))}`,
+    ].join('');
+  }
+
+  function makeSketchOverlay(width, height, seed) {
+    const box = 12;
+    const svg = svgNode('svg', {
+      class: 'note__sketch',
+      viewBox: `${num(-box)} ${num(-box)} ${num(width + box * 2)} ${num(height + box * 2)}`,
+      width: String(width + box * 2),
+      height: String(height + box * 2),
+      style: `left: ${num(-box)}px; top: ${num(-box)}px; width: ${num(width + box * 2)}px; height: ${num(height + box * 2)}px;`,
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(
+      svgNode('path', {
+        d: sketchPath(width, height, seed),
+        pathLength: '100',
+        fill: 'none',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+    );
+    return svg;
   }
 
   /**
@@ -2975,6 +3224,7 @@
     }
 
     ropesLayerEl.replaceChildren(fragment);
+    applySelectionClass(ropesLayerEl, 'sel-rope', LINE_SELECTION_STYLES, ropeSelectionStyle);
   }
 
   /**
@@ -3740,6 +3990,12 @@
         physics: payload.rope.physics ?? ropeDefaults.physics,
       };
     }
+    if (payload.selection) {
+      const pick = (value, allowed) => (allowed.includes(String(value ?? '')) ? String(value) : 'ring');
+      noteSelectionStyle = pick(payload.selection.note, NOTE_SELECTION_STYLES);
+      ropeSelectionStyle = pick(payload.selection.rope, LINE_SELECTION_STYLES);
+      pinSelectionStyle = pick(payload.selection.pin, LINE_SELECTION_STYLES);
+    }
     if (payload.arrow) {
       arrowDefaults = {
         style: typeof payload.arrow.style === 'string' ? payload.arrow.style : arrowDefaults.style,
@@ -4220,6 +4476,14 @@
 
   // ---------- 选中 ----------
 
+  /** 选中态的类名：便签 / 绳子 / 裸图钉各不相同 */
+  function selectionClassOf(objectEl) {
+    if (objectEl.classList.contains('pin')) {
+      return 'pin--selected';
+    }
+    return isRope(objectEl) ? 'rope--selected' : 'note--selected';
+  }
+
   /** 把选中态贴到当前 DOM 上（重渲染后调用一次即可恢复） */
   function applySelection() {
     const alive = new Set();
@@ -4230,13 +4494,17 @@
       if (isSelected) {
         alive.add(id);
         objectEl.classList.add('is-selected');
-        objectEl.classList.add(isRope(objectEl) ? 'rope--selected' : 'note--selected');
+        objectEl.classList.add(selectionClassOf(objectEl));
       } else {
         objectEl.classList.remove('is-selected');
         objectEl.classList.remove('note--selected');
         objectEl.classList.remove('rope--selected');
+        objectEl.classList.remove('pin--selected');
       }
     }
+
+    syncSketchOverlays();
+    syncRopeFlows();
 
     // 被删掉的便签要退出选择集，否则会留下悬空 id
     for (const id of Array.from(selectedIds)) {

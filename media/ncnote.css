@@ -1423,7 +1423,8 @@ body {
  */
 .note__ring {
   position: absolute;
-  inset: -2px;
+  /* 外圈距离来自「便签选中效果」设置 */
+  inset: calc(-1 * var(--note-sel-offset, 2px));
   z-index: 0;
   border-radius: 5px;
   pointer-events: none;
@@ -1449,9 +1450,76 @@ body {
 .note--selected .note__ring,
 .note--selected:hover .note__ring {
   opacity: 1;
+  /* 颜色与厚度来自「便签选中效果」设置 */
   box-shadow:
-    0 0 0 2px rgba(255, 214, 102, 0.95),
-    0 0 22px rgba(255, 214, 102, 0.45);
+    0 0 0 var(--note-sel-width, 2px) var(--note-sel, #ffd666),
+    0 0 calc(var(--note-sel-width, 2px) * 4 + 14px) var(--note-sel-soft, rgba(255, 214, 102, 0.45));
+}
+
+/* 选中效果「四角括号」：四条 2px 的短线拼出四个直角 */
+.sel-note--brackets .note--selected .note__ring,
+.sel-note--brackets .note--selected:hover .note__ring {
+  opacity: 1;
+  box-shadow: none;
+  border: none;
+  --bracket-len: 14px;
+  --bracket-weight: var(--note-sel-width, 2px);
+  --bracket-color: var(--note-sel, #ffd666);
+  background:
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left top / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left top / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right top / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right top / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left bottom / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left bottom / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right bottom / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right bottom / var(--bracket-weight)
+      var(--bracket-len) no-repeat;
+}
+
+/* 选中效果「呼吸闪烁」：光圈亮度与大小缓慢起伏 */
+.sel-note--pulse .note--selected .note__ring,
+.sel-note--pulse .note--selected:hover .note__ring {
+  opacity: 1;
+  animation: note-sel-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes note-sel-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 var(--note-sel-width, 2px) var(--note-sel, #ffd666),
+      0 0 calc(var(--note-sel-width, 2px) * 4 + 6px) var(--note-sel-soft, rgba(255, 214, 102, 0.45));
+  }
+  50% {
+    box-shadow:
+      0 0 0 calc(var(--note-sel-width, 2px) + 1px) var(--note-sel, #ffd666),
+      0 0 calc(var(--note-sel-width, 2px) * 8 + 14px) var(--note-sel-soft, rgba(255, 214, 102, 0.45));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sel-note--pulse .note--selected .note__ring,
+  .sel-note--pulse .note--selected:hover .note__ring {
+    animation: none;
+  }
+}
+
+/* 选中效果「虚线框」：只给便签，把发光换成一圈虚线 */
+.sel-note--dash .note--selected .note__ring,
+.sel-note--dash .note--selected:hover .note__ring {
+  opacity: 1;
+  box-shadow: none;
+  border: var(--note-sel-width, 2px) dashed var(--note-sel, #ffd666);
+  border-radius: 4px;
+  background: transparent;
 }
 
 /* 拖动中的便签也要压在别人上面 */
@@ -1833,8 +1901,13 @@ body.is-dragging * {
 }
 
 .rope--selected {
+  /* 颜色 / 厚度 / 外圈距离来自「绳子选中效果」设置 */
   filter:
-    drop-shadow(0 0 2px rgba(255, 214, 102, 0.95)) drop-shadow(0 0 7px rgba(255, 214, 102, 0.55));
+    drop-shadow(0 0 calc(var(--rope-sel-width, 2px) * 1.5) var(--rope-sel, #ffd666))
+    drop-shadow(
+      0 0 calc(var(--rope-sel-width, 2px) * 3 + var(--rope-sel-offset, 2px) * 2)
+        var(--rope-sel-soft, rgba(255, 214, 102, 0.55))
+    );
 }
 
 /* ---------- 绳子模式 ---------- */
@@ -1918,6 +1991,361 @@ body.is-dragging * {
 }
 
 .pin--selected {
+  /* 颜色 / 厚度 / 外圈距离来自「裸图钉选中效果」设置 */
   filter:
-    drop-shadow(0 0 3px rgba(255, 214, 102, 0.95)) drop-shadow(0 0 9px rgba(255, 214, 102, 0.65));
+    drop-shadow(0 0 calc(var(--pin-sel-width, 2px) * 1.8) var(--pin-sel, #ffd666))
+    drop-shadow(
+      0 0 calc(var(--pin-sel-width, 2px) * 3 + var(--pin-sel-offset, 2px) * 2)
+        var(--pin-sel-soft, rgba(255, 214, 102, 0.65))
+    );
+}
+
+
+/* ---------- 绳子 / 裸图钉的选中效果 ---------- */
+
+/* 四角括号：画在 SVG 外框（绳子）或图钉的伪元素上 */
+.sel-pin--brackets .pin--selected {
+  filter: none;
+}
+
+.sel-pin--brackets .pin--selected::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--pin-sel-offset, 2px));
+  pointer-events: none;
+  --bracket-len: 14px;
+  --bracket-weight: var(--pin-sel-width, 2px);
+  --bracket-color: var(--pin-sel, #ffd666);
+  background:
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left top / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left top / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right top / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right top / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left bottom / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) left bottom / var(--bracket-weight)
+      var(--bracket-len) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right bottom / var(--bracket-len)
+      var(--bracket-weight) no-repeat,
+    linear-gradient(var(--bracket-color), var(--bracket-color)) right bottom / var(--bracket-weight)
+      var(--bracket-len) no-repeat;
+}
+
+/* 呼吸闪烁：直接用 filter 动画 */
+.sel-rope--pulse .rope--selected {
+  animation: rope-sel-pulse 1.8s ease-in-out infinite;
+}
+
+.sel-pin--pulse .pin--selected {
+  animation: pin-sel-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes rope-sel-pulse {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 0 calc(var(--rope-sel-width, 2px) * 1) var(--rope-sel, #ffd666))
+      drop-shadow(
+        0 0 calc(var(--rope-sel-width, 2px) * 2 + var(--rope-sel-offset, 2px))
+          var(--rope-sel-soft, rgba(255, 214, 102, 0.55))
+      );
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 calc(var(--rope-sel-width, 2px) * 2) var(--rope-sel, #ffd666))
+      drop-shadow(
+        0 0 calc(var(--rope-sel-width, 2px) * 4 + var(--rope-sel-offset, 2px) * 3)
+          var(--rope-sel-soft, rgba(255, 214, 102, 0.55))
+      );
+  }
+}
+
+@keyframes pin-sel-pulse {
+  0%,
+  100% {
+    filter:
+      drop-shadow(0 0 calc(var(--pin-sel-width, 2px) * 1.2) var(--pin-sel, #ffd666))
+      drop-shadow(
+        0 0 calc(var(--pin-sel-width, 2px) * 2 + var(--pin-sel-offset, 2px))
+          var(--pin-sel-soft, rgba(255, 214, 102, 0.65))
+      );
+  }
+  50% {
+    filter:
+      drop-shadow(0 0 calc(var(--pin-sel-width, 2px) * 2.4) var(--pin-sel, #ffd666))
+      drop-shadow(
+        0 0 calc(var(--pin-sel-width, 2px) * 4 + var(--pin-sel-offset, 2px) * 3)
+          var(--pin-sel-soft, rgba(255, 214, 102, 0.65))
+      );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sel-rope--pulse .rope--selected,
+  .sel-pin--pulse .pin--selected {
+    animation: none;
+  }
+}
+
+/* ---------- 便签：流动虚线框 / 手绘圈 ---------- */
+
+/* 流动虚线框：四条边各一条重复渐变，动画推着它们走 */
+.sel-note--march .note--selected .note__ring,
+.sel-note--march .note--selected:hover .note__ring {
+  opacity: 1;
+  box-shadow: none;
+  border: none;
+  --dash-len: calc(var(--note-sel-width, 2px) * 4);
+  --dash-gap: calc(var(--note-sel-width, 2px) * 4);
+  background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+  background-size:
+    100% var(--note-sel-width, 2px),
+    100% var(--note-sel-width, 2px),
+    var(--note-sel-width, 2px) 100%,
+    var(--note-sel-width, 2px) 100%;
+  background-position:
+    0 0,
+    0 100%,
+    0 0,
+    100% 0;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      var(--note-sel, #ffd666) 0 var(--dash-len),
+      transparent var(--dash-len) calc(var(--dash-len) + var(--dash-gap))
+    ),
+    repeating-linear-gradient(
+      90deg,
+      var(--note-sel, #ffd666) 0 var(--dash-len),
+      transparent var(--dash-len) calc(var(--dash-len) + var(--dash-gap))
+    ),
+    repeating-linear-gradient(
+      0deg,
+      var(--note-sel, #ffd666) 0 var(--dash-len),
+      transparent var(--dash-len) calc(var(--dash-len) + var(--dash-gap))
+    ),
+    repeating-linear-gradient(
+      0deg,
+      var(--note-sel, #ffd666) 0 var(--dash-len),
+      transparent var(--dash-len) calc(var(--dash-len) + var(--dash-gap))
+    );
+  animation: note-sel-march 0.55s linear infinite;
+}
+
+@keyframes note-sel-march {
+  /* 上边向右、右边向下、下边向左、左边向上：整体顺时针 */
+  to {
+    background-position:
+      calc(var(--dash-len) + var(--dash-gap)) 0,
+      calc(-1 * (var(--dash-len) + var(--dash-gap))) 100%,
+      0 calc(-1 * (var(--dash-len) + var(--dash-gap))),
+      100% calc(var(--dash-len) + var(--dash-gap));
+  }
+}
+
+/* 手绘圈：SVG 描边动画，参数（颜色/线宽）走 CSS 变量 */
+/* 手绘圈生效时，光圈那层不再显示（否则会多出一圈外发光） */
+.sel-note--sketch .note--selected .note__ring,
+.sel-note--sketch .note--selected:hover .note__ring {
+  opacity: 0;
+  box-shadow: none;
+}
+
+.note__sketch {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.note__sketch path {
+  fill: none;
+  stroke: var(--note-sel, #ffd666);
+  stroke-width: var(--note-sel-width, 2px);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: note-sel-sketch 0.75s cubic-bezier(0.4, 0.05, 0.25, 1) forwards;
+}
+
+@keyframes note-sel-sketch {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sel-note--march .note--selected .note__ring {
+    animation: none;
+  }
+
+  .note__sketch path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+
+/* ---------- 便签：扫描线 / 描边流光 ---------- */
+
+/* 扫描线：一道斜向光带在便签平面上反复扫过，同时保留一圈细描边 */
+.sel-note--scan .note--selected .note__ring,
+.sel-note--scan .note--selected:hover .note__ring {
+  opacity: 1;
+  box-shadow: 0 0 0 var(--note-sel-width, 2px) var(--note-sel-soft);
+  border: none;
+  background-repeat: no-repeat;
+  background-size: 260% 100%;
+  background-image: linear-gradient(
+    105deg,
+    transparent 40%,
+    var(--note-sel-soft) 50%,
+    transparent 60%
+  );
+  animation: note-sel-scan 1.9s linear infinite;
+}
+
+@keyframes note-sel-scan {
+  from {
+    background-position: 180% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+
+/* 描边流光：一圈圆角矩形，一小段亮线绕着跑 */
+.sel-note--flow .note--selected .note__ring,
+.sel-note--flow .note--selected:hover .note__ring {
+  opacity: 0;
+  box-shadow: none;
+}
+
+.note__flow {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.note__flow rect {
+  stroke: var(--note-sel, #ffd666);
+  stroke-width: var(--note-sel-width, 2px);
+  stroke-linecap: round;
+  /* pathLength=100，一个周期正好绕一圈 */
+  stroke-dasharray: 22 100;
+  stroke-dashoffset: 122;
+  filter: drop-shadow(0 0 4px var(--note-sel-soft, rgba(255, 214, 102, 0.45)));
+  animation: note-sel-flow 1.6s linear infinite;
+}
+
+@keyframes note-sel-flow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- 绳子：扫描线 / 描边流光 ---------- */
+
+/* 扫描线：沿绳子路径跑的宽光带（克隆路径 + 短虚线） */
+.sel-rope--scan .rope--selected {
+  filter: drop-shadow(0 0 calc(var(--rope-sel-width, 2px) * 1.2) var(--rope-sel-soft, rgba(255, 214, 102, 0.55)));
+}
+
+.rope__scan {
+  fill: none;
+  stroke: var(--rope-sel, #ffd666);
+  stroke-width: calc(var(--rope-sel-width, 2px) * 5);
+  stroke-linecap: round;
+  stroke-dasharray: 10 100;
+  stroke-dashoffset: 110;
+  opacity: 0.45;
+  pointer-events: none;
+  filter: blur(calc(var(--rope-sel-width, 2px) * 1.2));
+  animation: rope-sel-scan 1.9s linear infinite;
+}
+
+@keyframes rope-sel-scan {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 描边流光：叠一条克隆的路径，用虚线动画让亮线沿绳子跑 */
+.rope__flow {
+  fill: none;
+  stroke: var(--rope-sel, #ffd666);
+  stroke-width: calc(var(--rope-sel-width, 2px) * 1.6);
+  stroke-linecap: round;
+  /* pathLength=100，一个周期正好走一遍整条绳子 */
+  stroke-dasharray: 18 100;
+  stroke-dashoffset: 118;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px var(--rope-sel-soft, rgba(255, 214, 102, 0.55)));
+  animation: rope-sel-flow 1.6s linear infinite;
+}
+
+@keyframes rope-sel-flow {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sel-note--scan .note--selected .note__ring {
+    animation: none;
+  }
+
+  .note__flow rect,
+  .rope__flow,
+  .rope__scan,
+  .note__focus-arrow {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+
+/* ---------- 便签：聚焦箭头 ---------- */
+
+.sel-note--focus .note--selected .note__ring,
+.sel-note--focus .note--selected:hover .note__ring {
+  opacity: 0;
+  box-shadow: none;
+}
+
+.note__focus {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+}
+
+.note__focus-arrow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: note-sel-focus 1.15s ease-in-out infinite;
+}
+
+.note__focus-arrow path {
+  stroke: var(--note-sel, #ffd666);
+  stroke-width: var(--note-sel-width, 2px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px var(--note-sel-soft, rgba(255, 214, 102, 0.45)));
+}
+
+@keyframes note-sel-focus {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85) translate(2px, 0);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.15) translate(-2px, 0);
+  }
 }

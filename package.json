@@ -1548,6 +1548,138 @@
           ],
           "description": "箭头终点那一端的形状。"
         },
+        "nickelCodeNotes.note.selection": {
+          "type": "string",
+          "default": "ring",
+          "scope": "application",
+          "enum": [
+            "ring",
+            "dash",
+            "brackets",
+            "pulse",
+            "march",
+            "sketch",
+            "scan",
+            "flow",
+            "focus"
+          ],
+          "enumDescriptions": [
+            "沿边缘发光的一圈",
+            "一圈虚线描边",
+            "四个角上的直角括号",
+            "光圈缓慢明暗呼吸",
+            "虚线沿边缘持续流动",
+            "选中的瞬间像笔一样绕一圈",
+            "一道光带反复扫过",
+            "一束光沿着边缘流动",
+            "一圈箭头有节奏地指向便签"
+          ],
+          "description": "便签被选中时怎么标出来。"
+        },
+        "nickelCodeNotes.note.selectionColor": {
+          "type": "string",
+          "default": "#ffd666",
+          "scope": "application",
+          "description": "便签选中光圈的颜色。"
+        },
+        "nickelCodeNotes.rope.selection": {
+          "type": "string",
+          "default": "ring",
+          "scope": "application",
+          "enum": [
+            "ring",
+            "pulse",
+            "scan",
+            "flow"
+          ],
+          "enumDescriptions": [
+            "沿绳子轮廓发光",
+            "光晕缓慢明暗呼吸",
+            "一道光带沿绳子扫过",
+            "一束光沿着绳子流动"
+          ],
+          "description": "绳子被选中时怎么标出来。"
+        },
+        "nickelCodeNotes.rope.selectionColor": {
+          "type": "string",
+          "default": "#ffd666",
+          "scope": "application",
+          "description": "绳子选中光圈的颜色。"
+        },
+        "nickelCodeNotes.pin.selection": {
+          "type": "string",
+          "default": "ring",
+          "scope": "application",
+          "enum": [
+            "ring",
+            "pulse"
+          ],
+          "enumDescriptions": [
+            "沿轮廓发光",
+            "光晕缓慢明暗呼吸"
+          ],
+          "description": "裸图钉被选中时怎么标出来。"
+        },
+        "nickelCodeNotes.pin.selectionColor": {
+          "type": "string",
+          "default": "#ffd666",
+          "scope": "application",
+          "description": "裸图钉选中光圈的颜色。"
+        },
+        "nickelCodeNotes.note.selectionWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 8,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "光圈 / 虚线 / 括号线条的粗细。"
+        },
+        "nickelCodeNotes.note.selectionOffset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "选中效果离便签边缘有多远。"
+        },
+        "nickelCodeNotes.rope.selectionWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 8,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "光晕 / 括号线条的粗细。"
+        },
+        "nickelCodeNotes.rope.selectionOffset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "光晕往外扩的距离（括号不受影响）。"
+        },
+        "nickelCodeNotes.pin.selectionWidth": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 8,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "光晕 / 括号线条的粗细。"
+        },
+        "nickelCodeNotes.pin.selectionOffset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "multipleOf": 5,
+          "default": 2,
+          "scope": "application",
+          "description": "选中效果离图钉有多远。"
+        },
         "nickelCodeNotes.tag.length": {
           "type": "number",
           "minimum": 40,

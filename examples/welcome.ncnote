@@ -10,7 +10,7 @@
   "notes": [
     {
       "id": "875b47e9-a493-4fd5-a74e-0f1064e2d578",
-      "x": 82.2,
+      "x": 73.2,
       "y": 21.5,
       "w": 260,
       "color": "yellow",
@@ -239,8 +239,8 @@
     },
     {
       "id": "82737356-bfae-4c3a-8205-f99de5b93561",
-      "x": 971.4,
-      "y": 557.5,
+      "x": 975.8,
+      "y": 567.4,
       "w": 220,
       "color": "yellow",
       "text": "// ---------- 哈希函数（整数化，输出 [0,1)） ----------\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\n\n// ---------- 把 [0,1) 均匀值转成高斯分布（Box-Muller） ----------\nfloat gaussian(vec2 p) {\n    float u1 = max(hash21(p), 1e-6);       // 避免 log(0)\n    float u2 = hash21(p + 17.13);\n    // Box-Muller 变换：sqrt(-2 ln u1) * cos(2π u2)\n    // 均值 0，方差 1，再映射到 [0,1] 便于显示\n    float g = sqrt(-2.0 * log(u1)) * cos(6.28318530718 * u2);\n    return clamp(g * 0.25 + 0.5, 0.0, 1.0);\n}\n\n// ---------- 双向平移的高斯噪声 ----------\nfloat gaussianNoise(vec2 uv, float t) {\n    float scale = 8.0;\n\n    // 层1：向右上平移\n    vec2 p1 = uv * scale + vec2(t * 1.0, t * 0.6);\n    float n1 = gaussian(floor(p1));\n\n    // 层2：向左下平移（速度略不同，制造视差）\n    vec2 p2 = uv * scale * 1.37 + vec2(-t * 0.7, t * 0.9);\n    float n2 = gaussian(floor(p2));\n\n    // 混合两层\n    return mix(n1, n2, 0.45);\n}\n\nvoid mainImage(out vec4 fragColor, in vec2 fragCoord) {\n    // 归一化坐标并修正宽高比\n    vec2 uv = fragCoord / iResolution.xy;\n    uv.x *= iResolution.x / iResolution.y;\n\n    float speed = 0.1;\n    float t = iTime * speed;\n\n    float n = gaussianNoise(uv, t);\n\n    fragColor = vec4(vec3(n), 1.0);\n}",
@@ -249,8 +249,8 @@
     },
     {
       "id": "e7225204-60fc-4910-bd32-2c34e7215ce8",
-      "x": 1252.9,
-      "y": 583.3,
+      "x": 1216.7,
+      "y": 565.2,
       "w": 220,
       "color": "yellow",
       "text": "// ---------- 哈希：二维 -> 二维随机点 [0,1) ----------\nvec2 hash22(vec2 p) {\n    p = vec2(dot(p, vec2(127.1, 311.7)),\n             dot(p, vec2(269.5, 183.3)));\n    return fract(sin(p) * 43758.5453123);\n}\n\n// ---------- Worley F1 距离 ----------\n// 返回到最近特征点的距离\nfloat worley(vec2 uv) {\n    vec2 ip = floor(uv);   // 当前格子\n    vec2 fp = fract(uv);   // 格内坐标\n\n    float minDist = 8.0;\n\n    // 遍历 3x3 邻域格子\n    for (int y = -1; y <= 1; y++) {\n        for (int x = -1; x <= 1; x++) {\n            vec2 offset = vec2(float(x), float(y));\n            // 邻格内的随机特征点位置\n            vec2 point = hash22(ip + offset);\n            // 特征点在当前坐标系下的位置\n            vec2 diff = offset + point - fp;\n            float d = dot(diff, diff); // 用平方距离省一次 sqrt\n            minDist = min(minDist, d);\n        }\n    }\n    return sqrt(minDist);\n}\n\n// ---------- Worley F2 - F1（边缘增强，可选） ----------\nfloat worleyF2F1(vec2 uv) {\n    vec2 ip = floor(uv);\n    vec2 fp = fract(uv);\n\n    float d1 = 8.0; // 最近\n    float d2 = 8.0; // 次近\n\n    for (int y = -1; y <= 1; y++) {\n        for (int x = -1; x <= 1; x++) {\n            vec2 offset = vec2(float(x), float(y));\n            vec2 point = hash22(ip + offset);\n            vec2 diff = offset + point - fp;\n            float d = dot(diff, diff);\n\n            if (d < d1) {\n                d2 = d1;\n                d1 = d;\n            } else if (d < d2) {\n                d2 = d;\n            }\n        }\n    }\n    return sqrt(d2) - sqrt(d1);\n}\n\n// ---------- 随时间平移的 Worley 噪声 ----------\nfloat worleyNoise(vec2 uv, float t) {\n    float scale = 6.0;\n\n    // 层1：向右上平移\n    vec2 p1 = uv * scale + vec2(t * 1.0, t * 0.6);\n    float n1 = worley(p1);\n\n    // 层2：向左下平移，速度不同\n    vec2 p2 = uv * scale * 1.37 + vec2(-t * 0.7, t * 0.9);\n    float n2 = worley(p2);\n\n    // 混合两层\n    return mix(n1, n2, 0.45);\n}\n\nvoid mainImage(out vec4 fragColor, in vec2 fragCoord) {\n    // 归一化坐标并修正宽高比\n    vec2 uv = fragCoord / iResolution.xy;\n    uv.x *= iResolution.x / iResolution.y;\n\n    float speed = 0.1;\n    float t = iTime * speed;\n\n    // F1 距离：0 在特征点处，越靠近格子边界越大\n    float d = worleyNoise(uv, t);\n\n    // 可视化方式一：直接显示距离\n    vec3 col = vec3(d);\n\n    // 可视化方式二：边缘发光（类似细胞壁）\n    // float edge = worleyF2F1(uv * 6.0 + vec2(t));\n    // col = vec3(smoothstep(0.0, 0.15, edge));\n\n    // 可视化方式三：同心圆环，更有\"细胞\"感\n    // col = vec3(1.0 - smoothstep(0.0, 0.9, fract(d * 3.0)));\n\n    fragColor = vec4(col, 1.0);\n}",
@@ -261,13 +261,23 @@
   "pins": [
     {
       "id": "553af74a-67d5-451b-bc6b-ef36c471a883",
-      "x": 930,
-      "y": -89
+      "x": 1070.6,
+      "y": -215.6
     },
     {
       "id": "643e71b3-2501-4062-8261-6a02775de3e4",
       "x": 51.6,
       "y": -224.2
+    },
+    {
+      "id": "b2995ef7-fa71-49e6-878c-6fabf8f3d813",
+      "x": -272.9,
+      "y": 71.2
+    },
+    {
+      "id": "e8644baa-19fd-49b9-a5b6-238ce9f09d2a",
+      "x": 44.2,
+      "y": -181.3
     }
   ],
   "ropes": [
@@ -344,9 +354,11 @@
         "id": "553af74a-67d5-451b-bc6b-ef36c471a883"
       },
       "style": "chain",
-      "color": "#b98b5e",
-      "accent": "#7a5232",
-      "width": 8
+      "color": "#000000",
+      "accent": "#723808",
+      "width": 8,
+      "head": "triangle",
+      "tail": "none"
     },
     {
       "id": "64a66442-fefe-44c1-9a68-ee459df89bee",
@@ -409,6 +421,23 @@
       "width": 11,
       "head": "none",
       "tail": "none"
+    },
+    {
+      "id": "42c80224-c686-4c33-896d-8470dbcdea5e",
+      "from": {
+        "kind": "pin",
+        "id": "b2995ef7-fa71-49e6-878c-6fabf8f3d813"
+      },
+      "to": {
+        "kind": "pin",
+        "id": "e8644baa-19fd-49b9-a5b6-238ce9f09d2a"
+      },
+      "style": "duoLine",
+      "color": "#d24b4b",
+      "accent": "#4a8ad2",
+      "width": 8,
+      "head": "chevronIn",
+      "tail": "chevron"
     }
   ]
 }

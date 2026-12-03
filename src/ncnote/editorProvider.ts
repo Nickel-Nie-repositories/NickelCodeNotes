@@ -302,6 +302,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             width: appearance.ropeWidth,
             physics: appearance.ropePhysics,
           },
+          selection: {
+            note: appearance.noteSelectionStyle,
+            rope: appearance.ropeSelectionStyle,
+            pin: appearance.pinSelectionStyle,
+          },
           arrow: {
             style: appearance.arrowStyle,
             color: appearance.arrowColor,
@@ -388,6 +393,11 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
             accent: appearance.ropeAccent,
             width: appearance.ropeWidth,
             physics: appearance.ropePhysics,
+          },
+          selection: {
+            note: appearance.noteSelectionStyle,
+            rope: appearance.ropeSelectionStyle,
+            pin: appearance.pinSelectionStyle,
           },
           arrow: {
             style: appearance.arrowStyle,
