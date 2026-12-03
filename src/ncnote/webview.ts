@@ -8,6 +8,10 @@ export interface WebviewPageOptions {
   /** <body> 内部的 HTML */
   body: string;
   title?: string;
+  /** 主脚本之前加载的本地脚本（例如 MathJax） */
+  preScripts?: string[];
+  /** 主脚本之前的内联脚本（用来给 MathJax 之类做全局配置） */
+  inlineScript?: string;
 }
 
 /**
@@ -27,15 +31,27 @@ export function buildWebviewHtml(
     .map((file) => `  <link rel="stylesheet" href="${mediaUri(file)}" />`)
     .join('\n');
 
+  // 内联配置必须排在它配置的那个库之前
+  const inlineScript = options.inlineScript
+    ? `  <script nonce="${nonce}">\n${options.inlineScript}\n  </script>`
+    : '';
+  const preScripts = (options.preScripts ?? [])
+    .map((file) => `  <script nonce="${nonce}" src="${mediaUri(file)}"></script>`)
+    .join('\n');
+
   return /* html */ `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';" />
+        content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${
+          webview.cspSource
+        } 'unsafe-inline'; script-src 'nonce-${nonce}';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 ${styles}
   <title>${options.title ?? 'NickelCodeNotes'}</title>
+${inlineScript}
+${preScripts}
 </head>
 <body>
 ${options.body}

@@ -382,6 +382,118 @@
   }
 
   /** 行内：粗体、斜体、代码、删除线、链接、转义 */
+  // ---------- 数学公式 ----------
+  /*
+   * 渲染用 MathJax 的 SVG 输出：矢量，随画板缩放不糊，也不需要字体文件。
+   * 输入语法目前只有 LaTeX，但先留了「归一化器」这一层：
+   * 以后要支持 UnicodeMath，只需要往 MATH_NORMALIZERS 里加一条转换函数。
+   */
+
+  /** 输入语法 → TeX 的归一化器（键名与 payload 里的 math.input 对应） */
+  const MATH_NORMALIZERS = {
+    latex: (source) => source,
+    // unicodemath: (source) => unicodeMathToLatex(source),  ← 以后接这里
+  };
+
+  /** 当前输入语法 */
+  let mathInputMode = 'latex';
+  /** 已渲染的公式：归一化后的源码 → 节点（按行内/块级区分） */
+  const mathCache = new Map();
+  /** MathJax 还没就绪时先排队，就绪后统一替换 */
+  let mathPending = [];
+  let mathPipelineReady = false;
+
+  /** 把输入语法归一化成 TeX；未知语法退回 LaTeX（原文照用） */
+  function normalizeMathSource(source) {
+    const normalize = MATH_NORMALIZERS[mathInputMode] ?? MATH_NORMALIZERS.latex;
+    try {
+      return normalize(String(source ?? '').trim());
+    } catch {
+      return String(source ?? '').trim();
+    }
+  }
+
+  /** 建一个公式占位节点：MathJax 就绪后换成 SVG */
+  function renderMath(source, display) {
+    const tex = normalizeMathSource(source);
+    const holder = document.createElement(display ? 'div' : 'span');
+    holder.className = display ? 'md-math md-math--block' : 'md-math';
+    holder.dataset.tex = tex;
+    holder.setAttribute('aria-label', tex);
+    holder.textContent = tex;
+
+    const cached = mathCache.get(mathCacheKey(tex, display));
+    if (cached) {
+      holder.replaceChildren(cached.cloneNode(true));
+      holder.classList.add('md-math--ready');
+      return holder;
+    }
+
+    mathPending.push({ holder, tex, display });
+    if (mathPipelineReady) {
+      upgradeMathPending();
+    }
+    return holder;
+  }
+
+  function mathCacheKey(tex, display) {
+    return `${display ? 'block' : 'inline'}\u0000${tex}`;
+  }
+
+  /** 用 MathJax 把排队的公式换成 SVG；失败就保留源码文本 */
+  function upgradeMathPending() {
+    const mathjax = window.MathJax;
+    if (!mathjax || typeof mathjax.tex2svg !== 'function') {
+      return;
+    }
+
+    const queue = mathPending;
+    mathPending = [];
+    for (const entry of queue) {
+      const node = typesetMath(entry.tex, entry.display);
+      if (!node || !entry.holder.isConnected) {
+        continue;
+      }
+      entry.holder.replaceChildren(node);
+      entry.holder.classList.add('md-math--ready');
+    }
+  }
+
+  function typesetMath(tex, display) {
+    const key = mathCacheKey(tex, display);
+    const cached = mathCache.get(key);
+    if (cached) {
+      return cached.cloneNode(true);
+    }
+    try {
+      const node = window.MathJax.tex2svg(tex, { display: Boolean(display) });
+      mathCache.set(key, node.cloneNode(true));
+      return node;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 等 MathJax 加载完（它是异步的，脚本顺序不保证 tex2svg 已就绪） */
+  function initMath() {
+    let attempts = 0;
+    const tick = () => {
+      const mathjax = window.MathJax;
+      if (mathjax && typeof mathjax.tex2svg === 'function') {
+        mathPipelineReady = true;
+        upgradeMathPending();
+        return;
+      }
+      attempts += 1;
+      if (attempts < 100) {
+        setTimeout(tick, 100);
+      }
+    };
+    tick();
+  }
+
+  initMath();
+
   function renderInline(source, parent) {
     const text = String(source ?? '');
     let index = 0;
@@ -398,7 +510,7 @@
       const char = text[index];
 
       // 转义：\* 之类原样输出
-      if (char === '\\' && index + 1 < text.length && /[\\`*_{}[\]()#+\-.!~|>:]/.test(text[index + 1])) {
+      if (char === '\\' && index + 1 < text.length && /[\\`*_{}[\]()#+\-.!~|>:$]/.test(text[index + 1])) {
         buffer += text[index + 1];
         index += 2;
         continue;
@@ -428,6 +540,17 @@
           code.textContent = text.slice(index + 1, end);
           parent.appendChild(code);
           index = end + 1;
+          continue;
+        }
+      }
+
+      // 行内公式：$...$（内容不能为空、两端不贴空格、结尾不紧跟数字，避免把 $5 当公式）
+      if (char === '$') {
+        const math = readInlineMath(text, index);
+        if (math) {
+          flush();
+          parent.appendChild(renderMath(math.body, false));
+          index = math.end;
           continue;
         }
       }
@@ -499,6 +622,41 @@
   }
 
   /** 表格单元格：去掉首尾竖线后按 | 切分 */
+  /**
+   * 从 index 处的 `$` 读出 `$...$` 的内容；不是公式就返回 null。
+   * 规则和 markdown-it 的启发式一致，主要是别把价格 `$5` 当公式。
+   */
+  function readInlineMath(text, index) {
+    if (text[index] !== '$' || text[index + 1] === '$') {
+      return null;
+    }
+    const first = text[index + 1];
+    if (first === undefined || /\s/.test(first)) {
+      return null;
+    }
+
+    let cursor = index + 1;
+    while (cursor < text.length) {
+      const char = text[cursor];
+      if (char === '\\') {
+        cursor += 2;
+        continue;
+      }
+      if (char === '$') {
+        const body = text.slice(index + 1, cursor);
+        if (!body.trim() || /\s$/.test(body)) {
+          return null;
+        }
+        if (/[0-9]/.test(text[cursor + 1] ?? '')) {
+          return null;
+        }
+        return { body, end: cursor + 1 };
+      }
+      cursor += 1;
+    }
+    return null;
+  }
+
   function splitRow(line) {
     let text = String(line).trim();
     if (text.startsWith('|')) {
@@ -507,7 +665,38 @@
     if (text.endsWith('|')) {
       text = text.slice(0, -1);
     }
-    return text.split('|').map((cell) => cell.trim());
+
+    // 单元格里的 `|` 要切开，但 `$...$` 和行内代码里的 `|` 不能切
+    const cells = [];
+    let buffer = '';
+    let inCode = false;
+    let inMath = false;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+      if (char === '\\' && index + 1 < text.length) {
+        buffer += char + text[index + 1];
+        index += 1;
+        continue;
+      }
+      if (char === '`') {
+        inCode = !inCode;
+        buffer += char;
+        continue;
+      }
+      if (!inCode && char === '$') {
+        inMath = !inMath;
+        buffer += char;
+        continue;
+      }
+      if (!inCode && !inMath && char === '|') {
+        cells.push(buffer.trim());
+        buffer = '';
+        continue;
+      }
+      buffer += char;
+    }
+    cells.push(buffer.trim());
+    return cells;
   }
 
   function isTableStart(lines, index) {
@@ -586,6 +775,36 @@
 
       if (!line.trim()) {
         index += 1;
+        continue;
+      }
+
+      // 块级公式：$$ ... $$（单行或多行）
+      if (line.trim().startsWith('$$')) {
+        const trimmed = line.trim();
+        const rest = trimmed.slice(2);
+        if (rest.endsWith('$$') && rest.length >= 2) {
+          fragment.appendChild(renderMath(rest.slice(0, -2), true));
+          index += 1;
+          continue;
+        }
+        const bodyParts = rest ? [rest] : [];
+        let cursor = index + 1;
+        while (cursor < lines.length) {
+          const candidate = lines[cursor].trim();
+          if (candidate === '$$') {
+            cursor += 1;
+            break;
+          }
+          if (candidate.endsWith('$$')) {
+            bodyParts.push(candidate.slice(0, -2));
+            cursor += 1;
+            break;
+          }
+          bodyParts.push(lines[cursor]);
+          cursor += 1;
+        }
+        fragment.appendChild(renderMath(bodyParts.join('\n'), true));
+        index = cursor;
         continue;
       }
 
@@ -2445,6 +2664,11 @@
     // 图标表：内置 + 文件内嵌（扩展侧已合并好）
     if (payload.icons && typeof payload.icons === 'object') {
       iconMap = payload.icons;
+    }
+
+    // 公式输入语法（目前只有 latex；以后可以扩成 unicodemath）
+    if (payload.math && typeof payload.math.input === 'string') {
+      mathInputMode = payload.math.input;
     }
 
     // 每种便签各自的外观：整份替换（字段少一个就退回默认值）

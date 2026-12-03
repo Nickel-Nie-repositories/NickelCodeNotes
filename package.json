@@ -1133,7 +1133,8 @@
     "compile-tests": "tsc -p . --outDir out",
     "pretest": "npm run compile-tests && npm run compile",
     "test": "vscode-test",
-    "vsix": "vsce package"
+    "vsix": "vsce package",
+    "sync-mathjax": "node tools/sync-mathjax.mjs"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
@@ -1143,6 +1144,7 @@
     "@vscode/test-electron": "^2.4.1",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.2",
+    "mathjax": "^3.2.2",
     "typescript": "^5.7.2"
   }
 }

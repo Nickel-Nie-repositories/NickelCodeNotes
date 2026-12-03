@@ -10,6 +10,18 @@ import { buildWebviewHtml } from './webview';
 export const BOARD_VIEW_TYPE = 'nickelCodeNotes.board';
 
 /**
+ * 传给 MathJax 的配置：不自动排版（我们只在渲染便签时显式调 tex2svg），
+ * 行内 `$...$`、块级 `$$...$$`，输出 SVG（矢量，缩放不糊，不需要字体文件）。
+ */
+const MATHJAX_CONFIG = `
+window.MathJax = {
+  tex: { inlineMath: [['$', '$']], displayMath: [['$$', '$$']], processEscapes: true },
+  svg: { fontCache: 'global' },
+  options: { enableMenu: false },
+  startup: { typeset: false },
+};`;
+
+/**
  * `.ncnote` 的编辑器：文件本身是 JSON 文本，所以用 CustomTextEditorProvider。
  *
  * 选文本型的理由（见 README）：
@@ -62,6 +74,9 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       script: 'ncnote.js',
       styles: ['ncnote.css', 'ncnote-papers.css'],
       title: 'NickelCodeNotes',
+      // MathJax：只做我们显式调用的 tex2svg，不扫描页面
+      inlineScript: MATHJAX_CONFIG,
+      preScripts: ['mathjax/tex-svg.js'],
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
@@ -183,6 +198,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           decoration,
           vars,
           styles,
+          // 公式输入语法：现在只有 LaTeX；以后接 UnicodeMath 在这里加一档
+          math: { input: 'latex' },
           background,
           title,
           icons,
@@ -229,6 +246,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
           decoration,
           vars,
           styles,
+          // 公式输入语法：现在只有 LaTeX；以后接 UnicodeMath 在这里加一档
+          math: { input: 'latex' },
           background,
           title,
           icons,
