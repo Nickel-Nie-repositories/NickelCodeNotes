@@ -123,7 +123,7 @@
 | `nickelCodeNotes.chain.curve` | `catenary` 悬链线 / `parabola` 抛物线（锁链下垂形状） | `catenary` |
 | `nickelCodeNotes.chain.sag` | 0–100%（0 = 绷直） | `45` |
 | `nickelCodeNotes.chain.shadow` | `none` 无 / `drop` 有（`feDropShadow` 按环轮廓） | `drop` |
-| `nickelCodeNotes.<kind>.paper` | `note` 便签 / `photo` 相纸 / `binder` 活页纸 / `tear` 记事本页（`<kind>` = `note` / `table` / `photo`） | 普通与表格 `note`，图片 `photo` |
+| `nickelCodeNotes.<kind>.paper` | `note` 便签 / `photo` 相纸 / `plastic` 塑料卡 / `binder` 活页纸 / `tear` 记事本页（`<kind>` = `note` / `table` / `photo` / `todo`） | 普通、表格、待办 `note`，图片 `photo` |
 | `nickelCodeNotes.<kind>.pin` | `none` / `tape` / `magnet` / `pin` / `thumbtack` / `ring` | 普通与表格 `pin`，图片 `tape` |
 | `nickelCodeNotes.<kind>.pos` | `left` 左上 / `right` 右上 / `center` 居中 | `center` |
 | `nickelCodeNotes.<kind>.shadow` | `off` 无 / `single` 单层 / `double` 双层 | `double` |
@@ -258,7 +258,8 @@
 | `binder` 活页纸 | 左边一列**打穿**的孔（真正透出背景）+ 每孔往左一条撕缝，内容有横线 |
 | `tear` 记事本页 | 左边一条略不齐的撕边 + 横线，没有孔 |
 
-- 默认：普通便签 = 便签 + 圆头图钉；表格便签 = 便签 + 圆头图钉；**图片便签 = 相纸 + 胶带**；
+- 默认：普通便签 = 便签 + 圆头图钉；表格便签 = 便签 + 圆头图钉；**图片便签 = 相纸 + 胶带**；待办便签 = 便签 + 圆头图钉；
+- 四种便签：普通、**待办**（外观与普通便签完全一样，只是单独占一组设置）、表格、图片；右键「新建便签」是一个子菜单，四种都从这里建；
 - 纸张决定纸面纹理与内容排布（`note--paper-*`），图钉决定顶部的装饰（`note--pin-*`），两者互不影响；
 - 三种便签各有**独立的一组**：纸张、图钉、图钉位置、阴影、倾斜、卷边、压痕、字体；表格/图片的尺寸也各自归组，只有 `note.textOffset`（文字下移）三种共用；
 - 活页纸的孔用**单层** `mask`（每 34px 一个径向渐变）挖穿纸面，撕缝画在 `::after` 上；记事本页的撕边用 `::before` 上的 `clip-path`。两者都只作用于纸面这一层，**图钉不会被裁掉**；

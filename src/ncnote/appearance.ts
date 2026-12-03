@@ -28,6 +28,14 @@ export type AppearanceKey =
   | 'photoFold'
   | 'photoPress'
   | 'photoFont'
+  | 'todoPaper'
+  | 'todoPin'
+  | 'todoPos'
+  | 'todoShadow'
+  | 'todoRotate'
+  | 'todoFold'
+  | 'todoPress'
+  | 'todoFont'
   | 'photoPaper'
   | 'photoPin'
   | 'bgColor'
@@ -249,7 +257,7 @@ const KIND_DECORATIONS: Array<{
 /** 一种便签的控件：纸张 + 图钉 + 上面那六项公共外观 */
 function kindControls(
   section: string,
-  keyPrefix: 'note' | 'table' | 'photo',
+  keyPrefix: 'note' | 'table' | 'photo' | 'todo',
   configPrefix: string,
   paperDefault: string,
   pinDefault: string,
@@ -359,6 +367,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     cssVar: '--photo-note-max-w',
     default: 420,
   },
+  ...kindControls('待办便签', 'todo', 'todo', 'note', 'pin'),
   {
     kind: 'color',
     section: '背景',
@@ -959,7 +968,7 @@ export interface NoteStyle {
 
 /** 每种便签各自的外观，页面按 kind 取用 */
 export function noteStyles(appearance: Appearance): Record<
-  'text' | 'table' | 'photo',
+  'text' | 'table' | 'photo' | 'todo',
   NoteStyle
 > {
   const of = (paper: string, pin: string, pos: string, shadow: string, rotate: string, fold: string, press: string, font: string): NoteStyle => ({
@@ -1003,6 +1012,16 @@ export function noteStyles(appearance: Appearance): Record<
       String(appearance.photoFold),
       String(appearance.photoPress),
       String(appearance.photoFont),
+    ),
+    todo: of(
+      String(appearance.todoPaper),
+      String(appearance.todoPin),
+      String(appearance.todoPos),
+      String(appearance.todoShadow),
+      String(appearance.todoRotate),
+      String(appearance.todoFold),
+      String(appearance.todoPress),
+      String(appearance.todoFont),
     ),
   };
 }

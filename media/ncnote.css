@@ -403,6 +403,66 @@ body {
   cursor: pointer;
 }
 
+/* 带子菜单的项：右边一个 › */
+.menu__item--parent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menu__arrow {
+  margin-left: 12px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.65;
+}
+
+/* 子菜单：默认收起，悬停展开；贴近右边缘时向左展开 */
+.menu__submenu {
+  position: absolute;
+  top: -5px;
+  left: 100%;
+  /* 与父项留出视觉间隙，但不让 hover 断开（见下面的 ::before 桥） */
+  margin-left: 6px;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+  border-radius: 4px;
+  background: var(--vscode-menu-background, #252526);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* 透明桥：盖住父项与子菜单之间的空隙，鼠标经过时不会丢 hover */
+.menu__submenu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 6px;
+}
+
+.menu__item--parent:hover > .menu__submenu,
+.menu__item--parent:focus-within > .menu__submenu {
+  display: flex;
+}
+
+.menu__submenu--left {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 6px;
+}
+
+.menu__submenu--left::before {
+  left: auto;
+  right: -6px;
+}
+
 .menu__item:hover,
 .menu__item:focus-visible {
   background: var(--vscode-menu-selectionBackground, #094771);

@@ -93,6 +93,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 纸张细化：相纸改成直角、留白 18px；活页纸的孔用 `mask` 真打穿纸面（透出背景），并从孔左侧撕开一条缝；撕口不再是底边锯齿——活页纸只有孔上的缺口，记事本页只在纸面左侧做一条略不齐的撕边；裁剪只作用在纸面层，图钉不再被裁掉。
 - 修复外观面板入口丢失：设置项改为脚本生成时把原来的 `command:` 链接说明冲掉了；现在在最上面固定一条 `nickelCodeNotes.appearancePanel`，说明里带「打开外观面板」的链接。
 - 纸张调整：原来的活页纸实现（`mask-composite: subtract`）把整张纸都挖透了，效果更像透明板，于是把它独立成新选项「塑料卡」（`plastic`：半透明、圆角、高光、轻微磨砂）；「活页纸」重做——孔改成单层 `mask` 真挖穿，撕缝改用 `::after` 上的细缝，每 34px 一条，对齐孔的位置。
+- 新增第四种便签 **待办便签**（`kind: "todo"`）：渲染、编辑、拖拽、任务框等行为与普通便签完全一致，只是单独占一组外观设置（`todo.paper|pin|pos|shadow|rotation|fold|press|fontScheme`），因此可以单独选纸张。右键「新建便签」改成带 `›` 的子菜单：普通便签 / 待办便签 / 表格便签 / 图片便签，靠近右边缘时子菜单自动向左展开。
+- 修复子菜单收回：父项与子菜单之间原本有 4px 空隙，鼠标跨过去时 `:hover` 断掉导致子菜单关闭。现在改为贴边定位 + 6px 视觉间隙，并用子菜单的透明 `::before` 桥盖住这段空隙（左右翻都有镜像）。
 - 设置项 `nickelCodeNotes.pin.style`、`nickelCodeNotes.pin.position`、`nickelCodeNotes.note.shadow`、`nickelCodeNotes.note.rotation`、`nickelCodeNotes.note.fold`、`nickelCodeNotes.note.press`，说明文字里带 `command:` 跳转链接。
 - 「画板外观」面板：上方一张示例便签实时反映当前设置，下方每组设置一行「标签 + 下拉框」；选择后立即写回用户设置并刷新已打开的画板。面板与画板各自维护样式，不共用。
 - 错误提示：JSON 语法错误时在画板顶部展示，不弹窗、不崩。

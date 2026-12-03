@@ -284,6 +284,7 @@
     text: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
     table: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
     photo: { paper: 'photo', pin: 'tape', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
+    todo: { paper: 'note', pin: 'pin', pos: 'center', shadow: 'double', rotate: 'slight', fold: 'none', press: 'on', font: 'board' },
   };
 
   /** 附属标签的尺寸（来自「标签」这组设置） */
@@ -821,7 +822,9 @@
     for (const note of notes) {
       const isTable = note.kind === 'table';
       const isPhoto = note.kind === 'photo';
-      const kindStyle = noteStyles[isTable ? 'table' : isPhoto ? 'photo' : 'text'];
+      const kindStyle = noteStyles[
+        note.kind === 'table' ? 'table' : note.kind === 'photo' ? 'photo' : note.kind === 'todo' ? 'todo' : 'text'
+      ];
       const el = document.createElement('div');
       el.className =
         `note note--${note.color} ${extra}` +
@@ -2446,7 +2449,7 @@
 
     // 每种便签各自的外观：整份替换（字段少一个就退回默认值）
     if (payload.styles && typeof payload.styles === 'object') {
-      for (const kind of ['text', 'table', 'photo']) {
+      for (const kind of ['text', 'table', 'photo', 'todo']) {
         const source = payload.styles[kind];
         if (source && typeof source === 'object') {
           const next = { ...noteStyles[kind] };
@@ -3537,13 +3540,51 @@
       ...items.map((item) => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'menu__item';
+        button.className = item.children ? 'menu__item menu__item--parent' : 'menu__item';
         button.setAttribute('role', 'menuitem');
         button.textContent = item.label;
-        button.addEventListener('click', () => {
-          hideMenu();
-          item.run();
-        });
+
+        if (Array.isArray(item.children) && item.children.length > 0) {
+          const arrow = document.createElement('span');
+          arrow.className = 'menu__arrow';
+          arrow.textContent = '›';
+          button.appendChild(arrow);
+
+          const submenu = document.createElement('div');
+          submenu.className = 'menu__submenu';
+          submenu.setAttribute('role', 'menu');
+          for (const child of item.children) {
+            const childButton = document.createElement('button');
+            childButton.type = 'button';
+            childButton.className = 'menu__item';
+            childButton.setAttribute('role', 'menuitem');
+            childButton.textContent = child.label;
+            childButton.addEventListener('click', (event) => {
+              event.stopPropagation();
+              hideMenu();
+              child.run();
+            });
+            submenu.appendChild(childButton);
+          }
+          button.appendChild(submenu);
+
+          // 贴近右边缘时改成向左展开
+          button.addEventListener('pointerenter', () => {
+            const rect = button.getBoundingClientRect();
+            const width = submenu.offsetWidth || 150;
+            if (rect.right + width + 8 > window.innerWidth) {
+              submenu.classList.add('menu__submenu--left');
+            } else {
+              submenu.classList.remove('menu__submenu--left');
+            }
+          });
+        } else {
+          button.addEventListener('click', () => {
+            hideMenu();
+            item.run();
+          });
+        }
+
         return button;
       }),
     );
@@ -3700,9 +3741,15 @@
     const world = screenToWorld(event.clientX, event.clientY);
     showMenu(event.clientX, event.clientY, [
       { label: '聚焦原点', run: () => focusOrigin() },
-      { label: '新建便签', run: () => createNoteAt(world) },
-      { label: '新建表格便签', run: () => createNoteAt(world, 'table') },
-      { label: '新建图片便签', run: () => createNoteAt(world, 'photo') },
+      {
+        label: '新建便签',
+        children: [
+          { label: '普通便签', run: () => createNoteAt(world, 'text') },
+          { label: '待办便签', run: () => createNoteAt(world, 'todo') },
+          { label: '表格便签', run: () => createNoteAt(world, 'table') },
+          { label: '图片便签', run: () => createNoteAt(world, 'photo') },
+        ],
+      },
       { label: '新建图钉', run: () => createPinAt(world) },
       { label: '新建绳子', run: () => enterRopeMode() },
     ]);

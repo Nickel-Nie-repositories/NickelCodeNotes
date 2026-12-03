@@ -21,7 +21,7 @@ export interface BoardCamera {
 }
 
 /** 便签种类：普通文本（默认）、表格（按内容自适应尺寸）或图片 */
-export type NoteKind = 'text' | 'table' | 'photo';
+export type NoteKind = 'text' | 'table' | 'photo' | 'todo';
 
 /**
  * 图片便签里的图片。
@@ -457,7 +457,13 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
   const width = toNumber(value.w, DEFAULT_NOTE_WIDTH);
   const color = NOTE_COLORS.includes(value.color as NoteColor) ? (value.color as NoteColor) : 'yellow';
   const kind: NoteKind =
-    value.kind === 'table' ? 'table' : value.kind === 'photo' ? 'photo' : 'text';
+    value.kind === 'table'
+      ? 'table'
+      : value.kind === 'photo'
+        ? 'photo'
+        : value.kind === 'todo'
+          ? 'todo'
+          : 'text';
 
   return {
     id: typeof value.id === 'string' && value.id ? value.id : `note-${index + 1}`,
