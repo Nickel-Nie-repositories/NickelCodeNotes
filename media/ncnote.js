@@ -1884,6 +1884,7 @@
   const num = (value) => RenderKit.num(value);
   const polylinePath = (points) => RenderKit.polylinePath(points);
   const sagShape = (s, curve) => RenderKit.sagShape(s, curve);
+  const curveConfigFor = (style) => RenderKit.curveConfigFor(style);
   const mixHex = (color, target, amount) => RenderKit.mixHex(color, target, amount);
 
   /** 把画板当前的绳子设置同步给渲染模块 */
