@@ -1872,11 +1872,47 @@
   }
 
   /** 遍历所有可选对象（便签 + 图钉 + 绳子） */
+  function inkPaths() {
+    const out = [];
+    for (const layer of [inkLayerEl, highlightLayerEl]) {
+      if (!layer) {
+        continue;
+      }
+      out.push(...Array.from(layer.querySelectorAll('path.ink-stroke')));
+    }
+    return out;
+  }
+
+  function selectedInkIds() {
+    return (lastBoard?.ink ?? [])
+      .filter((stroke) => selectedIds.has(stroke.id))
+      .map((stroke) => stroke.id);
+  }
+
+  /** 当前选中的便签/图钉（不含绳子），用于整组拖动 */
+  function collectSelectedDraggables() {
+    const members = [];
+    for (const el of draggableObjects()) {
+      const id = idOf(el);
+      if (!id || !selectedIds.has(id)) {
+        continue;
+      }
+      const left = parseFloat(el.style.left);
+      const top = parseFloat(el.style.top);
+      if (!Number.isFinite(left) || !Number.isFinite(top)) {
+        continue;
+      }
+      members.push({ el, left, top });
+    }
+    return members;
+  }
+
   function allObjects() {
     return [
       ...Array.from(notesLayerEl.children),
       ...Array.from(pinsLayerEl.children),
       ...(ropesLayerEl ? Array.from(ropesLayerEl.children) : []),
+      ...inkPaths(),
     ].map((el) => /** @type {HTMLElement} */ (el));
   }
 
@@ -3048,7 +3084,15 @@
 
   /** 拖拽中：整组便签跟着指针走。相机也可能在动（边缘位移/缩放），所以单独成函数 */
   function updateDragGeometry() {
-    if (!drag || (drag.kind !== 'drag' && drag.kind !== 'pin') || !drag.group) {
+    if (!drag) {
+      return;
+    }
+    const isInkDrag = drag.kind === 'ink';
+    const isObjectDrag = drag.kind === 'drag' || drag.kind === 'pin';
+    if (!isInkDrag && !isObjectDrag) {
+      return;
+    }
+    if (!isInkDrag && !drag.group) {
       return;
     }
 
@@ -3056,17 +3100,37 @@
     const worldX = (pointer.x - rect.left - camera.x) / camera.zoom;
     const worldY = (pointer.y - rect.top - camera.y) / camera.zoom;
 
-    // 以「被按住的那张」为基准算位移，再整组平移
-    const dx = worldX - drag.grabX - drag.noteLeft;
-    const dy = worldY - drag.grabY - drag.noteTop;
+    let dx = 0;
+    let dy = 0;
+    if (isInkDrag) {
+      // 从笔迹起手：以世界坐标差为准
+      dx = worldX - drag.startWorld.x;
+      dy = worldY - drag.startWorld.y;
+    } else {
+      // 以「被按住的那张」为基准算位移，再整组平移
+      dx = worldX - drag.grabX - drag.noteLeft;
+      dy = worldY - drag.grabY - drag.noteTop;
+    }
+    drag.lastDx = dx;
+    drag.lastDy = dy;
 
+    // 便签 / 图钉整组
     const moved = new Set();
-    for (const member of drag.group) {
+    for (const member of drag.group ?? []) {
       member.el.style.left = `${member.left + dx}px`;
       member.el.style.top = `${member.top + dy}px`;
       const id = idOf(member.el);
       if (id) {
         moved.add(id);
+      }
+    }
+
+    // 选中的笔迹跟着一起走
+    if (drag.inkIds && drag.inkIds.length > 0) {
+      for (const path of inkPaths()) {
+        if (selectedIds.has(idOf(path))) {
+          path.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
       }
     }
 
@@ -3288,6 +3352,28 @@
     return members;
   }
 
+  /**
+   * 提交笔迹位移。noteIds 里的便签这次也一起移动了：
+   * 绑在它们上面的荧光笔不用管（相对坐标，天然跟随）。
+   */
+  function commitInkMove(ids, dx, dy, group) {
+    if (!ids || ids.length === 0 || (!dx && !dy)) {
+      return;
+    }
+    const noteIds = [];
+    for (const member of group ?? []) {
+      const id = idOf(member.el);
+      if (id && (lastBoard?.notes ?? []).some((note) => note.id === id)) {
+        noteIds.push(id);
+      }
+    }
+    vscode.postMessage({
+      type: 'moveInk',
+      items: ids.map((id) => ({ id, dx, dy })),
+      noteIds,
+    });
+  }
+
   /** 松手时提交一次编辑：整组坐标一起写，仍然是一个撤销步 */
   function commitMove(group) {
     const moves = [];
@@ -3332,14 +3418,33 @@
     const notes = (board.notes ?? []).filter((note) => selectedIds.has(note.id));
     const pins = (board.pins ?? []).filter((pin) => selectedIds.has(pin.id));
     const ropes = (board.ropes ?? []).filter((rope) => selectedIds.has(rope.id));
-    if (notes.length + pins.length + ropes.length === 0) {
+    const ink = (board.ink ?? [])
+      .filter((stroke) => selectedIds.has(stroke.id))
+      .map((stroke) => {
+        if (!stroke.noteId) {
+          return stroke;
+        }
+        const rect = noteRectOf(stroke.noteId);
+        if (!rect) {
+          return stroke;
+        }
+        // 绑定的荧光笔：复制时换算成世界坐标，粘贴后不再绑定
+        const { noteId, ...rest } = stroke;
+        void noteId;
+        return {
+          ...rest,
+          points: stroke.points.map((value, index) => Math.round((value + (index % 2 === 0 ? rect.x : rect.y)) * 10) / 10),
+        };
+      });
+
+    if (notes.length + pins.length + ropes.length + ink.length === 0) {
       return null;
     }
-    if (notes.length + pins.length + ropes.length > CLIPBOARD_MAX_ITEMS) {
+    if (notes.length + pins.length + ropes.length + ink.length > CLIPBOARD_MAX_ITEMS) {
       showToast(`一次最多复制 ${CLIPBOARD_MAX_ITEMS} 个对象`);
       return null;
     }
-    return { notes, pins, ropes };
+    return { notes, pins, ropes, ink };
   }
 
   function copySelection() {
@@ -3348,7 +3453,7 @@
       return false;
     }
     vscode.postMessage({ type: 'copy', payload });
-    const count = payload.notes.length + payload.pins.length + payload.ropes.length;
+    const count = payload.notes.length + payload.pins.length + payload.ropes.length + payload.ink.length;
     showToast(`已复制 ${count} 项`);
     return true;
   }
@@ -4079,6 +4184,9 @@
 
   /** 选中态的类名：便签 / 绳子 / 裸图钉各不相同 */
   function selectionClassOf(objectEl) {
+    if (objectEl.classList.contains('ink-stroke')) {
+      return 'ink--selected';
+    }
     if (objectEl.classList.contains('pin')) {
       return 'pin--selected';
     }
@@ -4106,6 +4214,7 @@
         objectEl.classList.remove('note--selected');
         objectEl.classList.remove('rope--selected');
         objectEl.classList.remove('pin--selected');
+        objectEl.classList.remove('ink--selected');
       }
     }
 
@@ -5164,6 +5273,20 @@
       return;
     }
 
+    const inkPathEl = target.closest?.('path.ink-stroke') ?? null;
+    if (inkPathEl) {
+      const id = idOf(inkPathEl);
+      if (id && !selectedIds.has(id)) {
+        selectOnly(id);
+      }
+      const items = [
+        { label: '复制', run: () => copySelection() },
+        { label: '删除', run: () => removeItems(Array.from(selectedIds)) },
+      ];
+      showMenu(event.clientX, event.clientY, items);
+      return;
+    }
+
     const pinEl = target.closest('.pin');
     if (pinEl) {
       // 右键未选中的图钉：先只选它；右键已选中的，保持当前多选
@@ -5351,6 +5474,7 @@
     pointer = { x: event.clientX, y: event.clientY };
 
     const target = /** @type {HTMLElement} */ (event.target);
+    const inkEl = target.closest?.('path.ink-stroke') ?? null;
     const ropeEl = target.closest('.rope');
     const pinEl = target.closest('.pin');
     const noteEl = target.closest('.note');
@@ -5364,7 +5488,7 @@
     drag = {
       pointerId: event.pointerId,
       // 绳子 → 只负责点选；图钉 → 直接拖动；钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
-      kind: ropeEl ? 'rope' : pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
+      kind: inkEl ? 'ink' : ropeEl ? 'rope' : pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
@@ -5380,7 +5504,15 @@
       },
     };
 
-    if (ropeEl) {
+    if (inkEl) {
+      drag.inkEl = inkEl;
+      const inkId = idOf(inkEl);
+      if (additive) {
+        toggleSelected(inkId);
+      } else if (!selectedIds.has(inkId)) {
+        selectOnly(inkId);
+      }
+    } else if (ropeEl) {
       // 记下来：松手时用它做单击/双击判定（指针捕获后 click 拿不到目标）
       drag.ropeEl = ropeEl;
       const ropeId = idOf(ropeEl);
@@ -5420,14 +5552,28 @@
       drag.grabY = worldY - parseFloat(pressedEl.style.top);
       drag.noteLeft = parseFloat(pressedEl.style.left);
       drag.noteTop = parseFloat(pressedEl.style.top);
-      // 多选时整组一起动
+      // 多选时整组一起动（笔迹也一起走）
       drag.group = collectDragGroup(pressedEl);
+      drag.inkIds = selectedInkIds();
       for (const member of drag.group) {
         member.el.classList.add('is-dragging');
       }
       document.body.classList.add('is-dragging');
+    }
 
-      // 中/高档：被按住的那张绕抓取点摆动（只动这一张，其余刚体跟随）
+    // 从笔迹起手：把选中的便签/图钉也并成一组
+    if (drag.kind === 'ink') {
+      drag.group = collectSelectedDraggables();
+      drag.inkIds = selectedInkIds();
+      for (const member of drag.group) {
+        member.el.classList.add('is-dragging');
+      }
+      if (drag.group.length > 0) {
+        document.body.classList.add('is-dragging');
+      }
+    }
+
+    // 中/高档：被按住的那张绕抓取点摆动（只动这一张，其余刚体跟随）
       if (drag.kind === 'drag' && motionLevel !== 'low') {
         const swayEl = drag.noteEl;
         if (swayEl) {
@@ -5461,7 +5607,6 @@
           }
         }
       }
-    }
 
     viewportEl.setPointerCapture(event.pointerId);
     startEdgeLoop();
@@ -5492,7 +5637,7 @@
       camera.x += dx;
       camera.y += dy;
       applyCamera();
-    } else if (drag.kind === 'drag' || drag.kind === 'pin') {
+    } else if (drag.kind === 'drag' || drag.kind === 'pin' || drag.kind === 'ink') {
       scheduleDragUpdate();
     } else if (drag.kind === 'marquee') {
       updateMarquee(event.clientX, event.clientY);
@@ -5543,7 +5688,26 @@
       updateDragGeometry();
     }
 
-    const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl, ropeEl } = drag;
+    const { kind, moved, noteEl, titleEl, additive, group, vx, vy, swayEl, ropeEl, inkIds, lastDx, lastDy } = drag;
+
+    if (kind === 'ink') {
+      if (moved >= MOVE_SLOP) {
+        const dx = Math.round((lastDx ?? 0) * 10) / 10;
+        const dy = Math.round((lastDy ?? 0) * 10) / 10;
+        if (group && group.length > 0) {
+          commitMove(group);
+        }
+        commitInkMove(inkIds, dx, dy, group);
+      }
+      // 收尾：和常规拖动一样把状态清干净，否则下一次按下会被"还有拖拽"挡住
+      drag = null;
+      cancelDragFrame();
+      stopEdgeLoop();
+      viewportEl.classList.remove('is-panning');
+      document.body.classList.remove('is-dragging');
+      hideMarquee();
+      return;
+    }
     // 松手回弹：先排好队，等整板重渲染时给新元素套上
     if (kind === 'drag' && moved >= MOVE_SLOP && group && group.length > 0) {
       queueSettle(group, vx ?? 0, vy ?? 0, drag.sway ?? 0);
@@ -5600,6 +5764,7 @@
         lastClick = null;
         cancelFocusTimer();
         commitMove(group);
+        commitInkMove(inkIds, lastDx ?? 0, lastDy ?? 0, group);
       }
       return;
     }
@@ -5632,6 +5797,7 @@
         lastClick = null;
         cancelFocusTimer();
         commitMove(group);
+        commitInkMove(inkIds, lastDx ?? 0, lastDy ?? 0, group);
       }
     }
   }
@@ -5808,6 +5974,9 @@
     if (payload.pins.length > 0) {
       parts.push(`${payload.pins.length} 颗图钉`);
     }
+    if (payload.ink.length > 0) {
+      parts.push(`${payload.ink.length} 条手绘`);
+    }
     const summary = parts.join(' ');
     lastCopiedText = summary;
     if (event.clipboardData) {
@@ -5818,7 +5987,7 @@
         showToast('图片过多：这次复制只带了文字与结构，图片粘贴后是空框');
       }
     }
-    showToast(`已复制 ${payload.notes.length + payload.pins.length + payload.ropes.length} 项`);
+    showToast(`已复制 ${payload.notes.length + payload.pins.length + payload.ropes.length + payload.ink.length} 项`);
   });
 
   // ---------- 剪贴板 HTML 载荷（跨窗口/跨机器） ----------
@@ -5871,6 +6040,7 @@
       }),
       pins: payload.pins,
       ropes: payload.ropes,
+      ink: payload.ink ?? [],
     };
   }
 
@@ -5887,6 +6057,7 @@
       }),
       pins: payload.pins,
       ropes: payload.ropes,
+      ink: payload.ink ?? [],
     };
   }
 
@@ -5959,19 +6130,20 @@
       const notes = Array.isArray(payload.notes) ? payload.notes : null;
       const pins = Array.isArray(payload.pins) ? payload.pins : null;
       const ropes = Array.isArray(payload.ropes) ? payload.ropes : null;
+      const ink = Array.isArray(payload.ink) ? payload.ink : [];
       if (!notes || !pins || !ropes) {
         return 'invalid';
       }
-      if (notes.length + pins.length + ropes.length === 0) {
+      if (notes.length + pins.length + ropes.length + ink.length === 0) {
         return 'invalid';
       }
-      if (notes.length + pins.length + ropes.length > CLIPBOARD_MAX_ITEMS) {
+      if (notes.length + pins.length + ropes.length + ink.length > CLIPBOARD_MAX_ITEMS) {
         return 'invalid';
       }
       if (clipboardChecksum(JSON.stringify(payload)) !== envelope.checksum) {
         return 'invalid';
       }
-      return { notes, pins, ropes };
+      return { notes, pins, ropes, ink };
     } catch {
       return 'invalid';
     }
@@ -6077,7 +6249,9 @@
       selectedIds = new Set(ids);
       applySelection();
       if (ids.length > 0) {
-        showToast(`已粘贴 ${payload.noteCount ?? 0} 张便签、${payload.ropeCount ?? 0} 条绳子`);
+        showToast(
+          `已粘贴 ${payload.noteCount ?? 0} 张便签、${payload.ropeCount ?? 0} 条绳子、${payload.inkCount ?? 0} 条手绘`,
+        );
       }
       return;
     }

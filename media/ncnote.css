@@ -75,6 +75,9 @@ body {
   position: absolute;
   top: 0;
   left: 0;
+  /* 每层给一个显式 z-index：便签选中时 z-index 会抬到 1，
+     但它只应该盖住其它便签，不能盖住上方的荧光笔层 */
+  z-index: 2;
 }
 
 /*
@@ -1875,6 +1878,7 @@ body.is-dragging * {
   left: 0;
   top: 0;
   width: 0;
+  z-index: 3;
   height: 0;
   pointer-events: none;
 }
@@ -2360,6 +2364,11 @@ body.is-dragging * {
   width: 0;
   height: 0;
   pointer-events: none;
+  z-index: 1;
+}
+
+.ink-layer--highlight {
+  z-index: 4;
 }
 
 .ink-layer .ink-svg {
@@ -2368,9 +2377,22 @@ body.is-dragging * {
 
 .ink-stroke {
   fill: none;
+  /* 父层 pointer-events: none，这里显式打开，选择工具下才点得到 */
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* 选中：描边阴影 */
+.ink-stroke.ink--selected {
+  filter: drop-shadow(0 0 2px var(--ink-sel, #ffd666))
+    drop-shadow(0 0 6px var(--ink-sel-soft, rgba(255, 214, 102, 0.55)));
 }
 
 .is-ink-mode #viewport {
+  cursor: crosshair;
+}
+
+.is-ink-mode .ink-stroke {
   cursor: crosshair;
 }
 
@@ -2628,4 +2650,12 @@ body.is-dragging * {
   pointer-events: none;
   z-index: 55;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35) inset;
+}
+
+
+#pins-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
 }

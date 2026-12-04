@@ -20,6 +20,7 @@ import {
   expandClipboardPayload,
   normalizeInkStroke,
   parseBoard,
+  unbindInkStroke,
   serializeBoard,
   upsertRope,
   type BoardIcon,
@@ -632,6 +633,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         at?: unknown;
         photoScale?: unknown;
         stroke?: unknown;
+        noteIds?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -708,6 +710,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
         if (message?.type === 'pastePayload') {
           void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
+        // 手绘：整组平移
+        if (message?.type === 'moveInk') {
+          void moveInk(document, message.items, message.noteIds);
           return;
         }
 
@@ -1100,6 +1108,7 @@ interface ClipboardPayload {
   notes: Array<Record<string, unknown>>;
   pins: Array<Record<string, unknown>>;
   ropes: Array<Record<string, unknown>>;
+  ink: Array<Record<string, unknown>>;
 }
 
 /** 同一扩展宿主内共享，所以可以跨 .ncnote 文件粘贴 */
@@ -1202,10 +1211,12 @@ function sanitizeClipboardPayload(raw: unknown): ClipboardPayload | null {
   const notes = Array.isArray(record.notes) ? record.notes : [];
   const pins = Array.isArray(record.pins) ? record.pins : [];
   const ropes = Array.isArray(record.ropes) ? record.ropes : [];
-  if (notes.length + pins.length + ropes.length === 0) {
+  const ink = Array.isArray(record.ink) ? record.ink : [];
+  const total = notes.length + pins.length + ropes.length + ink.length;
+  if (total === 0) {
     return null;
   }
-  if (notes.length + pins.length + ropes.length > MAX_CLIPBOARD_ITEMS) {
+  if (total > MAX_CLIPBOARD_ITEMS) {
     return null;
   }
   const keep = (item: unknown): item is Record<string, unknown> =>
@@ -1214,6 +1225,7 @@ function sanitizeClipboardPayload(raw: unknown): ClipboardPayload | null {
     notes: notes.filter(keep),
     pins: pins.filter(keep),
     ropes: ropes.filter(keep),
+    ink: ink.filter(keep),
   };
 }
 
@@ -1258,7 +1270,7 @@ async function pasteExternalPayload(
 }
 
 /** 真正插入：重编号、偏移、重连绳子、写回文件 */
-async function insertClipboardPayload(
+export async function insertClipboardPayload(
   document: BoardDocument,
   panel: vscode.WebviewPanel,
   clip: ClipboardPayload,
@@ -1274,7 +1286,7 @@ async function insertClipboardPayload(
   };
 
   // 只复制了一条绳子：交给页面进入结绳模式，样式沿用被复制的那条
-  if (clip.notes.length === 0 && clip.pins.length === 0) {
+  if (clip.notes.length === 0 && clip.pins.length === 0 && clip.ink.length === 0) {
     const rope = clip.ropes[0];
     if (!rope) {
       void panel.webview.postMessage({ type: 'pasteEmpty' });
@@ -1322,18 +1334,30 @@ async function insertClipboardPayload(
   const newNotes = expanded.notes;
   const newPins = expanded.pins;
   const newRopes = expanded.ropes;
+  const newInk = expanded.ink;
+  const existingInk = Array.isArray((record as { ink?: unknown }).ink)
+    ? ((record as { ink: Array<Record<string, unknown>> }).ink)
+    : [];
 
   record.notes = [...existingNotes, ...newNotes];
   record.pins = [...existingPins, ...newPins];
   record.ropes = [...existingRopes, ...newRopes];
+  if (newInk.length > 0) {
+    record.ink = [...existingInk, ...newInk];
+  }
 
   await document.write(`${JSON.stringify(record, null, 2)}\n`, '粘贴');
 
   void panel.webview.postMessage({
     type: 'pasted',
-    ids: [...newNotes.map((note) => note.id as string), ...newPins.map((pin) => pin.id as string)],
+    ids: [
+      ...newNotes.map((note) => note.id as string),
+      ...newPins.map((pin) => pin.id as string),
+      ...newInk.map((stroke) => stroke.id as string),
+    ],
     noteCount: newNotes.length,
     ropeCount: newRopes.length,
+    inkCount: newInk.length,
   });
 }
 
@@ -1386,6 +1410,109 @@ async function addImageNote(
   await document.write(`${JSON.stringify(record, null, 2)}\n`, '粘贴图片');
 
   void panel.webview.postMessage({ type: 'pasted', ids: [id], noteCount: 1, ropeCount: 0 });
+}
+
+type BoardInkStrokeLike = {
+  id?: string;
+  points?: number[];
+  noteId?: string;
+  [key: string]: unknown;
+};
+
+/** 手绘：按 id 平移若干条笔画 */
+export async function moveInk(document: BoardDocument, items: unknown, movedNoteIds?: unknown): Promise<void> {
+  if (!Array.isArray(items)) {
+    return;
+  }
+
+  // 同一次拖动里也移动了的便签：绑在它们身上的荧光笔保持绑定（相对坐标天然跟随）
+  const movedNotes = new Set(
+    Array.isArray(movedNoteIds) ? movedNoteIds.filter((id): id is string => typeof id === 'string') : [],
+  );
+  const deltas = new Map<string, { dx: number; dy: number }>();
+  for (const item of items) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const { id, dx, dy } = item as { id?: unknown; dx?: unknown; dy?: unknown };
+    if (typeof id !== 'string' || typeof dx !== 'number' || typeof dy !== 'number') {
+      continue;
+    }
+    deltas.set(id, { dx, dy });
+  }
+  if (deltas.size === 0) {
+    return;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+
+  const record = parsed as Record<string, unknown>;
+
+  // 便签位置：绑定的荧光笔要先换成世界坐标再平移
+  const notePositions = new Map<string, { x: number; y: number }>();
+  if (Array.isArray(record.notes)) {
+    for (const note of record.notes) {
+      if (!note || typeof note !== 'object') {
+        continue;
+      }
+      const item = note as { id?: unknown; x?: unknown; y?: unknown };
+      if (typeof item.id === 'string') {
+        notePositions.set(item.id, {
+          x: typeof item.x === 'number' ? item.x : 0,
+          y: typeof item.y === 'number' ? item.y : 0,
+        });
+      }
+    }
+  }
+
+  const list = Array.isArray(record.ink) ? record.ink : [];
+  let changed = false;
+  for (let index = 0; index < list.length; index += 1) {
+    const stroke = list[index];
+    if (!stroke || typeof stroke !== 'object') {
+      continue;
+    }
+    const item = stroke as { id?: unknown; points?: unknown; noteId?: unknown };
+    const delta = typeof item.id === 'string' ? deltas.get(item.id) : undefined;
+    if (!delta || !Array.isArray(item.points)) {
+      continue;
+    }
+
+    // 绑定的便签这次也在一起动：不处理，让它跟着便签走
+    if (typeof item.noteId === 'string' && movedNotes.has(item.noteId)) {
+      continue;
+    }
+
+    // 被单独拖动的荧光笔：从便签上解绑（否则会变成"跟着便签跑"的远程绑定）
+    let working = item as unknown as BoardInkStrokeLike;
+    if (typeof item.noteId === 'string') {
+      const note = notePositions.get(item.noteId) ?? null;
+      working = unbindInkStroke(working as never, note) as unknown as BoardInkStrokeLike;
+      list[index] = working as unknown as Record<string, unknown>;
+    }
+
+    const points = working.points ?? [];
+    list[index] = {
+      ...working,
+      points: points.map((value, pointIndex) =>
+        Math.round(((typeof value === 'number' ? value : 0) + (pointIndex % 2 === 0 ? delta.dx : delta.dy)) * 10) / 10,
+      ),
+    } as Record<string, unknown>;
+    changed = true;
+  }
+  if (!changed) {
+    return;
+  }
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '移动手绘');
 }
 
 /** 手绘：追加一条笔画 */
@@ -1816,6 +1943,19 @@ async function deleteItems(document: BoardDocument, ids: unknown): Promise<void>
   }
   if (ropes) {
     record.ropes = ropes;
+  }
+
+  // 手绘笔画也按 id 删除
+  if (Array.isArray(record.ink)) {
+    const list = record.ink as unknown[];
+    const kept = list.filter(
+      (entry) =>
+        !(entry !== null && typeof entry === 'object' && wanted.has(String((entry as { id?: unknown }).id))),
+    );
+    if (kept.length !== list.length) {
+      record.ink = kept;
+      changed = true;
+    }
   }
 
   // 荧光笔解绑：坐标从「相对便签」换成「世界坐标」

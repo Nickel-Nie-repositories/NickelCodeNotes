@@ -958,6 +958,7 @@ export interface ClipboardPayload {
   notes: Array<Record<string, unknown>>;
   pins: Array<Record<string, unknown>>;
   ropes: Array<Record<string, unknown>>;
+  ink: Array<Record<string, unknown>>;
 }
 
 /**
@@ -980,6 +981,18 @@ export function expandClipboardPayload(
   for (const pin of clip.pins) {
     xs.push(typeof pin.x === 'number' ? pin.x : 0);
     ys.push(typeof pin.y === 'number' ? pin.y : 0);
+  }
+  // 只复制笔迹时，直接用笔迹的包围盒做基准，否则粘出来会按笔迹自身的坐标跑偏
+  for (const stroke of Array.isArray(clip.ink) ? clip.ink : []) {
+    const points = Array.isArray(stroke.points) ? stroke.points : [];
+    for (let index = 0; index + 1 < points.length; index += 2) {
+      const x = points[index];
+      const y = points[index + 1];
+      if (typeof x === 'number' && typeof y === 'number') {
+        xs.push(x);
+        ys.push(y);
+      }
+    }
   }
 
   const minX = xs.length ? Math.min(...xs) : 0;
@@ -1052,5 +1065,36 @@ export function expandClipboardPayload(
     ropes.push({ ...rope, id: makeId(), from, to });
   }
 
-  return { notes, pins, ropes };
+  const ink = (Array.isArray(clip.ink) ? clip.ink : []).map((stroke) => {
+    const points = Array.isArray(stroke.points) ? stroke.points : [];
+    const shifted = points.map((value, index) =>
+      Math.round(((typeof value === 'number' ? value : 0) + (index % 2 === 0 ? dx : dy)) * 10) / 10,
+    );
+    const next: Record<string, unknown> = {
+      ...stroke,
+      id: makeId(),
+      points: shifted,
+    };
+    // 粘出来的荧光笔不再绑定原便签（目标板上的便签 id 已经换过）
+    delete next.noteId;
+    return next;
+  });
+
+  return { notes, pins, ropes, ink };
+}
+
+/** 把绑在便签上的荧光笔转成世界坐标（脱离绑定）；坐标本来就相对的才需要 */
+export function unbindInkStroke(
+  stroke: BoardInkStroke,
+  note: { x: number; y: number } | null,
+): BoardInkStroke {
+  if (!stroke.noteId || !note) {
+    return stroke;
+  }
+  const points = stroke.points.map((value, index) =>
+    Math.round((value + (index % 2 === 0 ? note.x : note.y)) * 10) / 10,
+  );
+  const next: BoardInkStroke = { ...stroke, points };
+  delete next.noteId;
+  return next;
 }
