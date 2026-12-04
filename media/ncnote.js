@@ -5123,9 +5123,170 @@
     lastCopiedText = summary;
     if (event.clipboardData) {
       event.clipboardData.setData('text/plain', summary);
+      const built = buildClipboardHtml(payload, summary);
+      event.clipboardData.setData('text/html', built.html);
+      if (built.degraded) {
+        showToast('图片过多：这次复制只带了文字与结构，图片粘贴后是空框');
+      }
     }
     showToast(`已复制 ${payload.notes.length + payload.pins.length + payload.ropes.length} 项`);
   });
+
+  // ---------- 剪贴板 HTML 载荷（跨窗口/跨机器） ----------
+
+  /** 标记：text/html 里的一段注释，外部软件看不见，我们粘贴时读出来 */
+  const CLIPBOARD_HTML_PREFIX = '<!--ncnote:v1:';
+  const CLIPBOARD_HTML_SUFFIX = '-->';
+  /** 载荷上限：超过就只带结构（图片留空占位） */
+  const CLIPBOARD_MAX_PAYLOAD = 8 * 1024 * 1024;
+
+  /** 32 位 FNV-1a，用来判断载荷有没有被截断/篡改 */
+  function clipboardChecksum(text) {
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  function utf8ToBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function base64ToUtf8(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+
+  /** 去掉原图，只留显示版：跨窗口不携带无损原图 */
+  function stripOriginalImages(payload) {
+    return {
+      notes: payload.notes.map((note) => {
+        if (!note || typeof note !== 'object' || !note.image) {
+          return note;
+        }
+        const { full, ...display } = note.image;
+        void full;
+        return { ...note, image: display };
+      }),
+      pins: payload.pins,
+      ropes: payload.ropes,
+    };
+  }
+
+  /** 图片全部去掉，只留结构与文字（超限降级） */
+  function dropImages(payload) {
+    return {
+      notes: payload.notes.map((note) => {
+        if (!note || typeof note !== 'object' || !note.image) {
+          return note;
+        }
+        const next = { ...note };
+        delete next.image;
+        return next;
+      }),
+      pins: payload.pins,
+      ropes: payload.ropes,
+    };
+  }
+
+  /**
+   * 生成 text/html 载荷。
+   * 返回 { html, degraded }：degraded 表示图片因为太大被丢掉了。
+   */
+  function buildClipboardHtml(payload, summary) {
+    let exported = stripOriginalImages(payload);
+    let json = JSON.stringify(exported);
+    let degraded = false;
+
+    if (json.length > CLIPBOARD_MAX_PAYLOAD) {
+      degraded = true;
+      exported = dropImages(exported);
+      json = JSON.stringify(exported);
+    }
+
+    const envelope = {
+      v: 1,
+      kind: 'nickelCodeNotes.board',
+      checksum: clipboardChecksum(json),
+      payload: exported,
+    };
+    const encoded = utf8ToBase64(JSON.stringify(envelope));
+    const text = String(summary ?? '').replace(/[&<>]/g, (ch) =>
+      ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;',
+    );
+    return {
+      html: `<div>${text}</div>${CLIPBOARD_HTML_PREFIX}${encoded}${CLIPBOARD_HTML_SUFFIX}`,
+      degraded,
+    };
+  }
+
+  /**
+   * 从 text/html 里取出载荷。
+   * 返回 payload 对象、'invalid'（找到了标记但解析失败）、或 null（没有标记）。
+   */
+  function readClipboardHtml(html) {
+    if (!html || typeof html !== 'string') {
+      return null;
+    }
+    const start = html.indexOf(CLIPBOARD_HTML_PREFIX);
+    if (start < 0) {
+      return null;
+    }
+    const end = html.indexOf(CLIPBOARD_HTML_SUFFIX, start);
+    if (end < 0) {
+      return 'invalid';
+    }
+
+    const encoded = html.slice(start + CLIPBOARD_HTML_PREFIX.length, end).trim();
+    if (!encoded) {
+      return 'invalid';
+    }
+
+    try {
+      const json = base64ToUtf8(encoded);
+      if (json.length > CLIPBOARD_MAX_PAYLOAD * 2) {
+        return 'invalid';
+      }
+      const envelope = JSON.parse(json);
+      if (!envelope || envelope.v !== 1 || envelope.kind !== 'nickelCodeNotes.board') {
+        return 'invalid';
+      }
+      const payload = envelope.payload;
+      if (!payload || typeof payload !== 'object') {
+        return 'invalid';
+      }
+      const notes = Array.isArray(payload.notes) ? payload.notes : null;
+      const pins = Array.isArray(payload.pins) ? payload.pins : null;
+      const ropes = Array.isArray(payload.ropes) ? payload.ropes : null;
+      if (!notes || !pins || !ropes) {
+        return 'invalid';
+      }
+      if (notes.length + pins.length + ropes.length === 0) {
+        return 'invalid';
+      }
+      if (notes.length + pins.length + ropes.length > CLIPBOARD_MAX_ITEMS) {
+        return 'invalid';
+      }
+      if (clipboardChecksum(JSON.stringify(payload)) !== envelope.checksum) {
+        return 'invalid';
+      }
+      return { notes, pins, ropes };
+    } catch {
+      return 'invalid';
+    }
+  }
 
   /** 最近一次 paste 事件的时间：keydown 兜底用它判断事件有没有到 */
   let lastPasteEventAt = -Infinity;
@@ -5186,6 +5347,25 @@
       void pasteClipboardImages(images);
       return;
     }
+    // 我们自己的跨窗口载荷：text/html 里的注释段
+    const html = String(event.clipboardData?.getData?.('text/html') ?? '');
+    const htmlPayload = readClipboardHtml(html);
+    if (htmlPayload === 'invalid') {
+      event.preventDefault();
+      showToast('剪贴板里的画板数据无法解析（可能被截断或被改写）');
+      return;
+    }
+    if (htmlPayload) {
+      event.preventDefault();
+      hasInternalCopy = false;
+      vscode.postMessage({
+        type: 'pastePayload',
+        payload: htmlPayload,
+        at: screenToWorld(pointer.x, pointer.y),
+      });
+      return;
+    }
+
     // 剪贴板里的文本和我们复制时写的不一样：说明中间被外部复制过，交还给系统
     const text = String(event.clipboardData?.getData?.('text/plain') ?? '');
     if (!hasInternalCopy || text !== lastCopiedText) {

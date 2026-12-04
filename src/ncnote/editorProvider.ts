@@ -654,6 +654,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
           return;
         }
 
+        // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
+        if (message?.type === 'pastePayload') {
+          void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
         // 从系统剪贴板粘图片：直接建一张图片便签接住
         if (message?.type === 'pasteImageNote') {
           void addImageNote(document, panel, message);
@@ -1126,6 +1132,30 @@ function ropeEndOptions(): string {
   ).join('\n');
 }
 
+/** 把任意输入收敛成一份可用的复制载荷；不合法就返回 null */
+function sanitizeClipboardPayload(raw: unknown): ClipboardPayload | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const notes = Array.isArray(record.notes) ? record.notes : [];
+  const pins = Array.isArray(record.pins) ? record.pins : [];
+  const ropes = Array.isArray(record.ropes) ? record.ropes : [];
+  if (notes.length + pins.length + ropes.length === 0) {
+    return null;
+  }
+  if (notes.length + pins.length + ropes.length > MAX_CLIPBOARD_ITEMS) {
+    return null;
+  }
+  const keep = (item: unknown): item is Record<string, unknown> =>
+    Boolean(item) && typeof item === 'object' && !Array.isArray(item);
+  return {
+    notes: notes.filter(keep),
+    pins: pins.filter(keep),
+    ropes: ropes.filter(keep),
+  };
+}
+
 /** 保存一份复制载荷（只接受数组，且限制数量） */
 function storeClipboard(raw: unknown): void {
   if (!raw || typeof raw !== 'object') {
@@ -1133,25 +1163,7 @@ function storeClipboard(raw: unknown): void {
     return;
   }
 
-  const record = raw as Record<string, unknown>;
-  const notes = Array.isArray(record.notes) ? record.notes : [];
-  const pins = Array.isArray(record.pins) ? record.pins : [];
-  const ropes = Array.isArray(record.ropes) ? record.ropes : [];
-
-  if (notes.length + pins.length + ropes.length === 0) {
-    clipboardPayload = null;
-    return;
-  }
-  if (notes.length + pins.length + ropes.length > MAX_CLIPBOARD_ITEMS) {
-    clipboardPayload = null;
-    return;
-  }
-
-  clipboardPayload = {
-    notes: notes.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
-    pins: pins.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
-    ropes: ropes.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
-  };
+  clipboardPayload = sanitizeClipboardPayload(raw);
 }
 
 /** 粘贴：复制一份、重新编号、按落点偏移，再写回文件 */
@@ -1165,6 +1177,32 @@ async function pasteClipboard(
     void panel.webview.postMessage({ type: 'pasteEmpty' });
     return;
   }
+
+  await insertClipboardPayload(document, panel, clip, at);
+}
+
+/** 从剪贴板 HTML 段拿到的载荷（可能来自另一个窗口/机器） */
+async function pasteExternalPayload(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  raw: unknown,
+  at: unknown,
+): Promise<void> {
+  const clip = sanitizeClipboardPayload(raw);
+  if (!clip) {
+    void panel.webview.postMessage({ type: 'pasteEmpty' });
+    return;
+  }
+  await insertClipboardPayload(document, panel, clip, at);
+}
+
+/** 真正插入：重编号、偏移、重连绳子、写回文件 */
+async function insertClipboardPayload(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  clip: ClipboardPayload,
+  at: unknown,
+): Promise<void> {
 
   const randomId = (): string => {
     const value = globalThis.crypto?.randomUUID?.();
