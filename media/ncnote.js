@@ -77,6 +77,8 @@
   const dialogDescField = /** @type {HTMLElement} */ (document.getElementById('dialog-desc-field'));
   const dialogDescEl = /** @type {HTMLTextAreaElement} */ (document.getElementById('dialog-desc'));
   const dialogImageField = /** @type {HTMLElement} */ (document.getElementById('dialog-image-field'));
+  const dialogPhotoScaleField = /** @type {HTMLElement} */ (document.getElementById('dialog-photo-scale-field'));
+  const dialogPhotoScaleEl = /** @type {HTMLSelectElement} */ (document.getElementById('dialog-photo-scale'));
   const dialogImage = /** @type {HTMLElement} */ (document.getElementById('dialog-image'));
   const dialogTagsField = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-field'));
   const dialogColorField = /** @type {HTMLElement} */ (document.getElementById('dialog-color-field'));
@@ -1299,7 +1301,7 @@
     return `data:${image.mime};base64,${image.data}`;
   }
 
-  /** 图片便签原图替换的缩放阈值（预留：目前导入只存显示版本，不会触发） */
+  /** 镜头放大到这个倍数时，换成文件里的无损原图 */
   const PHOTO_LOD_ZOOM = 1.6;
 
   /** 镜头放大到阈值时换成原始清晰度版本，缩回去再换回显示版本 */
@@ -1527,9 +1529,10 @@
           img.setAttribute('decoding', 'async');
           img.src = photoUrl(note.image);
           img.dataset.display = img.src;
-          // 预留：原始清晰度版本，镜头放大到阈值时替换显示
+          // 原图（无损，存在文件二进制段里）：镜头放大到阈值时替换显示
           if (note.image.full) {
-            img.dataset.full = `data:${note.image.mime};base64,${note.image.full.data}`;
+            const fullMime = note.image.full.mime || note.image.mime;
+            img.dataset.full = `data:${fullMime};base64,${note.image.full.data}`;
           }
           frame.appendChild(img);
         } else {
@@ -3905,7 +3908,13 @@
     dialogTextField.hidden = isTitle;
     dialogDescField.hidden = !isTitle;
     dialogImageField.hidden = !isPhotoNote;
+    dialogPhotoScaleField.hidden = !isPhotoNote;
     dialogColorField.hidden = isTitle;
+
+    if (isPhotoNote) {
+      const photo = (lastBoard?.notes ?? []).find((item) => item.id === target.el?.dataset.id);
+      dialogPhotoScaleEl.value = String(photo?.image?.scale ?? 1);
+    }
 
     if (!isTitle && target.el) {
       const note = (lastBoard?.notes ?? []).find((item) => item.id === target.el.dataset.id);

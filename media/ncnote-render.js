@@ -1140,9 +1140,16 @@
     if (Number.isFinite(note.y)) {
       el.style.top = `${note.y}px`;
     }
-    // 表格与图片的宽度由内容决定
+    // 表格宽度由内容决定；图片便签按「倍数」算宽（x1 = 普通便签宽度）
     if (!isTable && !isPhoto && Number.isFinite(note.w)) {
       el.style.width = `${note.w}px`;
+    }
+    if (isPhoto) {
+      const scale = Number(note.image?.scale);
+      const width = Math.round(220 * (Number.isFinite(scale) && scale > 0 ? scale : 1));
+      el.style.width = `${width}px`;
+      // CSS 里有个全局的照片上限，按倍数放大时要一起放开
+      el.style.maxWidth = `${width}px`;
     }
     if (note.id) {
       el.dataset.id = note.id;

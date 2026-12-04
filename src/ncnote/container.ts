@@ -19,8 +19,15 @@
  * 兼容：读到不带 magic 的文件按旧版纯 JSON 处理（自动按新格式写回）。
  */
 
+import { createHash } from 'node:crypto';
+
 const MAGIC = new Uint8Array([0x4e, 0x43, 0x4e, 0x4f, 0x54, 0x45, 0x00, 0x01]);
 const HEADER_SIZE = 24;
+
+/** 图片内容 → 已写入的引用（同一张图只存一份） */
+function hashBytes(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
 
 /** 图片段在二进制里的位置；文本段里的 image 对象长这样 */
 export interface BlobRef {
@@ -120,6 +127,8 @@ export function encodeBoardFile(text: string): Uint8Array {
 
   const chunks: Uint8Array[] = [];
   let size = 0;
+  /** 内容哈希 → 引用：多张便签用同一张图时，二进制段里只放一份 */
+  const seen = new Map<string, { offset: number; length: number }>();
 
   const collect = (image: unknown): void => {
     if (!image || typeof image !== 'object') {
@@ -136,10 +145,18 @@ export function encodeBoardFile(text: string): Uint8Array {
       return;
     }
     const bytes = Buffer.from(normalizeBase64(value.data), 'base64');
-    chunks.push(bytes);
-    value.offset = size;
-    value.length = bytes.length;
-    size += bytes.length;
+    const key = hashBytes(bytes);
+    const known = seen.get(key);
+    if (known) {
+      value.offset = known.offset;
+      value.length = known.length;
+    } else {
+      chunks.push(bytes);
+      value.offset = size;
+      value.length = bytes.length;
+      seen.set(key, { offset: size, length: bytes.length });
+      size += bytes.length;
+    }
     delete (value as { data?: unknown }).data;
   };
 

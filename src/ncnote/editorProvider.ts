@@ -204,6 +204,17 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         <button type="button" id="dialog-image" class="dialog__image"></button>
       </div>
 
+      <label class="dialog__field" id="dialog-photo-scale-field" hidden>
+        <span class="dialog__label">图片大小</span>
+        <select id="dialog-photo-scale" class="dialog__input">
+          <option value="0.5">x0.5</option>
+          <option value="1">x1（普通便签宽度）</option>
+          <option value="1.5">x1.5</option>
+          <option value="2">x2</option>
+          <option value="3">x3</option>
+        </select>
+      </label>
+
       <div class="dialog__field" id="dialog-color-field" hidden>
         <span class="dialog__label">便签颜色</span>
         <input id="dialog-color" class="dialog__color" type="color" />
@@ -569,6 +580,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         tint?: unknown;
         payload?: unknown;
         at?: unknown;
+        photoScale?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -589,6 +601,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
             caption: message.caption,
             tags: message.tags,
             tint: message.tint,
+            photoScale: message.photoScale,
           });
           return;
         }
@@ -674,9 +687,24 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
           return;
         }
 
-        // 页面压缩完的图片：写进便签
+        // 页面压缩完的图片：显示版本 + 原图一起写进便签
         if (message?.type === 'setImage') {
-          void updateNote(document, message.id, { image: message.image });
+          const id = typeof message.id === 'string' ? message.id : '';
+          const display =
+            message.image && typeof message.image === 'object'
+              ? { ...(message.image as Record<string, unknown>) }
+              : null;
+          const origin = pendingOriginals.get(id);
+          if (display && origin) {
+            display.full = {
+              mime: origin.mime,
+              width: display.width,
+              height: display.height,
+              data: origin.base64,
+            };
+            pendingOriginals.delete(id);
+          }
+          void updateNote(document, message.id, { image: display });
         }
       },
     );
@@ -718,6 +746,7 @@ async function updateNote(
     image?: unknown;
     tags?: unknown;
     tint?: unknown;
+    photoScale?: unknown;
   },
 ): Promise<void> {
   if (typeof id !== 'string') {
@@ -788,6 +817,18 @@ async function updateNote(
     if (image) {
       target.image = image;
       changed = true;
+    }
+  }
+
+  // 图片便签的显示倍数：只改 image.scale，不动图片数据
+  if (typeof patch.photoScale === 'number' && Number.isFinite(patch.photoScale)) {
+    const image = target.image;
+    if (image && typeof image === 'object' && !Array.isArray(image)) {
+      const scale = Math.min(3, Math.max(0.5, Math.round(patch.photoScale * 10) / 10));
+      if ((image as { scale?: unknown }).scale !== scale) {
+        (image as Record<string, unknown>).scale = scale;
+        changed = true;
+      }
     }
   }
 
@@ -990,6 +1031,9 @@ interface ClipboardPayload {
 
 /** 同一扩展宿主内共享，所以可以跨 .ncnote 文件粘贴 */
 let clipboardPayload: ClipboardPayload | null = null;
+
+/** 选图时的原图字节：等页面压完显示版本后一起写进便签 */
+const pendingOriginals = new Map<string, { mime: string; base64: string }>();
 
 /** 一次最多复制的对象数，避免误选整板后卡住 */
 const MAX_CLIPBOARD_ITEMS = 200;
@@ -1227,7 +1271,7 @@ function normalizeImage(value: unknown): Record<string, unknown> | undefined {
     data: raw.data,
   };
 
-  const full = raw.full as { width?: unknown; height?: unknown; data?: unknown } | undefined;
+  const full = raw.full as { mime?: unknown; width?: unknown; height?: unknown; data?: unknown } | undefined;
   if (
     full &&
     typeof full.data === 'string' &&
@@ -1237,7 +1281,15 @@ function normalizeImage(value: unknown): Record<string, unknown> | undefined {
     typeof full.height === 'number' &&
     full.height > 0
   ) {
-    image.full = { width: Math.round(full.width), height: Math.round(full.height), data: full.data };
+    image.full = {
+      mime:
+        typeof full.mime === 'string' && /^image\/(?:png|jpeg|webp)$/.test(full.mime)
+          ? full.mime
+          : raw.mime,
+      width: Math.round(full.width),
+      height: Math.round(full.height),
+      data: full.data,
+    };
   }
 
   return image;
@@ -1317,6 +1369,8 @@ async function pickImage(panel: vscode.WebviewPanel, id: unknown): Promise<void>
       : 'image/jpeg';
 
   const base64 = Buffer.from(bytes).toString('base64');
+  // 原图进文件的二进制段；页面只负责算出显示用的压缩版本
+  pendingOriginals.set(id, { mime, base64 });
   void panel.webview.postMessage({ type: 'imagePicked', id, ok: true, dataUrl: `data:${mime};base64,${base64}` });
 }
 

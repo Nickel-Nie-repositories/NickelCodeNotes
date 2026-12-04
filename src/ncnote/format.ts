@@ -36,8 +36,10 @@ export interface BoardImage {
   height: number;
   /** 压缩后的显示版本，base64（不含 data: 前缀） */
   data: string;
-  /** 预留：原始清晰度版本 */
-  full?: { width: number; height: number; data: string };
+  /** 原始清晰度版本（进二进制段的原图） */
+  full?: { mime?: string; width: number; height: number; data: string };
+  /** 便签显示宽度相对普通便签的倍数（0.5 ~ 3，默认 1） */
+  scale?: number;
 }
 
 /** 附属标签贴在哪条边 */
@@ -621,12 +623,27 @@ function parseImage(value: unknown, warnings: string[], index: number): BoardIma
     const fullWidth = toNumber(value.full.width, 0);
     const fullHeight = toNumber(value.full.height, 0);
     if (typeof value.full.data === 'string' && value.full.data && fullWidth > 0 && fullHeight > 0) {
-      image.full = { width: fullWidth, height: fullHeight, data: value.full.data };
+      image.full = {
+        mime: typeof value.full.mime === 'string' && value.full.mime ? value.full.mime : value.mime,
+        width: fullWidth,
+        height: fullHeight,
+        data: value.full.data,
+      };
     }
   }
 
+  // 显示倍数：0.5 ~ 3，缺省 1（和普通便签同宽）
+  const scale = toNumber(value.scale, 1);
+  image.scale = clamp(Math.round(scale * 10) / 10, PHOTO_SCALE_MIN, PHOTO_SCALE_MAX);
+
   return image;
 }
+
+/** 图片便签的显示倍数范围 */
+export const PHOTO_SCALE_MIN = 0.5;
+export const PHOTO_SCALE_MAX = 3;
+/** 一倍数对应的宽度：和普通便签同宽 */
+export const PHOTO_BASE_WIDTH = DEFAULT_NOTE_WIDTH;
 
 /** 纯文本便签的最小字段集合，新建便签时用 */
 export function createNote(input: {
