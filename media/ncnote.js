@@ -3632,18 +3632,12 @@
     );
   }
 
-  /** 渲染一张缩小的预览（卡片和弹窗共用） */
-  function buildLegendPreview(sample) {
-    const wrap = document.createElement('div');
-    wrap.className = 'legend-preview';
-    const stage = document.createElement('div');
-    stage.className = 'legend-preview__stage';
-    wrap.appendChild(stage);
-
+  /** 把样例按真实尺寸渲染进 stage，返回世界包围盒 */
+  function renderLegendStage(stage, sample) {
     const noteBoxes = new Map();
     const noteEls = new Map();
 
-    // 便签：和画板一样先建外壳，再填正文与标签，否则预览是空壳还会很窄
+    // 便签：和画板一样先建外壳，再填正文与标签
     for (const note of sample.notes ?? []) {
       const kind = note.kind ?? 'text';
       const styleKey =
@@ -3666,6 +3660,7 @@
         extraClass: '',
         motionLevel: 'low',
       });
+
       if (kind === 'photo') {
         // 图片便签：标题 / 图片或占位虚线框 / 说明（和画板同一套结构）
         if (note.title) {
@@ -3720,7 +3715,7 @@
       stage.appendChild(el);
     }
 
-    // 先量一遍便签尺寸（正文和标签都挂上了）
+    // 量便签尺寸（正文、标签、图片占位都挂上了）
     for (const [id, el] of noteEls) {
       const note = (sample.notes ?? []).find((item) => item.id === id);
       const width = Number(el.offsetWidth) || Number(el.style.width) || Number(note?.w) || 180;
@@ -3786,7 +3781,6 @@
       stage.appendChild(svg);
     }
 
-    // 包围盒
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -3812,7 +3806,21 @@
     for (const point of ropeAnchorPoints) {
       grow(point.x, point.y);
     }
-    if (!Number.isFinite(minX)) {
+
+    return { minX, minY, maxX, maxY };
+  }
+
+  /** 渲染一张缩小的预览（卡片和弹窗共用） */
+  function buildLegendPreview(sample) {
+    const wrap = document.createElement('div');
+    wrap.className = 'legend-preview';
+    const stage = document.createElement('div');
+    stage.className = 'legend-preview__stage';
+    wrap.appendChild(stage);
+
+    const box = renderLegendStage(stage, sample);
+    if (!Number.isFinite(box.minX)) {
+      wrap.style.height = '78px';
       return wrap;
     }
 
@@ -3820,10 +3828,10 @@
     const padX = 22;
     const padTop = 30;
     const padBottom = 16;
-    const boxX = minX - padX;
-    const boxY = minY - padTop;
-    const boxW = Math.max(1, maxX - minX + padX * 2);
-    const boxH = Math.max(1, maxY - minY + padTop + padBottom);
+    const boxX = box.minX - padX;
+    const boxY = box.minY - padTop;
+    const boxW = Math.max(1, box.maxX - box.minX + padX * 2);
+    const boxH = Math.max(1, box.maxY - box.minY + padTop + padBottom);
     const scale = Math.min(1, 150 / boxW, 78 / boxH);
     stage.style.transformOrigin = '0 0';
     stage.style.transform = `translate(${(150 - boxW * scale) / 2}px, ${(78 - boxH * scale) / 2}px) scale(${scale}) translate(${-boxX}px, ${-boxY}px)`;
@@ -3831,7 +3839,53 @@
     return wrap;
   }
 
-  /** 渲染图例面板 */
+  /** 图章模式的幽灵预览：真实尺寸、半透明，跟着指针走 */
+  let legendGhostEl = null;
+
+  function buildLegendGhost(sample) {
+    const host = document.createElement('div');
+    host.className = 'legend-ghost';
+    const stage = document.createElement('div');
+    stage.className = 'legend-preview__stage';
+    host.appendChild(stage);
+
+    const box = renderLegendStage(stage, sample);
+    if (!Number.isFinite(box.minX)) {
+      return null;
+    }
+
+    // 把包围盒的左上角对齐到 host 原点
+    stage.style.transform = `translate(${-box.minX}px, ${-box.minY}px)`;
+
+    const frame = document.createElement('div');
+    frame.className = 'legend-ghost__box';
+    frame.style.width = `${Math.max(1, box.maxX - box.minX)}px`;
+    frame.style.height = `${Math.max(1, box.maxY - box.minY)}px`;
+    host.appendChild(frame);
+
+    worldEl.appendChild(host);
+    return host;
+  }
+
+  function updateLegendGhostPosition(clientX, clientY) {
+    if (!legendGhostEl) {
+      return;
+    }
+    const x = Number.isFinite(clientX) ? clientX : pointer.x;
+    const y = Number.isFinite(clientY) ? clientY : pointer.y;
+    const world = screenToWorld(x, y);
+    legendGhostEl.style.left = `${world.x}px`;
+    legendGhostEl.style.top = `${world.y}px`;
+  }
+
+  function exitLegendGhost() {
+    if (legendGhostEl) {
+      legendGhostEl.remove();
+      legendGhostEl = null;
+    }
+  }
+
+  /** 渲染图例面板 */  /** 渲染图例面板 */
   function renderLegend(legend) {
     legendData = {
       collapsed: legend?.collapsed === true,
@@ -3881,9 +3935,7 @@
           showToast('已带上图例里的绳子样式：点两个锚点放置（Esc 取消）');
           return;
         }
-        legendStamp = item.sample;
-        viewportEl.classList.add('is-legend-stamp');
-        showToast('点击画布放置图例对象（Esc 取消）');
+        enterLegendStamp(item.sample);
       });
 
       card.addEventListener('contextmenu', (event) => {
@@ -3914,9 +3966,19 @@
     }
   }
 
+  function enterLegendStamp(sample) {
+    legendStamp = sample;
+    exitLegendGhost();
+    legendGhostEl = buildLegendGhost(sample);
+    updateLegendGhostPosition();
+    viewportEl.classList.add('is-legend-stamp');
+    showToast('点击画布放置图例对象（Esc 或右键取消）');
+  }
+
   function exitLegendStamp() {
     legendStamp = null;
     viewportEl.classList.remove('is-legend-stamp');
+    exitLegendGhost();
   }
 
   function openLegendDialog() {
@@ -3946,6 +4008,31 @@
 
   function wireLegend() {
     window.addEventListener('resize', () => updateLegendPosition());
+    window.addEventListener('pointermove', (event) => {
+      if (legendStamp) {
+        updateLegendGhostPosition(event.clientX, event.clientY);
+      }
+    });
+
+    // 图章模式：捕获阶段接管放置，无论指针落在幽灵、标签还是空白处
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!legendStamp || event.button !== 0) {
+          return;
+        }
+        const target = event.target;
+        if (target?.closest?.('#ink-bar, #legend-bar, #menu, .dialog, #hud')) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const world = screenToWorld(event.clientX, event.clientY);
+        vscode.postMessage({ type: 'pastePayload', payload: legendStamp, at: world });
+        exitLegendStamp();
+      },
+      true,
+    );
     if (typeof ResizeObserver === 'function' && titleLayerEl) {
       try {
         new ResizeObserver(() => updateLegendPosition()).observe(titleLayerEl);
@@ -6023,17 +6110,7 @@
       return;
     }
 
-        // 点在附属标签 / 任务框 / 着色器播放按钮上：不进入拖拽，交给 click 处理
-        if (
-          event.button === 0 &&
-          (event.target?.closest?.('.note__tag') ||
-            event.target?.closest?.('.md-task') ||
-            event.target?.closest?.('.note__shader-play'))
-        ) {
-          return;
-        }
-
-    // 图章模式：点一下放置图例对象
+        // 图章模式：点一下放置图例对象
   if (legendStamp) {
     if (event.button !== 0) {
       exitLegendStamp();
@@ -6046,7 +6123,17 @@
     return;
   }
 
-  // 手绘模式：画线 / 擦除；右键退出
+  // 点在附属标签 / 任务框 / 着色器播放按钮上：不进入拖拽，交给 click 处理
+        if (
+          event.button === 0 &&
+          (event.target?.closest?.('.note__tag') ||
+            event.target?.closest?.('.md-task') ||
+            event.target?.closest?.('.note__shader-play'))
+        ) {
+          return;
+        }
+
+    // 手绘模式：画线 / 擦除；右键退出
     if (inkTool) {
       if (inkDown(event)) {
         return;

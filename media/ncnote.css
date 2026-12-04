@@ -2836,3 +2836,31 @@ body.is-dragging * {
 .is-legend-stamp #viewport {
   cursor: copy;
 }
+
+
+/* 图章模式的幽灵预览 */
+.legend-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0.62;
+  z-index: 9;
+}
+
+.legend-ghost,
+.legend-ghost * {
+  pointer-events: none !important;
+  user-select: none;
+}
+
+.legend-ghost__box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1.5px dashed var(--ink-sel, #ffd666);
+  border-radius: 4px;
+  pointer-events: none;
+}
