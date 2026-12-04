@@ -3126,20 +3126,8 @@
       }
     }
 
-    // 包围盒跟着选中的笔迹一起走
-    const boxEl = inkSelectLayerEl?.querySelector('.ink-select-box');
-    if (boxEl) {
-      boxEl.style.transform = `translate(${dx}px, ${dy}px)`;
-    }
-
-    // 选中的笔迹跟着一起走
-    if (drag.inkIds && drag.inkIds.length > 0) {
-      for (const path of inkPaths()) {
-        if (selectedIds.has(idOf(path))) {
-          path.style.transform = `translate(${dx}px, ${dy}px)`;
-        }
-      }
-    }
+    // 选中的笔迹跟着一起走（重建后由 applyInkDragTransform 补上）
+    applyInkDragTransform();
 
     // 绳子立刻跟着动，而不是等提交后的整板重绘
     refreshRopesFor(moved);
@@ -3650,6 +3638,27 @@
     };
   }
 
+  /** 拖动中重新贴位移：笔迹层被整体重建（例如刷新绑定的荧光笔）后要补一次 */
+  function applyInkDragTransform() {
+    if (!drag || !drag.inkIds || drag.inkIds.length === 0) {
+      return;
+    }
+    const dx = drag.lastDx ?? 0;
+    const dy = drag.lastDy ?? 0;
+    if (!dx && !dy) {
+      return;
+    }
+    for (const path of inkPaths()) {
+      if (selectedIds.has(idOf(path))) {
+        path.style.transform = `translate(${dx}px, ${dy}px)`;
+      }
+    }
+    const boxEl = inkSelectLayerEl?.querySelector('.ink-select-box');
+    if (boxEl) {
+      boxEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+  }
+
   /** 只重画荧光笔层（拖动便签时让高亮跟着走） */
   function refreshBoundInk() {
     if (!highlightLayerEl) {
@@ -3700,6 +3709,7 @@
     }
 
     renderInkSelectionBox();
+    applyInkDragTransform();
 
     // 已经写进文件并回推的笔画：把 live 层里的临时路径摘掉
     for (const [id, path] of Array.from(pendingInkPaths)) {
