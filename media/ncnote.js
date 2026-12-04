@@ -3296,6 +3296,10 @@
   // ---------- 复制 / 粘贴 ----------
 
   const CLIPBOARD_MAX_ITEMS = 200;
+  /** 最近一次复制是不是板内对象（决定 Ctrl+V 要不要走内部粘贴） */
+  let hasInternalCopy = false;
+  /** 复制时写进系统剪贴板的文本，用来判断剪贴板有没有被外部改过 */
+  let lastCopiedText = '';
 
   /** 输入框里按 Ctrl+C/V 要留给输入框自己 */
   function isTypingTarget(el) {
@@ -3335,6 +3339,80 @@
 
   function pasteClipboard() {
     vscode.postMessage({ type: 'paste', at: screenToWorld(pointer.x, pointer.y) });
+  }
+
+  /** 读 Blob 成 data URL（顺带拿到原始 base64） */
+  function readBlobDataUrl(blob) {
+    return new Promise((resolve) => {
+      if (typeof FileReader !== 'function') {
+        resolve('');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function newId(prefix) {
+    const api = typeof crypto !== 'undefined' ? crypto : undefined;
+    if (api && typeof api.randomUUID === 'function') {
+      return api.randomUUID();
+    }
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  /** 把剪贴板里的图片做成图片便签（原图进二进制段，显示版用来渲染） */
+  async function pasteClipboardImages(items) {
+    const world = screenToWorld(pointer.x, pointer.y);
+    let offset = 0;
+    let created = 0;
+
+    for (const item of items) {
+      const file = item.getAsFile?.();
+      if (!file) {
+        continue;
+      }
+      if (file.size > 40 * 1024 * 1024) {
+        showToast('有图片超过 40MB，已跳过');
+        continue;
+      }
+
+      const dataUrl = await readBlobDataUrl(file);
+      if (!dataUrl) {
+        continue;
+      }
+      const display = await compressImage(dataUrl);
+      if (!display) {
+        showToast('这张图片读不出来，已跳过');
+        continue;
+      }
+
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      vscode.postMessage({
+        type: 'pasteImageNote',
+        id: newId('photo'),
+        x: world.x + offset,
+        y: world.y + offset,
+        image: {
+          ...display,
+          full: {
+            mime: file.type || display.mime,
+            width: display.width,
+            height: display.height,
+            data: base64,
+          },
+        },
+      });
+      offset += 28;
+      created += 1;
+    }
+
+    if (created > 0) {
+      showToast(created > 1 ? `已粘贴 ${created} 张图片` : '已粘贴图片');
+    }
+    return created;
   }
 
   // ---------- 选中 ----------
@@ -4138,19 +4216,31 @@
   });
 
   window.addEventListener('keydown', (event) => {
-    const modifier = event.ctrlKey || event.metaKey;
-    if (modifier && !event.altKey && !isTypingTarget(event.target) && !dialogOpen) {
-      const key = String(event.key).toLowerCase();
-      if (key === 'c' && copySelection()) {
-        event.preventDefault();
-        return;
-      }
-      if (key === 'v') {
-        event.preventDefault();
-        pasteClipboard();
-        return;
-      }
+    // Ctrl+V 兜底：某些宿主不会把 paste 事件送进 webview，直接读剪贴板
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      String(event.key).toLowerCase() === 'v' &&
+      !isTypingTarget(event.target) &&
+      !dialogOpen
+    ) {
+      const at = performance.now();
+      setTimeout(() => {
+        if (performance.now() - lastPasteEventAt < 200) {
+          return;
+        }
+        void readClipboardImages().then((images) => {
+          if (images.length > 0) {
+            void pasteClipboardImages(images);
+          } else {
+            showToast('剪贴板里没有读到图片（或其他内容）');
+          }
+        });
+      }, 120);
+      return;
     }
+
+    // 复制 / 粘贴由 copy / paste 事件处理（见下方），这里只管 Esc
 
     if (event.key !== 'Escape') {
       return;
@@ -4448,7 +4538,18 @@
     const world = screenToWorld(event.clientX, event.clientY);
     showMenu(event.clientX, event.clientY, [
       { label: '聚焦原点', run: () => focusOrigin() },
-      { label: '粘贴', run: () => pasteClipboard() },
+      {
+        label: '粘贴',
+        run: () => {
+          void readClipboardImages().then((images) => {
+            if (images.length > 0) {
+              void pasteClipboardImages(images);
+              return;
+            }
+            pasteClipboard();
+          });
+        },
+      },
       {
         label: '新建便签',
         children: [
@@ -4990,6 +5091,111 @@
 
   // ---------- 消息 ----------
 
+  // 复制：写一份文本到系统剪贴板（保证 paste 事件会触发、也能粘到外部软件），
+  // 同时把完整对象交给扩展（跨标签页粘贴用）
+  document.addEventListener('copy', (event) => {
+    if (dialogOpen || isTypingTarget(event.target)) {
+      return;
+    }
+    const payload = buildClipboardPayload();
+    if (!payload) {
+      return;
+    }
+    event.preventDefault();
+    hasInternalCopy = true;
+    vscode.postMessage({ type: 'copy', payload });
+
+    const parts = [];
+    if (payload.notes.length > 0) {
+      const first = payload.notes[0];
+      parts.push(typeof first.text === 'string' && first.text.trim() ? first.text.trim() : '（空便签）');
+      if (payload.notes.length > 1) {
+        parts.push(`…等 ${payload.notes.length} 张便签`);
+      }
+    }
+    if (payload.ropes.length > 0) {
+      parts.push(`${payload.ropes.length} 条绳子`);
+    }
+    if (payload.pins.length > 0) {
+      parts.push(`${payload.pins.length} 颗图钉`);
+    }
+    const summary = parts.join(' ');
+    lastCopiedText = summary;
+    if (event.clipboardData) {
+      event.clipboardData.setData('text/plain', summary);
+    }
+    showToast(`已复制 ${payload.notes.length + payload.pins.length + payload.ropes.length} 项`);
+  });
+
+  /** 最近一次 paste 事件的时间：keydown 兜底用它判断事件有没有到 */
+  let lastPasteEventAt = -Infinity;
+
+  /** 从 paste 事件里收集所有图片（items 与 files 两种都算） */
+  function collectPasteImages(event) {
+    const out = [];
+    const items = Array.from(event.clipboardData?.items ?? []);
+    for (const item of items) {
+      if (item.kind !== 'file' || !String(item.type).startsWith('image/')) {
+        continue;
+      }
+      const file = item.getAsFile?.();
+      if (file) {
+        out.push({ kind: 'file', type: item.type, getAsFile: () => file });
+      }
+    }
+    for (const file of Array.from(event.clipboardData?.files ?? [])) {
+      if (String(file.type).startsWith('image/')) {
+        out.push({ kind: 'file', type: file.type, getAsFile: () => file });
+      }
+    }
+    return out;
+  }
+
+  /** 兜底：paste 事件没到（某些宿主会把 Ctrl+V 吃掉）时，直接读系统剪贴板 */
+  async function readClipboardImages() {
+    try {
+      const api = navigator.clipboard;
+      if (!api || typeof api.read !== 'function') {
+        return [];
+      }
+      const entries = await api.read();
+      const out = [];
+      for (const entry of entries) {
+        const type = entry.types.find((value) => String(value).startsWith('image/'));
+        if (!type) {
+          continue;
+        }
+        const blob = await entry.getType(type);
+        out.push({ kind: 'file', type, getAsFile: () => blob });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  // 系统剪贴板粘贴：优先把图片接住，其余交给内部复制粘贴
+  document.addEventListener('paste', (event) => {
+    lastPasteEventAt = performance.now();
+    if (dialogOpen || isTypingTarget(event.target)) {
+      return;
+    }
+    const images = collectPasteImages(event);
+    if (images.length > 0) {
+      event.preventDefault();
+      void pasteClipboardImages(images);
+      return;
+    }
+    // 剪贴板里的文本和我们复制时写的不一样：说明中间被外部复制过，交还给系统
+    const text = String(event.clipboardData?.getData?.('text/plain') ?? '');
+    if (!hasInternalCopy || text !== lastCopiedText) {
+      hasInternalCopy = false;
+      return;
+    }
+    event.preventDefault();
+    pasteClipboard();
+  });
+
   window.addEventListener('message', (event) => {
     const payload = event.data;
     if (!payload) {
@@ -5008,6 +5214,7 @@
     }
 
     if (payload.type === 'pasteEmpty') {
+      hasInternalCopy = false;
       showToast('没有可粘贴的内容：先在板子上复制一些对象');
       return;
     }

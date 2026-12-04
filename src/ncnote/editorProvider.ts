@@ -654,6 +654,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
           return;
         }
 
+        // 从系统剪贴板粘图片：直接建一张图片便签接住
+        if (message?.type === 'pasteImageNote') {
+          void addImageNote(document, panel, message);
+          return;
+        }
+
         // 粘贴：按当前鼠标位置落点，重新编号后写回文件
         if (message?.type === 'paste') {
           void pasteClipboard(document, panel, message.at);
@@ -1230,6 +1236,57 @@ async function pasteClipboard(
     noteCount: newNotes.length,
     ropeCount: newRopes.length,
   });
+}
+
+/** 从剪贴板图片新建一张图片便签 */
+async function addImageNote(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  message: Record<string, unknown>,
+): Promise<void> {
+  const id = message.id;
+  const x = message.x;
+  const y = message.y;
+  if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+    return;
+  }
+
+  const image = normalizeImage(message.image);
+  if (!image) {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const notes = Array.isArray(record.notes) ? record.notes : [];
+
+  record.notes = [
+    ...notes,
+    {
+      id,
+      x: round1(x),
+      y: round1(y),
+      w: 220,
+      color: 'yellow',
+      tint: '',
+      text: '',
+      kind: 'photo',
+      image,
+    },
+  ];
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '粘贴图片');
+
+  void panel.webview.postMessage({ type: 'pasted', ids: [id], noteCount: 1, ropeCount: 0 });
 }
 
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
