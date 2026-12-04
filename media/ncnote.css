@@ -637,33 +637,33 @@ body {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background-color: #ffe9a8;
+  background-color: var(--note-base-color, #ffe9a8);
   background-image: var(--adhesive, none), var(--press, none);
   background-repeat: no-repeat;
 }
 
-.note--yellow::before {
-  background-color: #ffe9a8;
+.note--yellow {
+  --note-base-color: #ffe9a8;
 }
 
-.note--pink::before {
-  background-color: #ffc9d8;
+.note--pink {
+  --note-base-color: #ffc9d8;
 }
 
-.note--blue::before {
-  background-color: #c6e0ff;
+.note--blue {
+  --note-base-color: #c6e0ff;
 }
 
-.note--green::before {
-  background-color: #c9edc5;
+.note--green {
+  --note-base-color: #c9edc5;
 }
 
-.note--purple::before {
-  background-color: #ded1ff;
+.note--purple {
+  --note-base-color: #ded1ff;
 }
 
-.note--gray::before {
-  background-color: #e3e5e9;
+.note--gray {
+  --note-base-color: #e3e5e9;
 }
 
 .note__text {

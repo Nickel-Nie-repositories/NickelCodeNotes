@@ -19,7 +19,10 @@
 }
 
 .note--paper-photo::before {
-  background-color: #f8f6f1;
+  /* 相纸也要跟随便签颜色（自定义 > 预设 > 默认相纸白）；
+     预设色和白色混一下，保留相纸的浅调 */
+  background-color: var(--note-base-color, #f8f6f1);
+  background-color: var(--note-tint, color-mix(in srgb, var(--note-base-color, #f8f6f1) 55%, #ffffff));
 }
 
 /* 标题/说明要相对整张纸定位，所以这一层不能做包含块 */
@@ -54,7 +57,13 @@
 
 /* ---------- 塑料卡：半透明塑料片 ---------- */
 .note--paper-plastic::before {
+  /* 塑料片：颜色以半透明的方式透出来 */
   background-color: rgba(255, 255, 255, 0.12);
+  background-color: color-mix(
+    in srgb,
+    var(--note-tint, var(--note-base-color, #ffffff)) 58%,
+    transparent
+  );
   background-image:
     linear-gradient(
       150deg,
