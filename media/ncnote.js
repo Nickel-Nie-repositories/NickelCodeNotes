@@ -3641,6 +3641,9 @@
     wrap.appendChild(stage);
 
     const noteBoxes = new Map();
+    const noteEls = new Map();
+
+    // 便签：和画板一样先建外壳，再填正文与标签，否则预览是空壳还会很窄
     for (const note of sample.notes ?? []) {
       const kind = note.kind ?? 'text';
       const styleKey =
@@ -3663,13 +3666,50 @@
         extraClass: '',
         motionLevel: 'low',
       });
+      if (kind === 'photo') {
+        // 图片便签：标题 / 图片或占位虚线框 / 说明（和画板同一套结构）
+        if (note.title) {
+          const heading = document.createElement('div');
+          heading.className = 'note__photo-title';
+          heading.textContent = note.title;
+          shell.text.appendChild(heading);
+        }
+        const frame = document.createElement('div');
+        frame.className = 'note__photo-frame';
+        if (note.image) {
+          const img = document.createElement('img');
+          img.className = 'note__photo-img';
+          img.alt = note.title || '图片';
+          img.src = photoUrl(note.image);
+          frame.appendChild(img);
+        } else {
+          const empty = document.createElement('div');
+          empty.className = 'note__photo-empty';
+          empty.setAttribute('role', 'button');
+          empty.setAttribute('title', '点击选择图片');
+          const plus = document.createElement('span');
+          plus.className = 'note__photo-plus';
+          plus.textContent = '+';
+          empty.appendChild(plus);
+          frame.appendChild(empty);
+        }
+        shell.text.appendChild(frame);
+        if (note.caption) {
+          const caption = document.createElement('div');
+          caption.className = 'note__photo-caption';
+          caption.textContent = note.caption;
+          shell.text.appendChild(caption);
+        }
+      } else {
+        try {
+          shell.text.appendChild(renderMarkdown(note.text ?? ''));
+        } catch {
+          shell.text.textContent = String(note.text ?? '');
+        }
+      }
+      renderTags(note, shell.el);
       stage.appendChild(shell.el);
-      noteBoxes.set(note.id, {
-        x: Number(note.x) || 0,
-        y: Number(note.y) || 0,
-        w: Number(note.w) || 220,
-        h: Number(shell.el.offsetHeight) || 120,
-      });
+      noteEls.set(note.id, shell.el);
     }
 
     for (const pin of sample.pins ?? []) {
@@ -3678,6 +3718,19 @@
       el.style.left = `${pin.x ?? 0}px`;
       el.style.top = `${pin.y ?? 0}px`;
       stage.appendChild(el);
+    }
+
+    // 先量一遍便签尺寸（正文和标签都挂上了）
+    for (const [id, el] of noteEls) {
+      const note = (sample.notes ?? []).find((item) => item.id === id);
+      const width = Number(el.offsetWidth) || Number(el.style.width) || Number(note?.w) || 180;
+      const height = Number(el.offsetHeight) || 120;
+      noteBoxes.set(id, {
+        x: Number(note?.x) || 0,
+        y: Number(note?.y) || 0,
+        w: width,
+        h: height,
+      });
     }
 
     const anchorOf = (anchor) => {
@@ -3692,17 +3745,19 @@
       return box ? { x: box.x + box.w / 2, y: box.y + 3 } : null;
     };
 
+    const ropeAnchorPoints = [];
     if ((sample.ropes ?? []).length > 0) {
       const svg = svgNode('svg', {
         class: 'legend-preview__svg',
         style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
       });
+      let fallback = 0;
       for (const rope of sample.ropes) {
-        const from = anchorOf(rope.from);
-        const to = anchorOf(rope.to);
-        if (!from || !to) {
-          continue;
-        }
+        // 单条绳子的图例没有真实端点：给一个能看出样式的默认摆位
+        const from = anchorOf(rope.from) ?? { x: 0, y: 20 + fallback * 20 };
+        const to = anchorOf(rope.to) ?? { x: 150, y: 70 + fallback * 20 };
+        fallback += 1;
+        ropeAnchorPoints.push(from, to);
         for (const child of ropeChildren(rope, from, to)) {
           svg.appendChild(child);
         }
@@ -3731,7 +3786,7 @@
       stage.appendChild(svg);
     }
 
-    // 算包围盒
+    // 包围盒
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -3754,15 +3809,24 @@
         grow(stroke.points[index], stroke.points[index + 1]);
       }
     }
+    for (const point of ropeAnchorPoints) {
+      grow(point.x, point.y);
+    }
     if (!Number.isFinite(minX)) {
       return wrap;
     }
 
-    const width = Math.max(1, maxX - minX);
-    const height = Math.max(1, maxY - minY);
-    const scale = Math.min(1, 150 / width, 78 / height);
+    // 留边：上面给图钉、左右给标签、下面给投影，否则单张便签会挤满格子
+    const padX = 22;
+    const padTop = 30;
+    const padBottom = 16;
+    const boxX = minX - padX;
+    const boxY = minY - padTop;
+    const boxW = Math.max(1, maxX - minX + padX * 2);
+    const boxH = Math.max(1, maxY - minY + padTop + padBottom);
+    const scale = Math.min(1, 150 / boxW, 78 / boxH);
     stage.style.transformOrigin = '0 0';
-    stage.style.transform = `translate(${(150 - width * scale) / 2}px, ${(78 - height * scale) / 2}px) scale(${scale}) translate(${-minX}px, ${-minY}px)`;
+    stage.style.transform = `translate(${(150 - boxW * scale) / 2}px, ${(78 - boxH * scale) / 2}px) scale(${scale}) translate(${-boxX}px, ${-boxY}px)`;
     wrap.style.height = '78px';
     return wrap;
   }
@@ -3833,10 +3897,20 @@
       legendListEl.appendChild(card);
     }
 
-    // 标题栏默认展开时，面板不能压到它
+    updateLegendPosition();
+  }
+
+  /** 让图例栏贴在标题栏下方：标题栏收起/展开时也跟着变 */
+  function updateLegendPosition() {
+    const bar = document.getElementById('legend-bar');
+    if (!bar) {
+      return;
+    }
     const titleRect = titleLayerEl?.getBoundingClientRect?.();
-    if (titleRect && legendPanelEl) {
-      legendPanelEl.style.maxHeight = `${Math.max(140, window.innerHeight - titleRect.bottom - 110)}px`;
+    const top = Math.max(56, (titleRect && titleRect.bottom ? titleRect.bottom : 56) + 10);
+    if (legendPanelEl) {
+      legendPanelEl.style.top = `${top}px`;
+      legendPanelEl.style.maxHeight = `${Math.max(140, window.innerHeight - top - 80)}px`;
     }
   }
 
@@ -3871,6 +3945,14 @@
   }
 
   function wireLegend() {
+    window.addEventListener('resize', () => updateLegendPosition());
+    if (typeof ResizeObserver === 'function' && titleLayerEl) {
+      try {
+        new ResizeObserver(() => updateLegendPosition()).observe(titleLayerEl);
+      } catch {
+        // 忽略：不支持就用渲染时机更新
+      }
+    }
     legendEntryEl?.addEventListener('click', () => {
       vscode.postMessage({ type: 'setLegendCollapsed', collapsed: !legendData.collapsed });
     });
