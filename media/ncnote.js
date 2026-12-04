@@ -3469,6 +3469,29 @@
     return svg;
   }
 
+  /**
+   * 正在画的笔画单独放一层：整层重建（扩展回推）时不会把它一起清掉，
+   * 否则连着落笔时第二笔会在绘制中被抹掉、松手才出现。
+   */
+  function inkLiveSvgFor(tool) {
+    const host = tool === 'highlighter' ? highlightLayerEl : inkLayerEl;
+    if (!host) {
+      return null;
+    }
+    let svg = host.querySelector('svg.ink-svg--live');
+    if (!svg) {
+      svg = svgNode('svg', {
+        class: 'ink-svg ink-svg--live',
+        style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
+      });
+      host.appendChild(svg);
+    }
+    return svg;
+  }
+
+  /** 已提交、还没等到扩展回推的笔画路径：id → path */
+  const pendingInkPaths = new Map();
+
   /** 点数组 → 平滑路径（二次贝塞尔过中点） */
   function inkPathFrom(points, offsetX, offsetY) {
     const pts = [];
@@ -3551,7 +3574,9 @@
     inkSvgFor('pen').replaceChildren();
     inkSvgFor('highlighter').replaceChildren();
 
+    const seen = new Set();
     for (const stroke of strokes) {
+      seen.add(stroke.id);
       if (!Array.isArray(stroke.points) || stroke.points.length < 4) {
         continue;
       }
@@ -3573,6 +3598,15 @@
         ...inkAttributes(stroke),
       });
       inkSvgFor(stroke.tool)?.appendChild(path);
+    }
+
+    // 已经写进文件并回推的笔画：把 live 层里的临时路径摘掉
+    for (const [id, path] of Array.from(pendingInkPaths)) {
+      if (!seen.has(id)) {
+        continue;
+      }
+      path.remove();
+      pendingInkPaths.delete(id);
     }
   }
 
@@ -3617,7 +3651,7 @@
       return true;
     }
 
-    const svg = inkSvgFor(inkTool);
+    const svg = inkLiveSvgFor(inkTool);
     if (!svg) {
       return true;
     }
@@ -3690,10 +3724,11 @@
 
     let points = simplified;
     let noteId;
-    // 先把临时路径标记成最终笔画：等扩展把新内容推回来时整层重建，中间不会消失
+    // 留在 live 层并登记：等扩展回推的渲染里出现这条笔画时再移除
     const finalId = newInkId();
     stroke.path.setAttribute('data-id', finalId);
     stroke.path.classList.remove('is-drawing');
+    pendingInkPaths.set(finalId, stroke.path);
     if (stroke.bound) {
       const rect = noteRectOf(stroke.bound);
       if (rect) {
