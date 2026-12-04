@@ -115,6 +115,25 @@ export interface RopeAnchor {
   id: string;
 }
 
+/** 手绘笔的种类 */
+export type InkTool = 'pen' | 'marker' | 'fountain' | 'highlighter';
+
+export const INK_TOOLS: readonly InkTool[] = ['pen', 'marker', 'fountain', 'highlighter'];
+
+/** 一条手绘笔画：点用扁平数组存，节省一半体积 */
+export interface BoardInkStroke {
+  id: string;
+  tool: InkTool;
+  color: string;
+  /** 世界坐标下的线宽 */
+  width: number;
+  opacity: number;
+  /** [x1, y1, x2, y2, …]；荧光笔绑定便签时，坐标相对那张便签的左上角 */
+  points: number[];
+  /** 仅荧光笔：绑定的便签 id */
+  noteId?: string;
+}
+
 /** 绳子端点的样子：无，或几种箭头 */
 export type RopeEnd =
   | 'none'
@@ -235,6 +254,7 @@ export interface Board {
   pins: BoardPin[];
   /** 绳子：两端必须挂在图钉（或便签的伪图钉）上 */
   ropes: BoardRope[];
+  ink: BoardInkStroke[];
   /**
    * 文件内嵌的图标表（`:name:` 用）。
    * 内置图标来自 media/icons，这里只存用户自定义的，用来让文件自包含。
@@ -289,6 +309,7 @@ export function emptyBoard(): Board {
     notes: [],
     pins: [],
     ropes: [],
+    ink: [],
     icons: {},
   };
 }
@@ -356,6 +377,9 @@ export function serializeBoard(board: Board): string {
   });
   if (board.pins.length > 0) {
     output.pins = board.pins;
+  }
+  if (board.ink.length > 0) {
+    output.ink = board.ink;
   }
   if (board.ropes.length > 0) {
     // 绳头/绳尾是预留字段：没有实际形状（none）时不写进文件
@@ -454,11 +478,24 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
+  const ink: BoardInkStroke[] = [];
+  const rawInk = Array.isArray(raw.ink) ? raw.ink : [];
+  for (let index = 0; index < rawInk.length; index++) {
+    if (ink.length >= MAX_INK_STROKES) {
+      warnings.push(`手绘笔画超过上限 ${MAX_INK_STROKES}，其余已忽略。`);
+      break;
+    }
+    const parsed = parseInkStroke(rawInk[index], index, warnings);
+    if (parsed) {
+      ink.push(parsed);
+    }
+  }
+
   const icons = parseIcons(raw.icons, warnings);
 
   return {
     ok: true,
-    board: { version, camera, title, description, notes, pins, ropes, icons },
+    board: { version, camera, title, description, notes, pins, ropes, ink, icons },
     warnings,
   };
 }
@@ -790,6 +827,78 @@ export function upsertRope(
 
   record.ropes = kept;
   return true;
+}
+
+/** 手绘笔画的默认颜色与上限 */
+export const DEFAULT_INK_COLOR = '#2b2b2b';
+export const MAX_INK_STROKES = 5000;
+export const MAX_INK_POINTS = 20000;
+const INK_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+
+/** 单条笔画的校验（也供扩展侧新增笔画时复用） */
+export function normalizeInkStroke(value: unknown): BoardInkStroke | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const rawPoints = value.points;
+  if (!Array.isArray(rawPoints) || rawPoints.length < 4 || rawPoints.length % 2 !== 0) {
+    return undefined;
+  }
+
+  const points: number[] = [];
+  for (const item of rawPoints) {
+    if (!isFiniteNumber(item)) {
+      return undefined;
+    }
+    points.push(Math.round(item * 10) / 10);
+    if (points.length >= MAX_INK_POINTS * 2) {
+      break;
+    }
+  }
+
+  const tool: InkTool = INK_TOOLS.includes(value.tool as InkTool)
+    ? (value.tool as InkTool)
+    : 'pen';
+  const width = clamp(toNumber(value.width, 3), 1, 40);
+  const rawOpacity = toNumber(value.opacity, tool === 'highlighter' ? 0.35 : 1);
+  const opacity = Math.round(clamp(rawOpacity, 0.05, 1) * 100) / 100;
+  const color =
+    typeof value.color === 'string' && INK_COLOR_PATTERN.test(value.color)
+      ? value.color.toLowerCase()
+      : DEFAULT_INK_COLOR;
+
+  const stroke: BoardInkStroke = {
+    id: typeof value.id === 'string' && value.id ? value.id : `ink-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    tool,
+    color,
+    width,
+    opacity,
+    points,
+  };
+
+  // 只有荧光笔能绑定便签
+  if (tool === 'highlighter' && typeof value.noteId === 'string' && value.noteId) {
+    stroke.noteId = value.noteId;
+  }
+
+  return stroke;
+}
+
+function parseInkStroke(
+  value: unknown,
+  index: number,
+  warnings: string[],
+): BoardInkStroke | undefined {
+  const stroke = normalizeInkStroke(value);
+  if (!stroke) {
+    warnings.push(`ink[${index}] 不是有效的笔画，已跳过。`);
+    return undefined;
+  }
+  if (typeof (value as { id?: unknown }).id !== 'string') {
+    stroke.id = `ink-${index + 1}`;
+  }
+  return stroke;
 }
 
 function parseRope(value: unknown, index: number, warnings: string[]): BoardRope | undefined {

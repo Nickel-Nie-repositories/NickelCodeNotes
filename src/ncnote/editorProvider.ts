@@ -18,6 +18,7 @@ import {
   ROPE_ENDS,
   ROPE_STYLES,
   expandClipboardPayload,
+  normalizeInkStroke,
   parseBoard,
   serializeBoard,
   upsertRope,
@@ -156,6 +157,11 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')],
     };
+    const iconUri = (name: string): string =>
+      panel.webview
+        .asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'icons', 'ink', `${name}.svg`))
+        .toString();
+
     panel.webview.html = buildWebviewHtml(this.context, panel.webview, {
       script: 'ncnote.js',
       styles: ['ncnote.css', 'ncnote-papers.css'],
@@ -166,8 +172,10 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
       body: /* html */ `
   <div id="viewport" tabindex="-1">
     <div id="world">
+      <div id="ink-layer" class="ink-layer"></div>
       <div id="notes-layer"></div>
       <div id="ropes-layer"></div>
+      <div id="highlight-layer" class="ink-layer ink-layer--highlight"></div>
       <div id="pins-layer"></div>
     </div>
     <div id="rope-hint" class="rope-hint" hidden></div>
@@ -179,6 +187,48 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
   <div id="hud"></div>
   <div id="error" hidden></div>
   <div id="menu" class="menu" role="menu" hidden></div>
+  <!-- 手绘工具条：右下角入口，展开后选笔+调参 -->
+  <div id="ink-bar" class="ink-bar">
+    <div id="ink-panel" class="ink-panel" hidden>
+      <div id="ink-tools" class="ink-tools">
+        <button class="ink-tool" type="button" data-tool="pen" title="细笔" style="--ink-icon:url('${iconUri('pen')}')"></button>
+        <button class="ink-tool" type="button" data-tool="marker" title="记号笔" style="--ink-icon:url('${iconUri('marker')}')"></button>
+        <button class="ink-tool" type="button" data-tool="fountain" title="钢笔" style="--ink-icon:url('${iconUri('fountain')}')"></button>
+        <button class="ink-tool" type="button" data-tool="highlighter" title="荧光笔" style="--ink-icon:url('${iconUri('highlighter')}')"></button>
+        <button class="ink-tool" type="button" data-tool="eraser" title="橡皮" style="--ink-icon:url('${iconUri('eraser')}')"></button>
+      </div>
+      <div id="ink-params" class="ink-params" hidden>
+        <div id="ink-sizes" class="ink-sizes">
+          <button class="ink-size" type="button" data-size="2" title="细"><span></span></button>
+          <button class="ink-size" type="button" data-size="5" title="中"><span></span></button>
+          <button class="ink-size" type="button" data-size="10" title="粗"><span></span></button>
+        </div>
+        <div id="ink-colors" class="ink-colors">
+          <button class="ink-color" type="button" data-color="#2b2b2b" style="--ink-color:#2b2b2b"></button>
+          <button class="ink-color" type="button" data-color="#c0392b" style="--ink-color:#c0392b"></button>
+          <button class="ink-color" type="button" data-color="#2d7dd2" style="--ink-color:#2d7dd2"></button>
+          <button class="ink-color" type="button" data-color="#2e8b57" style="--ink-color:#2e8b57"></button>
+          <button class="ink-color" type="button" data-color="#d4a017" style="--ink-color:#d4a017"></button>
+          <button class="ink-color" type="button" data-color="#8e44ad" style="--ink-color:#8e44ad"></button>
+          <label class="ink-color-custom" title="自定义颜色">
+            <input id="ink-color-input" type="color" value="#2b2b2b" />
+            <span class="ink-color-custom__icon" style="--ink-icon:url('${iconUri('palette')}')"></span>
+          </label>
+        </div>
+        <button id="ink-done" class="ink-done" type="button" title="完成" style="--ink-icon:url('${iconUri('check')}')"></button>
+      </div>
+      <div id="ink-eraser-params" class="ink-eraser" hidden>
+        <div class="ink-sizes ink-sizes--eraser">
+          <button class="ink-eraser-size" type="button" data-size="8" title="小"><span></span></button>
+          <button class="ink-eraser-size is-active" type="button" data-size="16" title="中"><span></span></button>
+          <button class="ink-eraser-size" type="button" data-size="28" title="大"><span></span></button>
+        </div>
+        <button id="ink-eraser-done" class="ink-done" type="button" title="完成" style="--ink-icon:url('${iconUri('check')}')"></button>
+      </div>
+    </div>
+    <button id="ink-entry" class="ink-entry" type="button" title="手绘工具" style="--ink-icon:url('${iconUri('pen')}')"></button>
+  </div>
+
   <div id="dialog" class="dialog" hidden>
     <div id="dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -581,6 +631,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         payload?: unknown;
         at?: unknown;
         photoScale?: unknown;
+        stroke?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -657,6 +708,16 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
         if (message?.type === 'pastePayload') {
           void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
+        // 手绘：新增一条笔画 / 删除若干条
+        if (message?.type === 'addInk') {
+          void addInkStroke(document, message.stroke);
+          return;
+        }
+        if (message?.type === 'deleteInk') {
+          void removeInkStrokes(document, message.ids);
           return;
         }
 
@@ -1327,6 +1388,67 @@ async function addImageNote(
   void panel.webview.postMessage({ type: 'pasted', ids: [id], noteCount: 1, ropeCount: 0 });
 }
 
+/** 手绘：追加一条笔画 */
+async function addInkStroke(document: BoardDocument, raw: unknown): Promise<void> {
+  const stroke = normalizeInkStroke(raw);
+  if (!stroke) {
+    return;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const list = Array.isArray(record.ink) ? record.ink : [];
+  record.ink = [...list, stroke];
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '手绘');
+}
+
+/** 手绘：删除若干条笔画（橡皮） */
+async function removeInkStrokes(document: BoardDocument, ids: unknown): Promise<void> {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return;
+  }
+  const wanted = new Set(ids.filter((id): id is string => typeof id === 'string'));
+  if (wanted.size === 0) {
+    return;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const list = Array.isArray(record.ink) ? record.ink : [];
+  const kept = list.filter((item) => {
+    if (!item || typeof item !== 'object') {
+      return true;
+    }
+    const id = (item as { id?: unknown }).id;
+    return !(typeof id === 'string' && wanted.has(id));
+  });
+  if (kept.length === list.length) {
+    return;
+  }
+  record.ink = kept;
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '擦除手绘');
+}
+
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
@@ -1646,8 +1768,25 @@ async function deleteItems(document: BoardDocument, ids: unknown): Promise<void>
     return;
   }
 
-  const record = raw as { notes?: unknown; pins?: unknown; ropes?: unknown };
+  const record = raw as { notes?: unknown; pins?: unknown; ropes?: unknown; ink?: unknown };
   let changed = false;
+
+  // 记下被删便签的位置：绑定的荧光笔要换成世界坐标后留在原地
+  const removedNotes = new Map<string, { x: number; y: number }>();
+  if (Array.isArray(record.notes)) {
+    for (const note of record.notes) {
+      if (!note || typeof note !== 'object') {
+        continue;
+      }
+      const item = note as { id?: unknown; x?: unknown; y?: unknown };
+      if (typeof item.id === 'string' && wanted.has(item.id)) {
+        removedNotes.set(item.id, {
+          x: typeof item.x === 'number' ? item.x : 0,
+          y: typeof item.y === 'number' ? item.y : 0,
+        });
+      }
+    }
+  }
 
   const keep = (list: unknown): unknown[] | undefined => {
     if (!Array.isArray(list)) {
@@ -1678,6 +1817,30 @@ async function deleteItems(document: BoardDocument, ids: unknown): Promise<void>
   if (ropes) {
     record.ropes = ropes;
   }
+
+  // 荧光笔解绑：坐标从「相对便签」换成「世界坐标」
+  if (Array.isArray(record.ink) && removedNotes.size > 0) {
+    for (const stroke of record.ink) {
+      if (!stroke || typeof stroke !== 'object') {
+        continue;
+      }
+      const item = stroke as { noteId?: unknown; points?: unknown };
+      if (typeof item.noteId !== 'string') {
+        continue;
+      }
+      const origin = removedNotes.get(item.noteId);
+      if (!origin || !Array.isArray(item.points)) {
+        continue;
+      }
+      const points = item.points.map((value, index) =>
+        Math.round(((typeof value === 'number' ? value : 0) + (index % 2 === 0 ? origin.x : origin.y)) * 10) / 10,
+      );
+      item.points = points;
+      delete item.noteId;
+      changed = true;
+    }
+  }
+
   await replaceRaw(document, record);
 }
 

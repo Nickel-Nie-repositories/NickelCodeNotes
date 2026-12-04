@@ -84,6 +84,7 @@ export function sampleBoard(): Board {
         tail: 'none',
       },
     ],
+    ink: [],
     icons: {},
   };
 }

@@ -89,6 +89,18 @@
   const tagDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-color'));
   const tagDialogSaveEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-save'));
   const tagDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-cancel'));
+  const inkLayerEl = /** @type {HTMLElement} */ (document.getElementById('ink-layer'));
+  const highlightLayerEl = /** @type {HTMLElement} */ (document.getElementById('highlight-layer'));
+  const inkBarEl = /** @type {HTMLElement} */ (document.getElementById('ink-bar'));
+  const inkEntryEl = /** @type {HTMLElement} */ (document.getElementById('ink-entry'));
+  const inkPanelEl = /** @type {HTMLElement} */ (document.getElementById('ink-panel'));
+  const inkToolsEl = /** @type {HTMLElement} */ (document.getElementById('ink-tools'));
+  const inkParamsEl = /** @type {HTMLElement} */ (document.getElementById('ink-params'));
+  const inkEraserParamsEl = /** @type {HTMLElement} */ (document.getElementById('ink-eraser-params'));
+  const inkDoneEl = /** @type {HTMLElement} */ (document.getElementById('ink-done'));
+  const inkEraserDoneEl = /** @type {HTMLElement} */ (document.getElementById('ink-eraser-done'));
+  const inkColorInputEl = /** @type {HTMLInputElement} */ (document.getElementById('ink-color-input'));
+
   const ropeDialogEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog'));
   const ropeDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-backdrop'));
   const ropeDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('rope-dialog-color'));
@@ -2892,6 +2904,7 @@
     renderPins(board.pins ?? []);
     // 绳子要在便签之后画：它需要读便签上的钉子位置
     renderRopes(board.ropes ?? [], board);
+    renderInk(board.ink ?? []);
 
     // 新建的绳子已经写回来了：清掉等待状态与提示
     if (pendingRopeId && (board.ropes ?? []).some((item) => item.id === pendingRopeId)) {
@@ -3059,6 +3072,9 @@
 
     // 绳子立刻跟着动，而不是等提交后的整板重绘
     refreshRopesFor(moved);
+    if ((lastBoard?.ink ?? []).some((stroke) => stroke.noteId)) {
+      refreshBoundInk();
+    }
 
     // 摆动：角度由横向速度决定，做一次指数平滑，避免抖动
     if (drag.swayEl && drag.swayEl.isConnected) {
@@ -3413,6 +3429,615 @@
       showToast(created > 1 ? `已粘贴 ${created} 张图片` : '已粘贴图片');
     }
     return created;
+  }
+
+  // ---------- 手绘（笔 / 荧光笔 / 橡皮） ----------
+
+  /** 当前工具：null 表示选择模式 */
+  let inkTool = null;
+  let inkColor = '#2b2b2b';
+  /** 每种笔的当前线宽 */
+  const inkWidths = { pen: 2, marker: 5, fountain: 3, highlighter: 18 };
+  let inkEraserMode = 'stroke';
+  /** 橡皮半径（世界坐标） */
+  let inkEraseSize = 16;
+  let inkPanelOpen = false;
+  /** 橡皮的虚线圈光标 */
+  let inkEraserCursorEl = null;
+
+  /** 正在画的这条 */
+  let inkStroke = null;
+  /** 橡皮这一轮命中的 id */
+  let inkEraseIds = null;
+
+  const INK_TOOL_FACTOR = { pen: 1, marker: 1.6, fountain: 1, highlighter: 2.6 };
+  const INK_FIXED_SIZE = { pen: [1.5, 3, 6], marker: [4, 7, 12], fountain: [2, 4, 7], highlighter: [12, 18, 26] };
+
+  function inkSvgFor(tool) {
+    const host = tool === 'highlighter' ? highlightLayerEl : inkLayerEl;
+    if (!host) {
+      return null;
+    }
+    let svg = host.querySelector('svg.ink-svg');
+    if (!svg) {
+      svg = svgNode('svg', {
+        class: 'ink-svg',
+        style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
+      });
+      host.appendChild(svg);
+    }
+    return svg;
+  }
+
+  /** 点数组 → 平滑路径（二次贝塞尔过中点） */
+  function inkPathFrom(points, offsetX, offsetY) {
+    const pts = [];
+    for (let index = 0; index + 1 < points.length; index += 2) {
+      pts.push({ x: points[index] + offsetX, y: points[index + 1] + offsetY });
+    }
+    if (pts.length < 2) {
+      return '';
+    }
+    let d = `M${num(pts[0].x)} ${num(pts[0].y)}`;
+    for (let index = 1; index < pts.length - 1; index += 1) {
+      const control = pts[index];
+      const next = pts[index + 1];
+      const midX = (control.x + next.x) / 2;
+      const midY = (control.y + next.y) / 2;
+      d += `Q${num(control.x)} ${num(control.y)} ${num(midX)} ${num(midY)}`;
+    }
+    const last = pts[pts.length - 1];
+    d += `L${num(last.x)} ${num(last.y)}`;
+    return d;
+  }
+
+  function inkAttributes(stroke) {
+    if (stroke.tool === 'highlighter') {
+      return {
+        'stroke-width': stroke.width,
+        opacity: String(stroke.opacity ?? 0.35),
+        'stroke-linecap': 'butt',
+        'stroke-linejoin': 'round',
+        style: 'mix-blend-mode:multiply',
+      };
+    }
+    return {
+      'stroke-width': stroke.width,
+      opacity: String(stroke.opacity ?? 1),
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    };
+  }
+
+  /** 便签当前位置（世界坐标），用于荧光笔跟随 */
+  function noteRectOf(noteId) {
+    const note = (lastBoard?.notes ?? []).find((item) => item.id === noteId);
+    if (!note) {
+      return null;
+    }
+    const el = findObject(noteId);
+    const liveLeft = el ? parseFloat(el.style.left) : NaN;
+    const liveTop = el ? parseFloat(el.style.top) : NaN;
+    const width = el ? Number(el.offsetWidth) || parseFloat(el.style.width) : NaN;
+    const height = el ? Number(el.offsetHeight) || 0 : 0;
+    return {
+      x: Number.isFinite(liveLeft) ? liveLeft : note.x,
+      y: Number.isFinite(liveTop) ? liveTop : note.y,
+      w: Number.isFinite(width) && width > 0 ? width : Number(note.w) || 220,
+      h: height,
+    };
+  }
+
+  /** 只重画荧光笔层（拖动便签时让高亮跟着走） */
+  function refreshBoundInk() {
+    if (!highlightLayerEl) {
+      return;
+    }
+    const strokes = (lastBoard?.ink ?? []).filter((stroke) => stroke.noteId);
+    if (strokes.length === 0) {
+      return;
+    }
+    const all = lastBoard?.ink ?? [];
+    if (!all.some((stroke) => stroke.noteId)) {
+      return;
+    }
+    renderInk(all);
+  }
+
+  function renderInk(strokes) {
+    if (!inkLayerEl || !highlightLayerEl) {
+      return;
+    }
+    inkSvgFor('pen').replaceChildren();
+    inkSvgFor('highlighter').replaceChildren();
+
+    for (const stroke of strokes) {
+      if (!Array.isArray(stroke.points) || stroke.points.length < 4) {
+        continue;
+      }
+      const offset = stroke.noteId ? noteRectOf(stroke.noteId) : null;
+      // 绑定的便签没了：这一笔无处可画（删除便签时扩展侧会把它转成世界坐标）
+      if (stroke.noteId && !offset) {
+        continue;
+      }
+      const d = inkPathFrom(stroke.points, offset?.x ?? 0, offset?.y ?? 0);
+      if (!d) {
+        continue;
+      }
+      const path = svgNode('path', {
+        class: 'ink-stroke',
+        'data-id': stroke.id,
+        d,
+        fill: 'none',
+        stroke: stroke.color,
+        ...inkAttributes(stroke),
+      });
+      inkSvgFor(stroke.tool)?.appendChild(path);
+    }
+  }
+
+  /** 屏幕点 → 世界坐标 */
+  function inkWorldPoint(event) {
+    return screenToWorld(event.clientX, event.clientY);
+  }
+
+  /** 世界坐标下的便签矩形 */
+  function noteRectAt(world) {
+    for (const note of lastBoard?.notes ?? []) {
+      const el = findObject(note.id);
+      const height = el ? Number(el.offsetHeight) || 0 : 0;
+      const w = Number(note.w) || 220;
+      if (world.x >= note.x && world.x <= note.x + w && world.y >= note.y && world.y <= note.y + height) {
+        return { note, height };
+      }
+    }
+    return null;
+  }
+
+  function inkDown(event) {
+    if (!inkTool) {
+      return false;
+    }
+    // 右键交给 contextmenu 处理（那边会退出工具并吞掉菜单）
+    if (event.button === 2) {
+      return false;
+    }
+    // 中键留给平移镜头：不消费事件，也不退出工具
+    if (event.button !== 0) {
+      return false;
+    }
+
+    event.preventDefault();
+    const world = inkWorldPoint(event);
+    positionEraserCursor(event);
+
+    if (inkTool === 'eraser') {
+      inkEraseIds = new Set();
+      eraseAt(world);
+      return true;
+    }
+
+    const svg = inkSvgFor(inkTool);
+    if (!svg) {
+      return true;
+    }
+    const path = svgNode('path', {
+      class: 'ink-stroke is-drawing',
+      fill: 'none',
+      stroke: inkColor,
+      ...inkAttributes({ tool: inkTool, width: inkWidths[inkTool], opacity: inkTool === 'highlighter' ? 0.35 : 1 }),
+    });
+    svg.appendChild(path);
+
+    inkStroke = {
+      tool: inkTool,
+      color: inkColor,
+      width: inkWidths[inkTool],
+      opacity: inkTool === 'highlighter' ? 0.35 : 1,
+      points: [world.x, world.y],
+      path,
+      bound: inkTool === 'highlighter' ? noteRectAt(world)?.note?.id ?? null : null,
+    };
+    path.setAttribute('d', `M${num(world.x)} ${num(world.y)}`);
+    return true;
+  }
+
+  function inkMove(event) {
+    if (inkEraseIds) {
+      eraseAt(inkWorldPoint(event));
+      return;
+    }
+    if (!inkStroke) {
+      return;
+    }
+    const world = inkWorldPoint(event);
+    const points = inkStroke.points;
+    const lastX = points[points.length - 2];
+    const lastY = points[points.length - 1];
+    if (Math.hypot(world.x - lastX, world.y - lastY) < 1) {
+      return;
+    }
+    points.push(world.x, world.y);
+    // 荧光笔：一开始没碰到便签，后碰到也算"先接触"
+    if (!inkStroke.bound && inkStroke.tool === 'highlighter') {
+      const hit = noteRectAt(world);
+      if (hit) {
+        inkStroke.bound = hit.note.id;
+      }
+    }
+    inkStroke.path.setAttribute('d', inkPathFrom(points, 0, 0));
+  }
+
+  function inkUp() {
+    if (inkEraseIds) {
+      const ids = Array.from(inkEraseIds);
+      inkEraseIds = null;
+      if (ids.length > 0) {
+        vscode.postMessage({ type: 'deleteInk', ids });
+      }
+      return;
+    }
+    if (!inkStroke) {
+      return;
+    }
+    const stroke = inkStroke;
+    inkStroke = null;
+
+    const simplified = simplifyPoints(stroke.points, 0.6);
+    if (simplified.length < 4) {
+      return;
+    }
+
+    let points = simplified;
+    let noteId;
+    // 先把临时路径标记成最终笔画：等扩展把新内容推回来时整层重建，中间不会消失
+    const finalId = newInkId();
+    stroke.path.setAttribute('data-id', finalId);
+    stroke.path.classList.remove('is-drawing');
+    if (stroke.bound) {
+      const rect = noteRectOf(stroke.bound);
+      if (rect) {
+        noteId = stroke.bound;
+        points = simplified.map((value, index) => value - (index % 2 === 0 ? rect.x : rect.y));
+      }
+    }
+
+    vscode.postMessage({
+      type: 'addInk',
+      stroke: {
+        id: finalId,
+        tool: stroke.tool,
+        color: stroke.color,
+        width: stroke.width,
+        opacity: stroke.opacity,
+        points: points.map((value) => Math.round(value * 10) / 10),
+        ...(noteId ? { noteId } : {}),
+      },
+    });
+  }
+
+  function newInkId() {
+    const api = typeof crypto !== 'undefined' ? crypto : undefined;
+    if (api && typeof api.randomUUID === 'function') {
+      return api.randomUUID();
+    }
+    return `ink-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  /** Ramer–Douglas–Peucker：抬笔时压一压点数 */
+  function simplifyPoints(flat, epsilon) {
+    const points = [];
+    for (let index = 0; index + 1 < flat.length; index += 2) {
+      points.push({ x: flat[index], y: flat[index + 1] });
+    }
+    if (points.length <= 2) {
+      return flat.slice();
+    }
+
+    const keep = new Array(points.length).fill(false);
+    keep[0] = true;
+    keep[points.length - 1] = true;
+    const stack = [[0, points.length - 1]];
+    while (stack.length > 0) {
+      const [start, end] = stack.pop();
+      let maxDistance = -1;
+      let maxIndex = -1;
+      const a = points[start];
+      const b = points[end];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy) || 1;
+      for (let index = start + 1; index < end; index += 1) {
+        const point = points[index];
+        const distance = Math.abs(dy * point.x - dx * point.y + b.x * a.y - b.y * a.x) / length;
+        if (distance > maxDistance) {
+          maxDistance = distance;
+          maxIndex = index;
+        }
+      }
+      if (maxDistance > epsilon && maxIndex > 0) {
+        keep[maxIndex] = true;
+        stack.push([start, maxIndex], [maxIndex, end]);
+      }
+    }
+
+    const out = [];
+    for (let index = 0; index < points.length; index += 1) {
+      if (keep[index]) {
+        out.push(points[index].x, points[index].y);
+      }
+    }
+    return out;
+  }
+
+  /** 橡皮命中：点是否落在某条笔画的描边附近 */
+  function strokeWorldPoints(stroke) {
+    const offset = stroke.noteId ? noteRectOf(stroke.noteId) : null;
+    if (stroke.noteId && !offset) {
+      return null;
+    }
+    const points = [];
+    for (let index = 0; index + 1 < stroke.points.length; index += 2) {
+      points.push({
+        x: stroke.points[index] + (offset?.x ?? 0),
+        y: stroke.points[index + 1] + (offset?.y ?? 0),
+      });
+    }
+    return points;
+  }
+
+  function pointNearPolyline(point, points, tolerance) {
+    for (let index = 0; index + 1 < points.length; index += 1) {
+      const a = points[index];
+      const b = points[index + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lengthSq = dx * dx + dy * dy;
+      let t = 0;
+      if (lengthSq > 0) {
+        t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq;
+        t = Math.max(0, Math.min(1, t));
+      }
+      const px = a.x + dx * t;
+      const py = a.y + dy * t;
+      if (Math.hypot(point.x - px, point.y - py) <= tolerance) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function eraseAt(world) {
+    for (const stroke of lastBoard?.ink ?? []) {
+      if (inkEraseIds.has(stroke.id)) {
+        continue;
+      }
+      const points = strokeWorldPoints(stroke);
+      if (!points) {
+        continue;
+      }
+      // 圆与笔画相交即擦：圆心到折线距离 <= 橡皮半径 + 笔画半宽
+      const tolerance = inkEraseSize + Number(stroke.width) / 2;
+      if (pointNearPolyline(world, points, tolerance)) {
+        inkEraseIds.add(stroke.id);
+        // 命中即时反馈
+        for (const path of [
+          ...Array.from(inkLayerEl?.querySelectorAll('path.ink-stroke') ?? []),
+          ...Array.from(highlightLayerEl?.querySelectorAll('path.ink-stroke') ?? []),
+        ]) {
+          if (path.getAttribute('data-id') === stroke.id) {
+            path.remove();
+          }
+        }
+      }
+    }
+  }
+
+  /** 橡皮虚线圈：跟随指针，大小按镜头缩放 */
+  function ensureEraserCursor() {
+    if (inkEraserCursorEl && inkEraserCursorEl.isConnected) {
+      return inkEraserCursorEl;
+    }
+    inkEraserCursorEl = document.createElement('div');
+    inkEraserCursorEl.className = 'ink-eraser-cursor';
+    inkEraserCursorEl.hidden = true;
+    viewportEl.appendChild(inkEraserCursorEl);
+    return inkEraserCursorEl;
+  }
+
+  function positionEraserCursor(event) {
+    if (inkTool !== 'eraser') {
+      return;
+    }
+    const cursor = ensureEraserCursor();
+    const radius = inkEraseSize * camera.zoom;
+    cursor.style.width = `${radius * 2}px`;
+    cursor.style.height = `${radius * 2}px`;
+    cursor.style.transform = `translate(${event.clientX - radius}px, ${event.clientY - radius}px)`;
+    cursor.hidden = false;
+  }
+
+  function hideEraserCursor() {
+    if (inkEraserCursorEl) {
+      inkEraserCursorEl.hidden = true;
+    }
+  }
+
+  // ---------- 工具条 ----------
+
+  const INK_TOOL_ORDER = ['pen', 'marker', 'fountain', 'highlighter', 'eraser'];
+
+  function inkToolButton(tool) {
+    return inkToolsEl?.querySelector(`[data-tool="${tool}"]`) ?? null;
+  }
+
+  function setInkPanel(open) {
+    inkPanelOpen = open;
+    if (inkPanelEl) {
+      inkPanelEl.hidden = !open;
+    }
+    inkBarEl?.classList.toggle('is-open', open);
+  }
+
+  function refreshInkToolbar() {
+    // 选中的工具排到最左
+    if (inkToolsEl) {
+      for (const tool of INK_TOOL_ORDER) {
+        const button = inkToolButton(tool);
+        if (button) {
+          inkToolsEl.appendChild(button);
+          button.classList.toggle('is-active', tool === inkTool);
+        }
+      }
+    }
+    if (inkParamsEl) {
+      inkParamsEl.hidden = inkTool === null || inkTool === 'eraser';
+    }
+    if (inkEraserParamsEl) {
+      inkEraserParamsEl.hidden = inkTool !== 'eraser';
+    }
+    if (inkEntryEl) {
+      inkEntryEl.classList.toggle('is-active', Boolean(inkTool));
+    }
+    viewportEl.classList.toggle('is-ink-mode', Boolean(inkTool));
+  }
+
+  function enterInkTool(tool) {
+    inkTool = tool;
+    if (tool !== 'eraser') {
+      hideEraserCursor();
+    } else {
+      ensureEraserCursor();
+      positionEraserCursor({ clientX: pointer.x, clientY: pointer.y });
+    }
+    if (!inkPanelOpen) {
+      setInkPanel(true);
+    }
+    refreshInkToolbar();
+    applyInkSizeButtons();
+    applyInkColorButtons();
+  }
+
+  function exitInkTool() {
+    inkStroke = null;
+    inkEraseIds = null;
+    inkTool = null;
+    hideEraserCursor();
+    setInkPanel(false);
+    refreshInkToolbar();
+  }
+
+  function applyInkSizeButtons() {
+    for (const button of document.querySelectorAll('.ink-eraser-size')) {
+      button.classList.toggle('is-active', Number(button.getAttribute('data-size')) === inkEraseSize);
+      const dot = button.querySelector('span');
+      if (dot) {
+        const size = Math.min(24, Math.max(6, Number(button.getAttribute('data-size')) * 0.8));
+        dot.style.width = `${size}px`;
+        dot.style.height = `${size}px`;
+      }
+    }
+    const sizes = INK_FIXED_SIZE[inkTool] ?? INK_FIXED_SIZE.pen;
+    for (const button of inkToolsEl?.parentElement?.querySelectorAll('.ink-size') ?? []) {
+      const size = Number(button.getAttribute('data-size'));
+      const index = sizes.findIndex((value) => value === size);
+      button.classList.toggle('is-active', Math.abs((inkWidths[inkTool] ?? sizes[1]) - size) < 0.01 || (index >= 0 && Math.abs((INK_FIXED_SIZE[inkTool]?.[index] ?? 0) - inkWidths[inkTool]) < 0.01));
+    }
+    for (const button of document.querySelectorAll('.ink-size')) {
+      const size = Number(button.getAttribute('data-size'));
+      const mapped = sizes[Math.max(0, ['2', '5', '10'].indexOf(String(size)))];
+      button.classList.toggle('is-active', Math.abs((inkWidths[inkTool] ?? mapped) - mapped) < 0.01);
+      const dot = button.querySelector('span');
+      if (dot) {
+        const preview = inkTool === 'highlighter' ? Math.min(22, mapped) : Math.min(18, Math.max(4, mapped * 1.4));
+        dot.style.width = `${preview}px`;
+        dot.style.height = `${preview}px`;
+      }
+    }
+  }
+
+  function applyInkColorButtons() {
+    for (const button of document.querySelectorAll('.ink-color')) {
+      button.classList.toggle('is-active', String(button.getAttribute('data-color')).toLowerCase() === inkColor);
+    }
+    if (inkColorInputEl) {
+      inkColorInputEl.value = inkColor;
+    }
+  }
+
+  function wireInkToolbar() {
+    inkEntryEl?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (inkPanelOpen && !inkTool) {
+        setInkPanel(false);
+        return;
+      }
+      setInkPanel(!inkPanelOpen);
+    });
+
+    for (const tool of INK_TOOL_ORDER) {
+      inkToolButton(tool)?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        enterInkTool(tool);
+      });
+    }
+
+    inkDoneEl?.addEventListener('click', () => exitInkTool());
+    inkEraserDoneEl?.addEventListener('click', () => exitInkTool());
+
+    for (const button of document.querySelectorAll('.ink-size')) {
+      button.addEventListener('click', () => {
+        if (!inkTool || inkTool === 'eraser') {
+          return;
+        }
+        const sizes = INK_FIXED_SIZE[inkTool] ?? INK_FIXED_SIZE.pen;
+        const slot = ['2', '5', '10'].indexOf(String(button.getAttribute('data-size')));
+        inkWidths[inkTool] = sizes[slot] ?? sizes[1];
+        applyInkSizeButtons();
+      });
+    }
+
+    for (const button of document.querySelectorAll('.ink-color')) {
+      button.addEventListener('click', () => {
+        inkColor = String(button.getAttribute('data-color') ?? inkColor);
+        applyInkColorButtons();
+      });
+    }
+
+    inkColorInputEl?.addEventListener('input', () => {
+      inkColor = inkColorInputEl.value;
+      applyInkColorButtons();
+    });
+
+    for (const button of document.querySelectorAll('.ink-eraser-size')) {
+      button.addEventListener('click', () => {
+        inkEraseSize = Number(button.getAttribute('data-size')) || 16;
+        for (const item of document.querySelectorAll('.ink-eraser-size')) {
+          item.classList.toggle('is-active', item === button);
+        }
+        const dot = button.querySelector('span');
+        void dot;
+      });
+    }
+
+    window.addEventListener('pointermove', (event) => {
+      if (!inkTool) {
+        return;
+      }
+      positionEraserCursor(event);
+      inkMove(event);
+    });
+    viewportEl.addEventListener('pointerleave', () => {
+      if (inkTool === 'eraser') {
+        hideEraserCursor();
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      if (!inkTool) {
+        return;
+      }
+      inkUp();
+    });
   }
 
   // ---------- 选中 ----------
@@ -4151,6 +4776,10 @@
   dialogSaveEl.addEventListener('click', () => saveEditor());
   dialogResetEl.addEventListener('click', () => resetEditor());
 
+  // 手绘工具条
+  wireInkToolbar();
+  refreshInkToolbar();
+
   // 标签自己的小弹窗
   tagDialogBackdropEl?.addEventListener('click', () => closeTagDialog());
   tagDialogCancelEl?.addEventListener('click', () => closeTagDialog());
@@ -4249,6 +4878,13 @@
     if (dialogOpen) {
       event.preventDefault();
       closeEditor();
+      return;
+    }
+
+    // 手绘模式：Esc 退出
+    if (inkTool) {
+      event.preventDefault();
+      exitInkTool();
       return;
     }
 
@@ -4443,6 +5079,11 @@
   }
 
   viewportEl.addEventListener('contextmenu', (event) => {
+    if (inkTool) {
+      event.preventDefault();
+      exitInkTool();
+      return;
+    }
     event.preventDefault();
 
     if (dialogOpen) {
@@ -4612,6 +5253,19 @@
         ) {
           return;
         }
+
+    // 手绘模式：画线 / 擦除；右键退出
+    if (inkTool) {
+      if (inkDown(event)) {
+        return;
+      }
+    }
+
+    // 工具条展开但还没选工具：点板子收起工具条
+    if (inkPanelOpen && !inkTool) {
+      setInkPanel(false);
+      return;
+    }
 
     // 绳子模式：左键点端点，不进入其它交互
     if (ropeMode) {
