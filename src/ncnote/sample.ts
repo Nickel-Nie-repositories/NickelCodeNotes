@@ -85,6 +85,7 @@ export function sampleBoard(): Board {
       },
     ],
     ink: [],
+    legend: { collapsed: false, items: [] },
     icons: {},
   };
 }

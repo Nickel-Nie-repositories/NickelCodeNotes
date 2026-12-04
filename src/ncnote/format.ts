@@ -115,6 +115,25 @@ export interface RopeAnchor {
   id: string;
 }
 
+/** 图例条目：一组示例对象的快照（与复制载荷同构） */
+export interface LegendItem {
+  id: string;
+  name: string;
+  description?: string;
+  sample: {
+    notes: Array<Record<string, unknown>>;
+    pins: Array<Record<string, unknown>>;
+    ropes: Array<Record<string, unknown>>;
+    ink: Array<Record<string, unknown>>;
+  };
+}
+
+/** 图例：文件的「自我协议」，随文件保存 */
+export interface BoardLegend {
+  collapsed: boolean;
+  items: LegendItem[];
+}
+
 /** 手绘笔的种类 */
 export type InkTool = 'pen' | 'marker' | 'fountain' | 'highlighter';
 
@@ -255,6 +274,7 @@ export interface Board {
   /** 绳子：两端必须挂在图钉（或便签的伪图钉）上 */
   ropes: BoardRope[];
   ink: BoardInkStroke[];
+  legend: BoardLegend;
   /**
    * 文件内嵌的图标表（`:name:` 用）。
    * 内置图标来自 media/icons，这里只存用户自定义的，用来让文件自包含。
@@ -310,6 +330,7 @@ export function emptyBoard(): Board {
     pins: [],
     ropes: [],
     ink: [],
+    legend: { collapsed: false, items: [] },
     icons: {},
   };
 }
@@ -380,6 +401,9 @@ export function serializeBoard(board: Board): string {
   }
   if (board.ink.length > 0) {
     output.ink = board.ink;
+  }
+  if (board.legend.items.length > 0 || board.legend.collapsed) {
+    output.legend = board.legend;
   }
   if (board.ropes.length > 0) {
     // 绳头/绳尾是预留字段：没有实际形状（none）时不写进文件
@@ -491,16 +515,150 @@ export function parseBoard(text: string): ParseResult {
     }
   }
 
+  const legend = parseLegend(raw.legend, warnings);
   const icons = parseIcons(raw.icons, warnings);
 
   return {
     ok: true,
-    board: { version, camera, title, description, notes, pins, ropes, ink, icons },
+    board: { version, camera, title, description, notes, pins, ropes, ink, legend, icons },
     warnings,
   };
 }
 
 /** 文件内嵌的图标表：每个条目都过一遍白名单，坏掉的跳过并给警告 */
+/** 图例最多条目数 */
+export const MAX_LEGEND_ITEMS = 200;
+
+/** 把选择集抽成图例样例：图片便签清空图片、多选时丢掉孤儿绳子、单条绳子允许单独成为条目 */
+export function buildLegendSample(
+  board: {
+    notes: Array<Record<string, unknown>>;
+    pins: Array<Record<string, unknown>>;
+    ropes: Array<Record<string, unknown>>;
+    ink: Array<Record<string, unknown>>;
+  },
+  ids: string[],
+): LegendItem['sample'] | null {
+  const wanted = new Set(ids);
+  const notes = board.notes
+    .filter((note) => typeof note.id === 'string' && wanted.has(note.id))
+    .map((note) => {
+      const next = { ...note };
+      if (next.kind === 'photo') {
+        // 图例里不带图片：变成同样的空图片框
+        delete next.image;
+      }
+      return next;
+    });
+  const pins = board.pins.filter((pin) => typeof pin.id === 'string' && wanted.has(pin.id));
+  const ink = board.ink
+    .filter((stroke) => typeof stroke.id === 'string' && wanted.has(stroke.id))
+    .map((stroke) => ({ ...stroke }));
+
+  const noteIds = new Set(notes.map((note) => String(note.id)));
+  const pinIds = new Set(pins.map((pin) => String(pin.id)));
+
+  const singleRopeSelected = ids.length === 1 && board.ropes.some((rope) => rope.id === ids[0]);
+  let ropes: Array<Record<string, unknown>> = [];
+
+  if (singleRopeSelected) {
+    // 单条绳子：端点不必在选中集里，换成占位端点，只保留样式
+    const raw = board.ropes.find((rope) => rope.id === ids[0]);
+    if (raw) {
+      ropes = [{ ...raw, from: { kind: 'pin', id: '__legend__' }, to: { kind: 'pin', id: '__legend2__' } }];
+    }
+  } else {
+    ropes = board.ropes
+      .filter((rope) => typeof rope.id === 'string' && wanted.has(rope.id))
+      .filter((rope) => {
+        const fromAnchor = rope.from as { kind?: string; id?: string } | undefined;
+        const toAnchor = rope.to as { kind?: string; id?: string } | undefined;
+        if (!fromAnchor || !toAnchor) {
+          return false;
+        }
+        const ok = (anchor: { kind?: string; id?: string }): boolean =>
+          anchor.kind === 'note' ? noteIds.has(String(anchor.id)) : pinIds.has(String(anchor.id));
+        return ok(fromAnchor) && ok(toAnchor);
+      })
+      .map((rope) => ({ ...rope }));
+  }
+
+  // 绑定的荧光笔：样例里没有那张便签就解绑成世界坐标（相对坐标无法单独解释）
+  for (const stroke of ink) {
+    const noteId = stroke.noteId;
+    if (typeof noteId !== 'string' || noteIds.has(noteId)) {
+      continue;
+    }
+    const source = board.notes.find((note) => note.id === noteId) as
+      | { x?: unknown; y?: unknown }
+      | undefined;
+    const points = Array.isArray(stroke.points) ? (stroke.points as unknown[]) : [];
+    if (source && typeof source.x === 'number' && typeof source.y === 'number') {
+      const offsetX = source.x;
+      const offsetY = source.y;
+      stroke.points = points.map((value, index) =>
+        Math.round(((typeof value === 'number' ? value : 0) + (index % 2 === 0 ? offsetX : offsetY)) * 10) / 10,
+      );
+    }
+    delete stroke.noteId;
+  }
+
+  if (notes.length + pins.length + ropes.length + ink.length === 0) {
+    return null;
+  }
+
+  return { notes, pins, ropes, ink };
+}
+
+function parseLegend(value: unknown, warnings: string[]): BoardLegend {
+  const fallback: BoardLegend = { collapsed: false, items: [] };
+  if (!value || typeof value !== 'object') {
+    return fallback;
+  }
+  const record = value as { collapsed?: unknown; items?: unknown };
+  const collapsed = record.collapsed === true;
+  const rawItems = Array.isArray(record.items) ? record.items : [];
+  const items: LegendItem[] = [];
+
+  for (const raw of rawItems) {
+    if (items.length >= MAX_LEGEND_ITEMS) {
+      warnings.push(`图例条目超过上限 ${MAX_LEGEND_ITEMS}，其余已忽略。`);
+      break;
+    }
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const item = raw as { id?: unknown; name?: unknown; description?: unknown; sample?: unknown };
+    if (typeof item.id !== 'string' || !item.id) {
+      continue;
+    }
+    const sample =
+      item.sample && typeof item.sample === 'object'
+        ? (item.sample as Record<string, unknown>)
+        : null;
+    if (!sample) {
+      continue;
+    }
+    const cleaned = {
+      notes: Array.isArray(sample.notes) ? sample.notes.filter((n) => n && typeof n === 'object') : [],
+      pins: Array.isArray(sample.pins) ? sample.pins.filter((p) => p && typeof p === 'object') : [],
+      ropes: Array.isArray(sample.ropes) ? sample.ropes.filter((r) => r && typeof r === 'object') : [],
+      ink: Array.isArray(sample.ink) ? sample.ink.filter((s) => s && typeof s === 'object') : [],
+    };
+    if (cleaned.notes.length + cleaned.pins.length + cleaned.ropes.length + cleaned.ink.length === 0) {
+      continue;
+    }
+    items.push({
+      id: item.id,
+      name: typeof item.name === 'string' ? item.name.slice(0, 80) : '未命名',
+      description: typeof item.description === 'string' ? item.description.slice(0, 200) : undefined,
+      sample: cleaned as LegendItem['sample'],
+    });
+  }
+
+  return { collapsed, items };
+}
+
 function parseIcons(value: unknown, warnings: string[]): Record<string, BoardIcon> {
   if (value === undefined) {
     return {};

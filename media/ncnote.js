@@ -102,6 +102,18 @@
   const inkEraserDoneEl = /** @type {HTMLElement} */ (document.getElementById('ink-eraser-done'));
   const inkColorInputEl = /** @type {HTMLInputElement} */ (document.getElementById('ink-color-input'));
 
+  const legendEntryEl = document.getElementById('legend-entry');
+  const legendPanelEl = document.getElementById('legend-panel');
+  const legendListEl = document.getElementById('legend-list');
+  const legendEmptyEl = document.getElementById('legend-empty');
+  const legendCollapseEl = document.getElementById('legend-collapse');
+  const legendDialogEl = document.getElementById('legend-dialog');
+  const legendDialogPreviewEl = document.getElementById('legend-dialog-preview');
+  const legendDialogNameEl = /** @type {HTMLInputElement} */ (document.getElementById('legend-dialog-name'));
+  const legendDialogDescriptionEl = /** @type {HTMLInputElement} */ (document.getElementById('legend-dialog-description'));
+  const legendDialogSaveEl = document.getElementById('legend-dialog-save');
+  const legendDialogCancelEl = document.getElementById('legend-dialog-cancel');
+
   const ropeDialogEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog'));
   const ropeDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('rope-dialog-backdrop'));
   const ropeDialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('rope-dialog-color'));
@@ -2955,6 +2967,7 @@
     renderRopes(board.ropes ?? [], board);
     renderInk(board.ink ?? []);
     renderInkPalette();
+    renderLegend(board.legend);
 
     // 新建的绳子已经写回来了：清掉等待状态与提示
     if (pendingRopeId && (board.ropes ?? []).some((item) => item.id === pendingRopeId)) {
@@ -3529,6 +3542,360 @@
       showToast(created > 1 ? `已粘贴 ${created} 张图片` : '已粘贴图片');
     }
     return created;
+  }
+
+  // ---------- 图例 ----------
+
+  /** 当前文件的图例数据 */
+  let legendData = { collapsed: false, items: [] };
+  /** 图章模式：{ sample } */
+  let legendStamp = null;
+  /** 编辑弹窗当前要保存的选择 */
+  let legendDraftIds = [];
+
+  /** 用当前选择生成一份样例（与扩展侧的 buildLegendSample 规则一致） */
+  function legendSampleFromSelection() {
+    const board = lastBoard;
+    if (!board) {
+      return null;
+    }
+    const ids = new Set(selectedIds);
+    if (ids.size === 0) {
+      return null;
+    }
+
+    const notes = (board.notes ?? [])
+      .filter((note) => ids.has(note.id))
+      .map((note) => {
+        const next = { ...note };
+        if (next.kind === 'photo') {
+          delete next.image;
+        }
+        return next;
+      });
+    const pins = (board.pins ?? []).filter((pin) => ids.has(pin.id)).map((pin) => ({ ...pin }));
+    const ink = (board.ink ?? [])
+      .filter((stroke) => ids.has(stroke.id))
+      .map((stroke) => {
+        const next = { ...stroke, points: [...(stroke.points ?? [])] };
+        if (next.noteId && !ids.has(next.noteId)) {
+          const rect = noteRectOf(next.noteId);
+          if (rect) {
+            next.points = next.points.map((value, index) =>
+              Math.round((value + (index % 2 === 0 ? rect.x : rect.y)) * 10) / 10,
+            );
+          }
+          delete next.noteId;
+        }
+        return next;
+      });
+
+    const noteIds = new Set(notes.map((note) => note.id));
+    const pinIds = new Set(pins.map((pin) => pin.id));
+    let ropes = [];
+    if (ids.size === 1) {
+      const only = (board.ropes ?? []).find((rope) => ids.has(rope.id));
+      if (only) {
+        ropes = [
+          {
+            ...only,
+            from: { kind: 'pin', id: '__legend__' },
+            to: { kind: 'pin', id: '__legend2__' },
+          },
+        ];
+      }
+    } else {
+      ropes = (board.ropes ?? [])
+        .filter((rope) => ids.has(rope.id))
+        .filter((rope) => {
+          const ok = (anchor) =>
+            anchor?.kind === 'note' ? noteIds.has(anchor.id) : anchor?.kind === 'pin' ? pinIds.has(anchor.id) : false;
+          return ok(rope.from) && ok(rope.to);
+        })
+        .map((rope) => ({ ...rope }));
+    }
+
+    if (notes.length + pins.length + ropes.length + ink.length === 0) {
+      return null;
+    }
+    return { notes, pins, ropes, ink };
+  }
+
+  /** 样例是不是"只有一条绳子" */
+  function legendIsSingleRope(sample) {
+    return (
+      sample &&
+      sample.notes.length === 0 &&
+      sample.pins.length === 0 &&
+      sample.ink.length === 0 &&
+      sample.ropes.length === 1
+    );
+  }
+
+  /** 渲染一张缩小的预览（卡片和弹窗共用） */
+  function buildLegendPreview(sample) {
+    const wrap = document.createElement('div');
+    wrap.className = 'legend-preview';
+    const stage = document.createElement('div');
+    stage.className = 'legend-preview__stage';
+    wrap.appendChild(stage);
+
+    const noteBoxes = new Map();
+    for (const note of sample.notes ?? []) {
+      const kind = note.kind ?? 'text';
+      const styleKey =
+        kind === 'table'
+          ? 'table'
+          : kind === 'photo'
+            ? 'photo'
+            : kind === 'todo'
+              ? 'todo'
+              : kind === 'annotation'
+                ? 'annotation'
+                : kind === 'shader'
+                  ? 'shader'
+                  : 'text';
+      const shell = RenderKit.buildNoteShell(note, {
+        style: noteStyles[styleKey] ?? noteStyles.text,
+        kind,
+        tilt: 0,
+        paperColor: note.tint || PRESET_TINTS[note.color] || DEFAULT_TINT,
+        extraClass: '',
+        motionLevel: 'low',
+      });
+      stage.appendChild(shell.el);
+      noteBoxes.set(note.id, {
+        x: Number(note.x) || 0,
+        y: Number(note.y) || 0,
+        w: Number(note.w) || 220,
+        h: Number(shell.el.offsetHeight) || 120,
+      });
+    }
+
+    for (const pin of sample.pins ?? []) {
+      const el = document.createElement('div');
+      el.className = `pin pin--${barePinStyle}`;
+      el.style.left = `${pin.x ?? 0}px`;
+      el.style.top = `${pin.y ?? 0}px`;
+      stage.appendChild(el);
+    }
+
+    const anchorOf = (anchor) => {
+      if (!anchor) {
+        return null;
+      }
+      if (anchor.kind === 'pin') {
+        const pin = (sample.pins ?? []).find((item) => item.id === anchor.id);
+        return pin ? { x: Number(pin.x) || 0, y: Number(pin.y) || 0 } : null;
+      }
+      const box = noteBoxes.get(anchor.id);
+      return box ? { x: box.x + box.w / 2, y: box.y + 3 } : null;
+    };
+
+    if ((sample.ropes ?? []).length > 0) {
+      const svg = svgNode('svg', {
+        class: 'legend-preview__svg',
+        style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
+      });
+      for (const rope of sample.ropes) {
+        const from = anchorOf(rope.from);
+        const to = anchorOf(rope.to);
+        if (!from || !to) {
+          continue;
+        }
+        for (const child of ropeChildren(rope, from, to)) {
+          svg.appendChild(child);
+        }
+      }
+      stage.appendChild(svg);
+    }
+
+    if ((sample.ink ?? []).length > 0) {
+      const svg = svgNode('svg', {
+        class: 'legend-preview__svg',
+        style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
+      });
+      for (const stroke of sample.ink) {
+        if (!Array.isArray(stroke.points) || stroke.points.length < 4) {
+          continue;
+        }
+        svg.appendChild(
+          svgNode('path', {
+            d: inkPathFrom(stroke.points, 0, 0),
+            fill: 'none',
+            stroke: stroke.color ?? '#2b2b2b',
+            ...inkAttributes(stroke),
+          }),
+        );
+      }
+      stage.appendChild(svg);
+    }
+
+    // 算包围盒
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const grow = (x, y) => {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    };
+    for (const box of noteBoxes.values()) {
+      grow(box.x, box.y);
+      grow(box.x + box.w, box.y + box.h);
+    }
+    for (const pin of sample.pins ?? []) {
+      grow(Number(pin.x) || 0, Number(pin.y) || 0);
+    }
+    for (const stroke of sample.ink ?? []) {
+      for (let index = 0; index + 1 < (stroke.points?.length ?? 0); index += 2) {
+        grow(stroke.points[index], stroke.points[index + 1]);
+      }
+    }
+    if (!Number.isFinite(minX)) {
+      return wrap;
+    }
+
+    const width = Math.max(1, maxX - minX);
+    const height = Math.max(1, maxY - minY);
+    const scale = Math.min(1, 150 / width, 78 / height);
+    stage.style.transformOrigin = '0 0';
+    stage.style.transform = `translate(${(150 - width * scale) / 2}px, ${(78 - height * scale) / 2}px) scale(${scale}) translate(${-minX}px, ${-minY}px)`;
+    wrap.style.height = '78px';
+    return wrap;
+  }
+
+  /** 渲染图例面板 */
+  function renderLegend(legend) {
+    legendData = {
+      collapsed: legend?.collapsed === true,
+      items: Array.isArray(legend?.items) ? legend.items : [],
+    };
+    if (!legendPanelEl) {
+      return;
+    }
+    legendPanelEl.hidden = legendData.collapsed;
+    legendEntryEl?.classList.toggle('is-open', !legendData.collapsed && legendData.items.length > 0);
+    legendEntryEl?.classList.toggle('has-items', legendData.items.length > 0);
+
+    if (!legendListEl) {
+      return;
+    }
+    legendListEl.replaceChildren();
+    if (legendEmptyEl) {
+      legendEmptyEl.hidden = legendData.items.length > 0;
+    }
+
+    for (const item of legendData.items) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'legend-card';
+      card.title = typeof item.description === 'string' && item.description ? item.description : item.name;
+      card.appendChild(buildLegendPreview(item.sample));
+
+      const name = document.createElement('span');
+      name.className = 'legend-card__name';
+      name.textContent = item.name;
+      card.appendChild(name);
+
+      card.addEventListener('click', () => {
+        if (legendIsSingleRope(item.sample)) {
+          const rope = item.sample.ropes[0];
+          ropeTemplate = {
+            style: typeof rope.style === 'string' ? rope.style : ropeDefaults.style,
+            color: typeof rope.color === 'string' ? rope.color : ropeDefaults.color,
+            accent: typeof rope.accent === 'string' ? rope.accent : ropeDefaults.accent,
+            width: typeof rope.width === 'number' ? rope.width : ropeDefaults.width,
+            head: typeof rope.head === 'string' ? rope.head : 'none',
+            tail: typeof rope.tail === 'string' ? rope.tail : 'none',
+          };
+          if (!ropeMode) {
+            enterRopeMode();
+          }
+          showToast('已带上图例里的绳子样式：点两个锚点放置（Esc 取消）');
+          return;
+        }
+        legendStamp = item.sample;
+        viewportEl.classList.add('is-legend-stamp');
+        showToast('点击画布放置图例对象（Esc 取消）');
+      });
+
+      card.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        showMenu(event.clientX, event.clientY, [
+          { label: '删除这条图例', run: () => vscode.postMessage({ type: 'removeLegendItem', id: item.id }) },
+        ]);
+      });
+
+      legendListEl.appendChild(card);
+    }
+
+    // 标题栏默认展开时，面板不能压到它
+    const titleRect = titleLayerEl?.getBoundingClientRect?.();
+    if (titleRect && legendPanelEl) {
+      legendPanelEl.style.maxHeight = `${Math.max(140, window.innerHeight - titleRect.bottom - 110)}px`;
+    }
+  }
+
+  function exitLegendStamp() {
+    legendStamp = null;
+    viewportEl.classList.remove('is-legend-stamp');
+  }
+
+  function openLegendDialog() {
+    const sample = legendSampleFromSelection();
+    if (!sample) {
+      return;
+    }
+    legendDraftIds = Array.from(selectedIds);
+    hideMenu();
+    legendDialogEl.hidden = false;
+    if (legendDialogPreviewEl) {
+      legendDialogPreviewEl.replaceChildren(buildLegendPreview(sample));
+    }
+    if (legendDialogNameEl) {
+      legendDialogNameEl.value = '';
+      legendDialogNameEl.focus?.();
+    }
+    if (legendDialogDescriptionEl) {
+      legendDialogDescriptionEl.value = '';
+    }
+  }
+
+  function closeLegendDialog() {
+    legendDialogEl.hidden = true;
+    legendDraftIds = [];
+  }
+
+  function wireLegend() {
+    legendEntryEl?.addEventListener('click', () => {
+      vscode.postMessage({ type: 'setLegendCollapsed', collapsed: !legendData.collapsed });
+    });
+    legendCollapseEl?.addEventListener('click', () => {
+      vscode.postMessage({ type: 'setLegendCollapsed', collapsed: true });
+    });
+    legendDialogCancelEl?.addEventListener('click', () => closeLegendDialog());
+    document.getElementById('legend-dialog-backdrop')?.addEventListener('click', () => closeLegendDialog());
+    legendDialogSaveEl?.addEventListener('click', () => {
+      const name = String(legendDialogNameEl?.value ?? '').trim() || '示例';
+      const description = String(legendDialogDescriptionEl?.value ?? '').trim();
+      vscode.postMessage({ type: 'addLegendItem', name, description, ids: legendDraftIds });
+      closeLegendDialog();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (legendDialogEl && !legendDialogEl.hidden && event.key === 'Escape') {
+        event.preventDefault();
+        closeLegendDialog();
+      }
+    });
+  }
+
+  /** 右键菜单里统一用这一项 */
+  function legendMenuItem() {
+    return { label: '加入图例', run: () => openLegendDialog() };
   }
 
   // ---------- 手绘（笔 / 荧光笔 / 橡皮） ----------
@@ -5051,6 +5418,9 @@
   dialogSaveEl.addEventListener('click', () => saveEditor());
   dialogResetEl.addEventListener('click', () => resetEditor());
 
+  // 图例面板
+  wireLegend();
+
   // 手绘工具条
   wireInkToolbar();
   refreshInkToolbar();
@@ -5153,6 +5523,13 @@
     if (dialogOpen) {
       event.preventDefault();
       closeEditor();
+      return;
+    }
+
+    // 图章模式：Esc 退出
+    if (legendStamp) {
+      event.preventDefault();
+      exitLegendStamp();
       return;
     }
 
@@ -5354,6 +5731,11 @@
   }
 
   viewportEl.addEventListener('contextmenu', (event) => {
+    if (legendStamp) {
+      event.preventDefault();
+      exitLegendStamp();
+      return;
+    }
     if (inkTool) {
       event.preventDefault();
       exitInkTool();
@@ -5391,6 +5773,7 @@
       const items = [
         { label: '编辑', run: () => openRopeDialog(id) },
         { label: '复制', run: () => copySelection() },
+        legendMenuItem(),
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -5407,7 +5790,7 @@
     const inkBoxTarget = target.closest?.('.ink-select-box') ?? null;
     if (inkBoxTarget) {
       // 包围盒代表整组：多选时只给「全部删除」，单选时给「删除」
-      const items = [{ label: '复制', run: () => copySelection() }];
+      const items = [{ label: '复制', run: () => copySelection() }, legendMenuItem()];
       if (selectedIds.size > 1) {
         items.push({
           label: `全部删除（${selectedIds.size} 项）`,
@@ -5428,6 +5811,7 @@
       }
       const items = [
         { label: '复制', run: () => copySelection() },
+        legendMenuItem(),
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -5450,6 +5834,7 @@
 
       const items = [
         { label: '复制', run: () => copySelection() },
+        legendMenuItem(),
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -5474,6 +5859,7 @@
       const items = [
         { label: '编辑', run: () => openEditor(noteEl) },
         { label: '复制', run: () => copySelection() },
+        legendMenuItem(),
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -5565,7 +5951,20 @@
           return;
         }
 
-    // 手绘模式：画线 / 擦除；右键退出
+    // 图章模式：点一下放置图例对象
+  if (legendStamp) {
+    if (event.button !== 0) {
+      exitLegendStamp();
+      return;
+    }
+    event.preventDefault();
+    const world = screenToWorld(event.clientX, event.clientY);
+    vscode.postMessage({ type: 'pastePayload', payload: legendStamp, at: world });
+    exitLegendStamp();
+    return;
+  }
+
+  // 手绘模式：画线 / 擦除；右键退出
     if (inkTool) {
       if (inkDown(event)) {
         return;

@@ -18,6 +18,7 @@ import {
   ROPE_ENDS,
   ROPE_STYLES,
   expandClipboardPayload,
+  buildLegendSample,
   normalizeInkStroke,
   parseBoard,
   unbindInkStroke,
@@ -189,6 +190,42 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
   <div id="hud"></div>
   <div id="error" hidden></div>
   <div id="menu" class="menu" role="menu" hidden></div>
+  <!-- 图例：左下角入口，与右下角手绘工具条对称 -->
+  <div id="legend-bar" class="legend-bar">
+    <button id="legend-entry" class="legend-entry" type="button" title="图例">图</button>
+    <section id="legend-panel" class="legend-panel" hidden>
+      <header class="legend-panel__head">
+        <span class="legend-panel__title">图例</span>
+        <button id="legend-collapse" class="legend-panel__collapse" type="button" title="收起">收起</button>
+      </header>
+      <div id="legend-list" class="legend-list"></div>
+      <div id="legend-empty" class="legend-empty" hidden>还没有图例。选中对象后右键「加入图例」。</div>
+    </section>
+  </div>
+
+  <div id="legend-dialog" class="dialog legend-dialog" role="dialog" aria-modal="true" hidden>
+    <div class="dialog__backdrop" id="legend-dialog-backdrop"></div>
+    <div class="dialog__card">
+      <div class="dialog__title">加入图例</div>
+      <label class="field">
+        <span class="field__label">预览</span>
+        <div id="legend-dialog-preview" class="legend-dialog__preview"></div>
+      </label>
+      <label class="field">
+        <span class="field__label">名字</span>
+        <input id="legend-dialog-name" type="text" maxlength="80" placeholder="例如：实线空心三角 = 继承" />
+      </label>
+      <label class="field">
+        <span class="field__label">描述（悬停提示）</span>
+        <input id="legend-dialog-description" type="text" maxlength="200" placeholder="可选" />
+      </label>
+      <div class="dialog__actions">
+        <button id="legend-dialog-save" type="button" class="dialog__button dialog__button--primary">保存</button>
+        <button id="legend-dialog-cancel" type="button" class="dialog__button">取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 手绘工具条：右下角入口，展开后选笔+调参 -->
   <div id="ink-bar" class="ink-bar">
     <div id="ink-panel" class="ink-panel" hidden>
@@ -640,6 +677,8 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         stroke?: unknown;
         noteIds?: unknown;
         ink?: unknown;
+        name?: unknown;
+        collapsed?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -716,6 +755,20 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
         if (message?.type === 'pastePayload') {
           void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
+        // 图例：加入 / 删除 / 折叠状态
+        if (message?.type === 'addLegendItem') {
+          void addLegendItem(document, message.name, message.description, message.ids);
+          return;
+        }
+        if (message?.type === 'removeLegendItem') {
+          void removeLegendItem(document, message.id);
+          return;
+        }
+        if (message?.type === 'setLegendCollapsed') {
+          void setLegendCollapsed(document, message.collapsed);
           return;
         }
 
@@ -1656,6 +1709,114 @@ export async function moveInk(document: BoardDocument, items: unknown, movedNote
   }
 
   await document.write(`${JSON.stringify(record, null, 2)}\n`, '移动手绘');
+}
+
+/** 图例：把当前选择保存成一条条目 */
+export async function addLegendItem(
+  document: BoardDocument,
+  name: unknown,
+  description: unknown,
+  ids: unknown,
+): Promise<void> {
+  if (!Array.isArray(ids)) {
+    return;
+  }
+  const wanted = ids.filter((id): id is string => typeof id === 'string');
+  if (wanted.length === 0) {
+    return;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const sample = buildLegendSample(
+    {
+      notes: Array.isArray(record.notes) ? (record.notes as Array<Record<string, unknown>>) : [],
+      pins: Array.isArray(record.pins) ? (record.pins as Array<Record<string, unknown>>) : [],
+      ropes: Array.isArray(record.ropes) ? (record.ropes as Array<Record<string, unknown>>) : [],
+      ink: Array.isArray(record.ink) ? (record.ink as Array<Record<string, unknown>>) : [],
+    },
+    wanted,
+  );
+  if (!sample) {
+    return;
+  }
+
+  const legend =
+    record.legend && typeof record.legend === 'object'
+      ? (record.legend as { collapsed?: unknown; items?: unknown })
+      : { collapsed: false, items: [] };
+  const items = Array.isArray(legend.items) ? (legend.items as Array<Record<string, unknown>>) : [];
+  items.push({
+    id: `legend-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : '示例',
+    description: typeof description === 'string' ? description.slice(0, 200) : '',
+    sample,
+  });
+  record.legend = { collapsed: legend.collapsed === true, items };
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '加入图例');
+}
+
+/** 图例：删除条目 */
+async function removeLegendItem(document: BoardDocument, id: unknown): Promise<void> {
+  if (typeof id !== 'string') {
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+  const record = parsed as Record<string, unknown>;
+  const legend = record.legend as { collapsed?: unknown; items?: unknown } | undefined;
+  if (!legend || !Array.isArray(legend.items)) {
+    return;
+  }
+  const kept = legend.items.filter(
+    (item) => !(item && typeof item === 'object' && (item as { id?: unknown }).id === id),
+  );
+  if (kept.length === legend.items.length) {
+    return;
+  }
+  record.legend = { collapsed: legend.collapsed === true, items: kept };
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '删除图例条目');
+}
+
+/** 图例：记住展开/折叠 */
+async function setLegendCollapsed(document: BoardDocument, collapsed: unknown): Promise<void> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+  const record = parsed as Record<string, unknown>;
+  const legend = record.legend as { collapsed?: unknown; items?: unknown } | undefined;
+  const next = collapsed === true;
+  if (legend && legend.collapsed === next) {
+    return;
+  }
+  record.legend = {
+    collapsed: next,
+    items: legend && Array.isArray(legend.items) ? legend.items : [],
+  };
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '图例展开状态');
 }
 
 /** 手绘：追加一条笔画 */
