@@ -192,7 +192,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
   <div id="menu" class="menu" role="menu" hidden></div>
   <!-- 图例：左下角入口，与右下角手绘工具条对称 -->
   <div id="legend-bar" class="legend-bar">
-    <button id="legend-entry" class="legend-entry" type="button" title="图例">图</button>
+    <button id="legend-entry" class="legend-entry" type="button" title="图例" style="--ink-icon:url('${iconUri('legend')}')"></button>
     <section id="legend-panel" class="legend-panel" hidden>
       <header class="legend-panel__head">
         <span class="legend-panel__title">图例</span>
