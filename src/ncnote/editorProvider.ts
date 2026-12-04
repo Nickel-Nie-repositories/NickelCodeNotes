@@ -17,6 +17,7 @@ import {
   ROPE_END_LABELS,
   ROPE_ENDS,
   ROPE_STYLES,
+  expandClipboardPayload,
   parseBoard,
   serializeBoard,
   upsertRope,
@@ -499,6 +500,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         tagId?: unknown;
         color?: unknown;
         tint?: unknown;
+        payload?: unknown;
+        at?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -562,6 +565,18 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
         // 新建箭头：两根图钉 + 一条带端头的绳子
         if (message?.type === 'addArrow') {
           void addArrow(document, message);
+          return;
+        }
+
+        // 复制选中对象：载荷只存在扩展侧，跨文件粘贴也用它
+        if (message?.type === 'copy') {
+          storeClipboard(message.payload);
+          return;
+        }
+
+        // 粘贴：按当前鼠标位置落点，重新编号后写回文件
+        if (message?.type === 'paste') {
+          void pasteClipboard(document, panel, message.at);
           return;
         }
 
@@ -899,6 +914,19 @@ async function addArrow(document: vscode.TextDocument, message: Record<string, u
   await replaceRaw(document, record);
 }
 
+/** 板内复制的内容：便签 / 裸图钉 / 绳子（原始 JSON 对象，粘贴时重编号） */
+interface ClipboardPayload {
+  notes: Array<Record<string, unknown>>;
+  pins: Array<Record<string, unknown>>;
+  ropes: Array<Record<string, unknown>>;
+}
+
+/** 同一扩展宿主内共享，所以可以跨 .ncnote 文件粘贴 */
+let clipboardPayload: ClipboardPayload | null = null;
+
+/** 一次最多复制的对象数，避免误选整板后卡住 */
+const MAX_CLIPBOARD_ITEMS = 200;
+
 /** 编辑一条绳子：只允许白名单里的样式与合法颜色 */
 async function setRope(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
   const id = message.id;
@@ -979,6 +1007,118 @@ function ropeEndOptions(): string {
   return ROPE_ENDS.map(
     (value) => `          <option value="${value}">${ROPE_END_LABELS[value]}</option>`,
   ).join('\n');
+}
+
+/** 保存一份复制载荷（只接受数组，且限制数量） */
+function storeClipboard(raw: unknown): void {
+  if (!raw || typeof raw !== 'object') {
+    clipboardPayload = null;
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const notes = Array.isArray(record.notes) ? record.notes : [];
+  const pins = Array.isArray(record.pins) ? record.pins : [];
+  const ropes = Array.isArray(record.ropes) ? record.ropes : [];
+
+  if (notes.length + pins.length + ropes.length === 0) {
+    clipboardPayload = null;
+    return;
+  }
+  if (notes.length + pins.length + ropes.length > MAX_CLIPBOARD_ITEMS) {
+    clipboardPayload = null;
+    return;
+  }
+
+  clipboardPayload = {
+    notes: notes.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
+    pins: pins.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
+    ropes: ropes.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object')),
+  };
+}
+
+/** 粘贴：复制一份、重新编号、按落点偏移，再写回文件 */
+async function pasteClipboard(
+  document: vscode.TextDocument,
+  panel: vscode.WebviewPanel,
+  at: unknown,
+): Promise<void> {
+  const clip = clipboardPayload;
+  if (!clip) {
+    void panel.webview.postMessage({ type: 'pasteEmpty' });
+    return;
+  }
+
+  const randomId = (): string => {
+    const value = globalThis.crypto?.randomUUID?.();
+    if (typeof value === 'string') {
+      return value;
+    }
+    return `paste-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  // 只复制了一条绳子：交给页面进入结绳模式，样式沿用被复制的那条
+  if (clip.notes.length === 0 && clip.pins.length === 0) {
+    const rope = clip.ropes[0];
+    if (!rope) {
+      void panel.webview.postMessage({ type: 'pasteEmpty' });
+      return;
+    }
+    void panel.webview.postMessage({
+      type: 'pasteRopeTemplate',
+      rope: {
+        style: typeof rope.style === 'string' ? rope.style : DEFAULT_ROPE_STYLE,
+        color: typeof rope.color === 'string' ? rope.color : DEFAULT_ROPE_COLOR,
+        accent: typeof rope.accent === 'string' ? rope.accent : DEFAULT_ROPE_ACCENT,
+        width: typeof rope.width === 'number' ? rope.width : DEFAULT_ROPE_WIDTH,
+        head: typeof rope.head === 'string' ? rope.head : 'none',
+        tail: typeof rope.tail === 'string' ? rope.tail : 'none',
+      },
+    });
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const existingNotes = Array.isArray(record.notes) ? record.notes : [];
+  const existingPins = Array.isArray(record.pins) ? record.pins : [];
+  const existingRopes = Array.isArray(record.ropes) ? record.ropes : [];
+
+  const atPoint =
+    at &&
+    typeof at === 'object' &&
+    typeof (at as { x?: unknown }).x === 'number' &&
+    typeof (at as { y?: unknown }).y === 'number'
+      ? { x: (at as { x: number }).x, y: (at as { y: number }).y }
+      : null;
+
+  // 重编号 + 偏移 + 重连绳子，纯函数在 format.ts 里
+  const expanded = expandClipboardPayload(clip, atPoint, randomId);
+  const newNotes = expanded.notes;
+  const newPins = expanded.pins;
+  const newRopes = expanded.ropes;
+
+  record.notes = [...existingNotes, ...newNotes];
+  record.pins = [...existingPins, ...newPins];
+  record.ropes = [...existingRopes, ...newRopes];
+
+  await new TextDocumentBoardStore(document).write(`${JSON.stringify(record, null, 2)}\n`, '粘贴');
+
+  void panel.webview.postMessage({
+    type: 'pasted',
+    ids: [...newNotes.map((note) => note.id as string), ...newPins.map((pin) => pin.id as string)],
+    noteCount: newNotes.length,
+    ropeCount: newRopes.length,
+  });
 }
 
 /** 坐标保留一位小数：拖拽时像素级精度没意义，也避免浮点噪声写进文件 */

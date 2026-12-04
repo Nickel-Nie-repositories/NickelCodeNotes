@@ -711,6 +711,8 @@ export function upsertRope(
     color?: unknown;
     accent?: unknown;
     width?: unknown;
+    head?: unknown;
+    tail?: unknown;
   },
 ): boolean {
   if (!isRecord(raw)) {
@@ -765,6 +767,8 @@ export function upsertRope(
     color: typeof input.color === 'string' ? input.color : DEFAULT_ROPE_COLOR,
     accent: typeof input.accent === 'string' ? input.accent : DEFAULT_ROPE_ACCENT,
     width: typeof input.width === 'number' ? input.width : DEFAULT_ROPE_WIDTH,
+    head: ROPE_ENDS.includes(input.head as RopeEnd) ? (input.head as RopeEnd) : 'none',
+    tail: ROPE_ENDS.includes(input.tail as RopeEnd) ? (input.tail as RopeEnd) : 'none',
   });
 
   record.ropes = kept;
@@ -821,4 +825,106 @@ function toNumber(value: unknown, fallback: number): number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/** 剪贴板里的一份板内容（原始对象，粘贴时重编号） */
+export interface ClipboardPayload {
+  notes: Array<Record<string, unknown>>;
+  pins: Array<Record<string, unknown>>;
+  ropes: Array<Record<string, unknown>>;
+}
+
+/**
+ * 把一份复制内容展开成可以插入目标板的对象：
+ * 重新生成 id、按落点偏移、重连绳子两端、丢弃连不上新对象的绳子。
+ *
+ * 纯函数：不读写文件；id 由调用方给（测试里可传确定性实现）。
+ */
+export function expandClipboardPayload(
+  clip: ClipboardPayload,
+  at: { x: number; y: number } | null,
+  makeId: () => string,
+): ClipboardPayload {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const note of clip.notes) {
+    xs.push(typeof note.x === 'number' ? note.x : 0);
+    ys.push(typeof note.y === 'number' ? note.y : 0);
+  }
+  for (const pin of clip.pins) {
+    xs.push(typeof pin.x === 'number' ? pin.x : 0);
+    ys.push(typeof pin.y === 'number' ? pin.y : 0);
+  }
+
+  const minX = xs.length ? Math.min(...xs) : 0;
+  const minY = ys.length ? Math.min(...ys) : 0;
+  const target = at ?? { x: minX + 24, y: minY + 24 };
+  const dx = target.x - minX;
+  const dy = target.y - minY;
+
+  const noteIds = new Map<string, string>();
+  const pinIds = new Map<string, string>();
+
+  const notes = clip.notes.map((note) => {
+    const id = makeId();
+    if (typeof note.id === 'string') {
+      noteIds.set(note.id, id);
+    }
+    const tags = Array.isArray(note.tags)
+      ? note.tags
+          .filter((tag): tag is Record<string, unknown> => Boolean(tag) && typeof tag === 'object')
+          .map((tag) => ({ ...tag, id: makeId() }))
+      : [];
+    return {
+      ...note,
+      id,
+      x: Math.round(((typeof note.x === 'number' ? note.x : 0) + dx) * 10) / 10,
+      y: Math.round(((typeof note.y === 'number' ? note.y : 0) + dy) * 10) / 10,
+      tags,
+    };
+  });
+
+  const pins = clip.pins.map((pin) => {
+    const id = makeId();
+    if (typeof pin.id === 'string') {
+      pinIds.set(pin.id, id);
+    }
+    return {
+      ...pin,
+      id,
+      x: Math.round(((typeof pin.x === 'number' ? pin.x : 0) + dx) * 10) / 10,
+      y: Math.round(((typeof pin.y === 'number' ? pin.y : 0) + dy) * 10) / 10,
+    };
+  });
+
+  const remap = (anchor: unknown): Record<string, unknown> | null => {
+    if (!anchor || typeof anchor !== 'object') {
+      return null;
+    }
+    const value = anchor as { kind?: unknown; id?: unknown };
+    if (typeof value.id !== 'string') {
+      return null;
+    }
+    if (value.kind === 'note') {
+      const next = noteIds.get(value.id);
+      return next ? { kind: 'note', id: next } : null;
+    }
+    if (value.kind === 'pin') {
+      const next = pinIds.get(value.id);
+      return next ? { kind: 'pin', id: next } : null;
+    }
+    return null;
+  };
+
+  const ropes: Array<Record<string, unknown>> = [];
+  for (const rope of clip.ropes) {
+    const from = remap(rope.from);
+    const to = remap(rope.to);
+    if (!from || !to) {
+      continue;
+    }
+    ropes.push({ ...rope, id: makeId(), from, to });
+  }
+
+  return { notes, pins, ropes };
 }

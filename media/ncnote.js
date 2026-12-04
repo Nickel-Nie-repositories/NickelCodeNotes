@@ -191,6 +191,8 @@
   let duoSettings = { curve: 'catenary', sag: 45, period: 45, slant: 0 };
   /** 绳子模式：null 表示不在模式里；否则记录已经点选的第一个端点 */
   let ropeMode = null;
+  /** 粘贴「绳子」时沿用的样式；下一次结绳用完即清 */
+  let ropeTemplate = null;
   /** 扩展宿主是否支持 addRope（老宿主不会下发 rope 默认值）——null 表示还不知道 */
   let hostSupportsRope = null;
   /** 刚发出去、等回执的绳子 id */
@@ -2410,6 +2412,7 @@
     }
     hideDraft();
     ropeMode = null;
+    ropeTemplate = null;
     viewportEl.classList.remove('is-rope-mode');
     updateRopeHint();
     hideRopeCursor();
@@ -2561,16 +2564,19 @@
     const oldHost = hostSupportsRope === false;
     const seqAtPost = renderSeq;
 
+    const template = ropeTemplate ?? ropeDefaults;
     vscode.postMessage({
       type: 'addRope',
       rope: {
         id,
         from: { kind: from.kind, id: from.id },
         to: { kind: to.kind, id: to.id },
-        style: ropeDefaults.style,
-        color: ropeDefaults.color,
-        accent: ropeDefaults.accent,
-        width: ropeDefaults.width,
+        style: template.style,
+        color: template.color,
+        accent: template.accent,
+        width: template.width,
+        head: template.head ?? 'none',
+        tail: template.tail ?? 'none',
       },
     });
     console.log('[ncnote] 已发送 addRope', id);
@@ -3282,6 +3288,50 @@
     if (moves.length > 0) {
       vscode.postMessage({ type: 'moveItems', items: moves });
     }
+  }
+
+  // ---------- 复制 / 粘贴 ----------
+
+  const CLIPBOARD_MAX_ITEMS = 200;
+
+  /** 输入框里按 Ctrl+C/V 要留给输入框自己 */
+  function isTypingTarget(el) {
+    const tag = String(el?.tagName ?? '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(el?.isContentEditable);
+  }
+
+  /** 从当前选中集里抽出要复制的对象（便签 / 裸图钉 / 绳子） */
+  function buildClipboardPayload() {
+    const board = lastBoard;
+    if (!board) {
+      return null;
+    }
+    const notes = (board.notes ?? []).filter((note) => selectedIds.has(note.id));
+    const pins = (board.pins ?? []).filter((pin) => selectedIds.has(pin.id));
+    const ropes = (board.ropes ?? []).filter((rope) => selectedIds.has(rope.id));
+    if (notes.length + pins.length + ropes.length === 0) {
+      return null;
+    }
+    if (notes.length + pins.length + ropes.length > CLIPBOARD_MAX_ITEMS) {
+      showToast(`一次最多复制 ${CLIPBOARD_MAX_ITEMS} 个对象`);
+      return null;
+    }
+    return { notes, pins, ropes };
+  }
+
+  function copySelection() {
+    const payload = buildClipboardPayload();
+    if (!payload) {
+      return false;
+    }
+    vscode.postMessage({ type: 'copy', payload });
+    const count = payload.notes.length + payload.pins.length + payload.ropes.length;
+    showToast(`已复制 ${count} 项`);
+    return true;
+  }
+
+  function pasteClipboard() {
+    vscode.postMessage({ type: 'paste', at: screenToWorld(pointer.x, pointer.y) });
   }
 
   // ---------- 选中 ----------
@@ -4071,6 +4121,20 @@
   });
 
   window.addEventListener('keydown', (event) => {
+    const modifier = event.ctrlKey || event.metaKey;
+    if (modifier && !event.altKey && !isTypingTarget(event.target) && !dialogOpen) {
+      const key = String(event.key).toLowerCase();
+      if (key === 'c' && copySelection()) {
+        event.preventDefault();
+        return;
+      }
+      if (key === 'v') {
+        event.preventDefault();
+        pasteClipboard();
+        return;
+      }
+    }
+
     if (event.key !== 'Escape') {
       return;
     }
@@ -4303,6 +4367,7 @@
 
       const items = [
         { label: '编辑', run: () => openRopeDialog(id) },
+        { label: '复制', run: () => copySelection() },
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -4324,7 +4389,10 @@
         selectOnly(id);
       }
 
-      const items = [{ label: '删除', run: () => removeItems([id]) }];
+      const items = [
+        { label: '复制', run: () => copySelection() },
+        { label: '删除', run: () => removeItems([id]) },
+      ];
       if (selectedIds.size > 1) {
         items.push({
           label: `全部删除（${selectedIds.size} 项）`,
@@ -4346,6 +4414,7 @@
 
       const items = [
         { label: '编辑', run: () => openEditor(noteEl) },
+        { label: '复制', run: () => copySelection() },
         { label: '删除', run: () => removeItems([id]) },
       ];
       if (selectedIds.size > 1) {
@@ -4362,6 +4431,7 @@
     const world = screenToWorld(event.clientX, event.clientY);
     showMenu(event.clientX, event.clientY, [
       { label: '聚焦原点', run: () => focusOrigin() },
+      { label: '粘贴', run: () => pasteClipboard() },
       {
         label: '新建便签',
         children: [
@@ -4906,6 +4976,32 @@
   window.addEventListener('message', (event) => {
     const payload = event.data;
     if (!payload) {
+      return;
+    }
+
+    // 粘贴：内部复制的内容已经写进文件，这里只恢复选中
+    if (payload.type === 'pasted') {
+      const ids = Array.isArray(payload.ids) ? payload.ids.filter((id) => typeof id === 'string') : [];
+      selectedIds = new Set(ids);
+      applySelection();
+      if (ids.length > 0) {
+        showToast(`已粘贴 ${payload.noteCount ?? 0} 张便签、${payload.ropeCount ?? 0} 条绳子`);
+      }
+      return;
+    }
+
+    if (payload.type === 'pasteEmpty') {
+      showToast('没有可粘贴的内容：先在板子上复制一些对象');
+      return;
+    }
+
+    // 粘贴「绳子」：带着它原来的样式进入结绳模式
+    if (payload.type === 'pasteRopeTemplate' && payload.rope) {
+      ropeTemplate = payload.rope;
+      if (!ropeMode) {
+        enterRopeMode();
+      }
+      showToast('已带上绳子样式：点两个锚点放置（Esc 取消）');
       return;
     }
 
