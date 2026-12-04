@@ -2855,6 +2855,18 @@
         physics: payload.rope.physics ?? ropeDefaults.physics,
       };
     }
+    if (payload.ink && Array.isArray(payload.ink.colors)) {
+      const next = payload.ink.colors
+        .filter((value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value))
+        .slice(0, 8);
+      if (next.length > 0) {
+        inkPalette = next;
+        if (!inkPalette.includes(inkColor)) {
+          inkColor = inkPalette[0];
+        }
+      }
+    }
+
     if (payload.selection) {
       const pick = (value, allowed) => (allowed.includes(String(value ?? '')) ? String(value) : 'ring');
       noteSelectionStyle = pick(payload.selection.note, NOTE_SELECTION_STYLES);
@@ -2942,6 +2954,7 @@
     // 绳子要在便签之后画：它需要读便签上的钉子位置
     renderRopes(board.ropes ?? [], board);
     renderInk(board.ink ?? []);
+    renderInkPalette();
 
     // 新建的绳子已经写回来了：清掉等待状态与提示
     if (pendingRopeId && (board.ropes ?? []).some((item) => item.id === pendingRopeId)) {
@@ -3523,6 +3536,7 @@
   /** 当前工具：null 表示选择模式 */
   let inkTool = null;
   let inkColor = '#2b2b2b';
+  let inkPalette = ['#2b2b2b', '#c0392b', '#2d7dd2', '#2e8b57', '#d4a017', '#8e44ad'];
   /** 每种笔的当前线宽 */
   const inkWidths = { pen: 2, marker: 5, fountain: 3, highlighter: 18 };
   let inkEraserMode = 'stroke';
@@ -4189,6 +4203,36 @@
     if (inkColorInputEl) {
       inkColorInputEl.value = inkColor;
     }
+  }
+
+  /** 按全局设置里的色板重建色块（每次渲染都会调用） */
+  function renderInkPalette() {
+    const container = document.getElementById('ink-colors');
+    if (!container) {
+      return;
+    }
+    for (const button of Array.from(container.querySelectorAll('.ink-color'))) {
+      button.remove();
+    }
+
+    const custom = container.querySelector('.ink-color-custom');
+    for (const color of inkPalette) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ink-color';
+      button.setAttribute('data-color', color);
+      button.style.setProperty('--ink-color', color);
+      button.addEventListener('click', () => {
+        inkColor = color;
+        applyInkColorButtons();
+      });
+      if (custom) {
+        container.insertBefore(button, custom);
+      } else {
+        container.appendChild(button);
+      }
+    }
+    applyInkColorButtons();
   }
 
   function wireInkToolbar() {

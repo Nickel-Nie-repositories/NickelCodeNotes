@@ -1775,6 +1775,42 @@
             "外端开一个 V 形缺口"
           ],
           "description": "短窄条外端的形状：圆角、直角，或者索引贴常见的尖头和燕尾。"
+        },
+        "nickelCodeNotes.ink.color1": {
+          "type": "string",
+          "default": "#2b2b2b",
+          "scope": "application",
+          "description": "手绘工具色板的第 1 个颜色。"
+        },
+        "nickelCodeNotes.ink.color2": {
+          "type": "string",
+          "default": "#c0392b",
+          "scope": "application",
+          "description": "手绘工具色板的第 2 个颜色。"
+        },
+        "nickelCodeNotes.ink.color3": {
+          "type": "string",
+          "default": "#2d7dd2",
+          "scope": "application",
+          "description": "手绘工具色板的第 3 个颜色。"
+        },
+        "nickelCodeNotes.ink.color4": {
+          "type": "string",
+          "default": "#2e8b57",
+          "scope": "application",
+          "description": "手绘工具色板的第 4 个颜色。"
+        },
+        "nickelCodeNotes.ink.color5": {
+          "type": "string",
+          "default": "#d4a017",
+          "scope": "application",
+          "description": "手绘工具色板的第 5 个颜色。"
+        },
+        "nickelCodeNotes.ink.color6": {
+          "type": "string",
+          "default": "#8e44ad",
+          "scope": "application",
+          "description": "手绘工具色板的第 6 个颜色。"
         }
       }
     },

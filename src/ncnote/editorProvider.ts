@@ -206,12 +206,6 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
           <button class="ink-size" type="button" data-size="10" title="粗"><span></span></button>
         </div>
         <div id="ink-colors" class="ink-colors">
-          <button class="ink-color" type="button" data-color="#2b2b2b" style="--ink-color:#2b2b2b"></button>
-          <button class="ink-color" type="button" data-color="#c0392b" style="--ink-color:#c0392b"></button>
-          <button class="ink-color" type="button" data-color="#2d7dd2" style="--ink-color:#2d7dd2"></button>
-          <button class="ink-color" type="button" data-color="#2e8b57" style="--ink-color:#2e8b57"></button>
-          <button class="ink-color" type="button" data-color="#d4a017" style="--ink-color:#d4a017"></button>
-          <button class="ink-color" type="button" data-color="#8e44ad" style="--ink-color:#8e44ad"></button>
           <label class="ink-color-custom" title="自定义颜色">
             <input id="ink-color-input" type="color" value="#2b2b2b" />
             <span class="ink-color-custom__icon" style="--ink-icon:url('${iconUri('palette')}')"></span>
@@ -424,6 +418,16 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
             note: appearance.noteSelectionStyle,
             rope: appearance.ropeSelectionStyle,
             pin: appearance.pinSelectionStyle,
+          },
+          ink: {
+            colors: [
+              appearance.inkColor1,
+              appearance.inkColor2,
+              appearance.inkColor3,
+              appearance.inkColor4,
+              appearance.inkColor5,
+              appearance.inkColor6,
+            ],
           },
           arrow: {
             style: appearance.arrowStyle,

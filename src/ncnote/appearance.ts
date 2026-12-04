@@ -62,6 +62,12 @@ export type AppearanceKey =
   | 'titleColor'
   | 'titleMaterial'
   | 'titleOpacity'
+  | 'inkColor1'
+  | 'inkColor2'
+  | 'inkColor3'
+  | 'inkColor4'
+  | 'inkColor5'
+  | 'inkColor6'
   | 'barePinStyle'
   | 'ropeStyle'
   | 'ropeColor'
@@ -1487,6 +1493,60 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
       { value: 'triangle', label: '三角尖形', hint: '外端收成一个尖' },
       { value: 'swallowtail', label: '燕尾形', hint: '外端开一个 V 形缺口' },
     ],
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor1',
+    config: 'ink.color1',
+    title: '默认笔色 1',
+    description: '手绘工具条色板里的第 1 个颜色。',
+    default: '#2b2b2b',
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor2',
+    config: 'ink.color2',
+    title: '默认笔色 2',
+    description: '手绘工具条色板里的第 2 个颜色。',
+    default: '#c0392b',
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor3',
+    config: 'ink.color3',
+    title: '默认笔色 3',
+    description: '手绘工具条色板里的第 3 个颜色。',
+    default: '#2d7dd2',
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor4',
+    config: 'ink.color4',
+    title: '默认笔色 4',
+    description: '手绘工具条色板里的第 4 个颜色。',
+    default: '#2e8b57',
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor5',
+    config: 'ink.color5',
+    title: '默认笔色 5',
+    description: '手绘工具条色板里的第 5 个颜色。',
+    default: '#d4a017',
+  },
+  {
+    kind: 'color',
+    section: '手绘',
+    key: 'inkColor6',
+    config: 'ink.color6',
+    title: '默认笔色 6',
+    description: '手绘工具条色板里的第 6 个颜色。',
+    default: '#8e44ad',
   },
 ];
 
