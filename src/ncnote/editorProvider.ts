@@ -178,6 +178,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
       <div id="ropes-layer"></div>
       <div id="highlight-layer" class="ink-layer ink-layer--highlight"></div>
       <div id="pins-layer"></div>
+      <div id="ink-select-layer" class="ink-select-layer"></div>
     </div>
     <div id="rope-hint" class="rope-hint" hidden></div>
     <div id="rope-cursor" class="rope-cursor" hidden></div>
@@ -1874,7 +1875,7 @@ async function moveItems(document: BoardDocument, items: unknown): Promise<void>
 }
 
 /** 批量删除便签与图钉（右键「全部删除」） */
-async function deleteItems(document: BoardDocument, ids: unknown): Promise<void> {
+export async function deleteItems(document: BoardDocument, ids: unknown): Promise<void> {
   if (!Array.isArray(ids)) {
     return;
   }
@@ -1931,6 +1932,42 @@ async function deleteItems(document: BoardDocument, ids: unknown): Promise<void>
   const notes = keep(record.notes);
   const pins = keep(record.pins);
   const ropes = keep(record.ropes);
+
+  // 手绘笔画：先算出保留列表，再统一决定要不要写回
+  let ink = Array.isArray(record.ink) ? (record.ink as Array<Record<string, unknown>>) : null;
+  if (ink) {
+    const kept = ink.filter(
+      (entry) =>
+        !(entry !== null && typeof entry === 'object' && wanted.has(String((entry as { id?: unknown }).id))),
+    );
+    if (kept.length !== ink.length) {
+      changed = true;
+      ink = kept;
+    }
+
+    // 荧光笔解绑：坐标从「相对便签」换成「世界坐标」，留在原地
+    if (removedNotes.size > 0) {
+      for (const stroke of ink) {
+        if (!stroke || typeof stroke !== 'object') {
+          continue;
+        }
+        const item = stroke as { noteId?: unknown; points?: unknown };
+        if (typeof item.noteId !== 'string') {
+          continue;
+        }
+        const origin = removedNotes.get(item.noteId);
+        if (!origin || !Array.isArray(item.points)) {
+          continue;
+        }
+        item.points = item.points.map((value, index) =>
+          Math.round(((typeof value === 'number' ? value : 0) + (index % 2 === 0 ? origin.x : origin.y)) * 10) / 10,
+        );
+        delete item.noteId;
+        changed = true;
+      }
+    }
+  }
+
   if (!changed) {
     return;
   }
@@ -1944,41 +1981,8 @@ async function deleteItems(document: BoardDocument, ids: unknown): Promise<void>
   if (ropes) {
     record.ropes = ropes;
   }
-
-  // 手绘笔画也按 id 删除
-  if (Array.isArray(record.ink)) {
-    const list = record.ink as unknown[];
-    const kept = list.filter(
-      (entry) =>
-        !(entry !== null && typeof entry === 'object' && wanted.has(String((entry as { id?: unknown }).id))),
-    );
-    if (kept.length !== list.length) {
-      record.ink = kept;
-      changed = true;
-    }
-  }
-
-  // 荧光笔解绑：坐标从「相对便签」换成「世界坐标」
-  if (Array.isArray(record.ink) && removedNotes.size > 0) {
-    for (const stroke of record.ink) {
-      if (!stroke || typeof stroke !== 'object') {
-        continue;
-      }
-      const item = stroke as { noteId?: unknown; points?: unknown };
-      if (typeof item.noteId !== 'string') {
-        continue;
-      }
-      const origin = removedNotes.get(item.noteId);
-      if (!origin || !Array.isArray(item.points)) {
-        continue;
-      }
-      const points = item.points.map((value, index) =>
-        Math.round(((typeof value === 'number' ? value : 0) + (index % 2 === 0 ? origin.x : origin.y)) * 10) / 10,
-      );
-      item.points = points;
-      delete item.noteId;
-      changed = true;
-    }
+  if (ink) {
+    record.ink = ink;
   }
 
   await replaceRaw(document, record);

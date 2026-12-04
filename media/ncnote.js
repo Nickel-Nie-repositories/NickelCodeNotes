@@ -91,6 +91,7 @@
   const tagDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-cancel'));
   const inkLayerEl = /** @type {HTMLElement} */ (document.getElementById('ink-layer'));
   const highlightLayerEl = /** @type {HTMLElement} */ (document.getElementById('highlight-layer'));
+  const inkSelectLayerEl = /** @type {HTMLElement} */ (document.getElementById('ink-select-layer'));
   const inkBarEl = /** @type {HTMLElement} */ (document.getElementById('ink-bar'));
   const inkEntryEl = /** @type {HTMLElement} */ (document.getElementById('ink-entry'));
   const inkPanelEl = /** @type {HTMLElement} */ (document.getElementById('ink-panel'));
@@ -3125,6 +3126,12 @@
       }
     }
 
+    // 包围盒跟着选中的笔迹一起走
+    const boxEl = inkSelectLayerEl?.querySelector('.ink-select-box');
+    if (boxEl) {
+      boxEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+
     // 选中的笔迹跟着一起走
     if (drag.inkIds && drag.inkIds.length > 0) {
       for (const path of inkPaths()) {
@@ -3705,6 +3712,8 @@
       inkSvgFor(stroke.tool)?.appendChild(path);
     }
 
+    renderInkSelectionBox();
+
     // 已经写进文件并回推的笔画：把 live 层里的临时路径摘掉
     for (const [id, path] of Array.from(pendingInkPaths)) {
       if (!seen.has(id)) {
@@ -3713,6 +3722,84 @@
       path.remove();
       pendingInkPaths.delete(id);
     }
+  }
+
+  /** 选中笔迹的世界包围盒（没有选中笔迹时返回 null） */
+  function selectedInkWorldBox() {
+    const strokes = (lastBoard?.ink ?? []).filter((stroke) => selectedIds.has(stroke.id));
+    if (strokes.length === 0) {
+      return null;
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let pad = 0;
+
+    for (const stroke of strokes) {
+      const offset = stroke.noteId ? noteRectOf(stroke.noteId) : null;
+      if (stroke.noteId && !offset) {
+        continue;
+      }
+      const dx = offset?.x ?? 0;
+      const dy = offset?.y ?? 0;
+      pad = Math.max(pad, (Number(stroke.width) || 2) / 2);
+      for (let index = 0; index + 1 < stroke.points.length; index += 2) {
+        const x = stroke.points[index] + dx;
+        const y = stroke.points[index + 1] + dy;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+      return null;
+    }
+    const margin = pad + 6;
+    return {
+      x: minX - margin,
+      y: minY - margin,
+      w: Math.max(1, maxX - minX + margin * 2),
+      h: Math.max(1, maxY - minY + margin * 2),
+    };
+  }
+
+  /** 把选中笔迹的虚线框画到最上层 */
+  function renderInkSelectionBox() {
+    if (!inkSelectLayerEl) {
+      return;
+    }
+    let svg = inkSelectLayerEl.querySelector('svg.ink-select-svg');
+    if (!svg) {
+      svg = svgNode('svg', {
+        class: 'ink-select-svg',
+        style: 'position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible',
+      });
+      inkSelectLayerEl.appendChild(svg);
+    }
+    svg.replaceChildren();
+
+    // 手绘模式下不要挡住画布
+    if (inkTool) {
+      return;
+    }
+
+    const box = selectedInkWorldBox();
+    if (!box) {
+      return;
+    }
+    const rect = svgNode('rect', {
+      class: 'ink-select-box',
+      x: num(box.x),
+      y: num(box.y),
+      width: num(box.w),
+      height: num(box.h),
+      'data-ink-box': '1',
+    });
+    svg.appendChild(rect);
   }
 
   /** 屏幕点 → 世界坐标 */
@@ -4044,6 +4131,7 @@
 
   function enterInkTool(tool) {
     inkTool = tool;
+    renderInkSelectionBox();
     if (tool !== 'eraser') {
       hideEraserCursor();
     } else {
@@ -4063,6 +4151,7 @@
     inkEraseIds = null;
     inkTool = null;
     hideEraserCursor();
+    renderInkSelectionBox();
     setInkPanel(false);
     refreshInkToolbar();
   }
@@ -4200,6 +4289,7 @@
 
   /** 把选中态贴到当前 DOM 上（重渲染后调用一次即可恢复） */
   function applySelection() {
+    renderInkSelectionBox();
     const alive = new Set();
 
     for (const objectEl of allObjects()) {
@@ -5273,6 +5363,22 @@
       return;
     }
 
+    const inkBoxTarget = target.closest?.('.ink-select-box') ?? null;
+    if (inkBoxTarget) {
+      // 包围盒代表整组：多选时只给「全部删除」，单选时给「删除」
+      const items = [{ label: '复制', run: () => copySelection() }];
+      if (selectedIds.size > 1) {
+        items.push({
+          label: `全部删除（${selectedIds.size} 项）`,
+          run: () => removeItems(Array.from(selectedIds)),
+        });
+      } else {
+        items.push({ label: '删除', run: () => removeItems(Array.from(selectedIds)) });
+      }
+      showMenu(event.clientX, event.clientY, items);
+      return;
+    }
+
     const inkPathEl = target.closest?.('path.ink-stroke') ?? null;
     if (inkPathEl) {
       const id = idOf(inkPathEl);
@@ -5281,8 +5387,14 @@
       }
       const items = [
         { label: '复制', run: () => copySelection() },
-        { label: '删除', run: () => removeItems(Array.from(selectedIds)) },
+        { label: '删除', run: () => removeItems([id]) },
       ];
+      if (selectedIds.size > 1) {
+        items.push({
+          label: `全部删除（${selectedIds.size} 项）`,
+          run: () => removeItems(Array.from(selectedIds)),
+        });
+      }
       showMenu(event.clientX, event.clientY, items);
       return;
     }
@@ -5474,6 +5586,7 @@
     pointer = { x: event.clientX, y: event.clientY };
 
     const target = /** @type {HTMLElement} */ (event.target);
+    const inkBoxEl = target.closest?.('.ink-select-box') ?? null;
     const inkEl = target.closest?.('path.ink-stroke') ?? null;
     const ropeEl = target.closest('.rope');
     const pinEl = target.closest('.pin');
@@ -5488,7 +5601,7 @@
     drag = {
       pointerId: event.pointerId,
       // 绳子 → 只负责点选；图钉 → 直接拖动；钉子 → 拖动便签；便签其他部位/标题 → 单击聚焦、双击编辑；空白 → 框选
-      kind: inkEl ? 'ink' : ropeEl ? 'rope' : pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
+      kind: inkEl || inkBoxEl ? 'ink' : ropeEl ? 'rope' : pinEl ? 'pin' : gripEl && noteEl ? 'drag' : noteEl ? 'note' : titleEl ? 'title' : 'marquee',
       lastX: event.clientX,
       lastY: event.clientY,
       moved: 0,
@@ -5504,7 +5617,10 @@
       },
     };
 
-    if (inkEl) {
+    if (inkBoxEl) {
+      // 点在包围盒上：保持当前选择，直接进入整组拖动
+      drag.inkEl = inkBoxEl;
+    } else if (inkEl) {
       drag.inkEl = inkEl;
       const inkId = idOf(inkEl);
       if (additive) {

@@ -2659,3 +2659,29 @@ body.is-dragging * {
   top: 0;
   z-index: 5;
 }
+
+
+/* 笔迹选中框：虚线包围盒，方便点中很细的笔迹 */
+.ink-select-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.ink-select-box {
+  fill: rgba(255, 255, 255, 0.001);
+  stroke: var(--ink-sel, #ffd666);
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+  pointer-events: all;
+  cursor: move;
+  vector-effect: non-scaling-stroke;
+}
+
+.ink-select-box:hover {
+  stroke-width: 2;
+}
