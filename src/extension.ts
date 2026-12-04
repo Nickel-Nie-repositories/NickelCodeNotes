@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
 import { AppearancePanel } from './ncnote/appearancePanel';
+import { encodeBoardFile } from './ncnote/container';
+import { serializeBoard } from './ncnote/format';
+import { sampleBoard } from './ncnote/sample';
 import { BOARD_VIEW_TYPE, BoardEditorProvider } from './ncnote/editorProvider';
 
 /**
@@ -24,14 +27,21 @@ export function deactivate(): void {
   // 资源都挂在 context.subscriptions 上，这里不需要额外处理。
 }
 
-/** 命令：在当前工作区新建一个空画板（用 untitled 打开，保存时才落盘） */
+/** 命令：新建画板。直接写一个容器文件（文本段 + 二进制段），再用画板编辑器打开 */
 async function newBoard(): Promise<void> {
   const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) {
-    void vscode.window.showWarningMessage('请先打开一个文件夹，再新建画板。');
+  const defaultUri = folder ? vscode.Uri.joinPath(folder.uri, '新建画板.ncnote') : undefined;
+
+  const target = await vscode.window.showSaveDialog({
+    defaultUri,
+    saveLabel: '新建画板',
+    filters: { 'NickelCodeNotes 画板': ['ncnote'] },
+  });
+  if (!target) {
     return;
   }
 
-  const uri = vscode.Uri.joinPath(folder.uri, 'board.ncnote').with({ scheme: 'untitled' });
-  await vscode.commands.executeCommand('vscode.openWith', uri, BOARD_VIEW_TYPE);
+  // 新画板直接写一份示例内容，打开就能看到东西
+  await vscode.workspace.fs.writeFile(target, encodeBoardFile(serializeBoard(sampleBoard())));
+  await vscode.commands.executeCommand('vscode.openWith', target, BOARD_VIEW_TYPE);
 }

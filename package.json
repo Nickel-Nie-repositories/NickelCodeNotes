@@ -18,13 +18,16 @@
     "whiteboard",
     "board"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onCustomEditor:nickelCodeNotes.board"
+  ],
   "main": "./dist/extension.js",
   "contributes": {
     "customEditors": [
       {
         "viewType": "nickelCodeNotes.board",
         "displayName": "NickelCodeNotes 画板",
+        "priority": "default",
         "selector": [
           {
             "filenamePattern": "*.ncnote"
@@ -1774,6 +1777,31 @@
           "description": "短窄条外端的形状：圆角、直角，或者索引贴常见的尖头和燕尾。"
         }
       }
+    },
+    "languages": [
+      {
+        "id": "ncnote",
+        "aliases": [
+          "NickelCodeNotes 画板",
+          "ncnote"
+        ],
+        "extensions": [
+          ".ncnote"
+        ]
+      }
+    ],
+    "configurationDefaults": {
+      "workbench.editorAssociations": {
+        "*.ncnote": "nickelCodeNotes.board"
+      }
+    },
+    "menus": {
+      "file/newFile": [
+        {
+          "command": "nickelCodeNotes.newBoard",
+          "group": "nickel"
+        }
+      ]
     }
   },
   "scripts": {

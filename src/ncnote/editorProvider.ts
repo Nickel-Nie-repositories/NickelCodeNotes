@@ -25,9 +25,10 @@ import {
   type RopeEnd,
   type RopeStyle,
 } from './format';
+import { decodeBoardFile } from './container';
 import { loadIcons } from './icons';
 import { sampleBoard } from './sample';
-import { TextDocumentBoardStore } from './store';
+import { BoardDocument, type WorkingDocument } from './boardDocument';
 import { buildWebviewHtml } from './webview';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
@@ -60,9 +61,10 @@ window.MathJax = {
  * - VS Code 的撤销/重做、脏标记、热退出、diff、搜索全部免费；
  * - 扩展侧不需要自己维护文档模型，`TextDocument` 就是模型。
  *
- * 阶段 1 只做渲染：文件变了就重新解析并推给页面，页面不理解格式。
+ * 文件是「文本段 + 二进制段」的容器（见 container.ts），
+ * 图片不再 base64 存在文本里；页面仍然只看到内联好的 JSON。
  */
-export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
+export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDocument> {
   public static register(context: vscode.ExtensionContext): vscode.Disposable {
     const provider = new BoardEditorProvider(context);
     return vscode.window.registerCustomEditorProvider(BOARD_VIEW_TYPE, provider, {
@@ -91,8 +93,60 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     }
   }
 
-  public async resolveCustomTextEditor(
-    document: vscode.TextDocument,
+  private readonly changeEmitter = new vscode.EventEmitter<
+    vscode.CustomDocumentEditEvent<BoardDocument> | vscode.CustomDocumentContentChangeEvent<BoardDocument>
+  >();
+  readonly onDidChangeCustomDocument = this.changeEmitter.event;
+
+  /** 打开文件：解容器，图片内联成 base64 供渲染用 */
+  public async openCustomDocument(uri: vscode.Uri): Promise<BoardDocument> {
+    const bytes = new Uint8Array(await vscode.workspace.fs.readFile(uri));
+    const { text, legacy } = decodeBoardFile(bytes);
+    const document = new BoardDocument(uri, text, legacy, async (data) => {
+      await vscode.workspace.fs.writeFile(uri, data);
+    });
+    document.markSaved();
+    return document;
+  }
+
+  /** 保存：内容在每次改写时已经落盘，这里只是兜底再写一次 */
+  public async saveCustomDocument(document: BoardDocument): Promise<void> {
+    await document.flush();
+  }
+
+  public async saveCustomDocumentAs(document: BoardDocument, destination: vscode.Uri): Promise<void> {
+    await vscode.workspace.fs.writeFile(destination, document.getBytes());
+    document.markSaved();
+  }
+
+  public async revertCustomDocument(document: BoardDocument): Promise<void> {
+    const bytes = new Uint8Array(await vscode.workspace.fs.readFile(document.uri));
+    document.resetText(decodeBoardFile(bytes).text);
+  }
+
+  /** 热退出时的备份：把当前字节写到扩展存储里 */
+  public async backupCustomDocument(
+    document: BoardDocument,
+    _context: vscode.CustomDocumentBackupContext,
+    _cancellation: vscode.CancellationToken,
+  ): Promise<vscode.CustomDocumentBackup> {
+    const folder = this.context.storageUri ?? this.context.globalStorageUri;
+    await vscode.workspace.fs.createDirectory(folder);
+    const backupUri = vscode.Uri.joinPath(folder, `backup-${Date.now()}.ncnote`);
+    await vscode.workspace.fs.writeFile(backupUri, document.getBytes());
+    return {
+      id: backupUri.toString(),
+      delete: async () => {
+        await vscode.workspace.fs.delete(backupUri).then(
+          () => undefined,
+          () => undefined,
+        );
+      },
+    };
+  }
+
+  public async resolveCustomEditor(
+    document: BoardDocument,
     panel: vscode.WebviewPanel,
     _token: vscode.CancellationToken,
   ): Promise<void> {
@@ -462,11 +516,24 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
       }
     };
 
-    // 文本文件被别处修改（包括撤销/重做）时同步刷新
-    const documentListener = vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document.uri.toString() === document.uri.toString()) {
-        push();
-      }
+    // 每次编辑：告诉 VS Code 有一步可撤销的改动，并把新内容推给页面。
+    // 真正的落盘在 saveCustomDocument（Ctrl+S / 自动保存）里。
+    const writeListener = document.onDidWrite(() => {
+      this.changeEmitter.fire({
+        document,
+        label: '编辑画板',
+        undo: () => {
+          if (document.undoText() !== null) {
+            push();
+          }
+        },
+        redo: () => {
+          if (document.redoText() !== null) {
+            push();
+          }
+        },
+      });
+      push();
     });
 
     // 外观设置变化时，已打开的画板立刻跟着变，不用重开
@@ -615,7 +682,7 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
     );
 
     panel.onDidDispose(() => {
-      documentListener.dispose();
+      writeListener.dispose();
       configListener.dispose();
       messageListener.dispose();
     });
@@ -629,8 +696,8 @@ export class BoardEditorProvider implements vscode.CustomTextEditorProvider {
 }
 
 /** 把示例内容写进新建的 untitled 文档（会触发 change 事件，进而刷新页面） */
-async function seed(document: vscode.TextDocument): Promise<void> {
-  await new TextDocumentBoardStore(document).write(serializeBoard(sampleBoard()), '示例内容');
+async function seed(document: BoardDocument): Promise<void> {
+  await document.write(serializeBoard(sampleBoard()), '示例内容');
 }
 
 /**
@@ -640,7 +707,7 @@ async function seed(document: vscode.TextDocument): Promise<void> {
  * 缺省字段补全、也不会重排内容。整份替换一次 = 一个撤销步。
  */
 async function updateNote(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   id: unknown,
   patch: {
     x?: unknown;
@@ -760,7 +827,7 @@ async function updateNote(
     return;
   }
 
-  await new TextDocumentBoardStore(document).write(
+  await document.write(
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑便签',
   );
@@ -768,7 +835,7 @@ async function updateNote(
 
 /** 单个标签的小改动：文字与颜色 */
 async function setTag(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   noteId: unknown,
   tagId: unknown,
   text: unknown,
@@ -835,14 +902,14 @@ async function setTag(
     note.tags = note.tags.filter((candidate) => candidate !== tag);
   }
 
-  await new TextDocumentBoardStore(document).write(
+  await document.write(
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑标签',
   );
 }
 
 /** 新建箭头：一次写入两根图钉和它们之间的绳子，保证原子性 */
-async function addArrow(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
+async function addArrow(document: BoardDocument, message: Record<string, unknown>): Promise<void> {
   const pins = message.pins;
   const rope = message.rope;
   if (!Array.isArray(pins) || pins.length !== 2 || !rope || typeof rope !== 'object') {
@@ -928,7 +995,7 @@ let clipboardPayload: ClipboardPayload | null = null;
 const MAX_CLIPBOARD_ITEMS = 200;
 
 /** 编辑一条绳子：只允许白名单里的样式与合法颜色 */
-async function setRope(document: vscode.TextDocument, message: Record<string, unknown>): Promise<void> {
+async function setRope(document: BoardDocument, message: Record<string, unknown>): Promise<void> {
   const id = message.id;
   if (typeof id !== 'string') {
     return;
@@ -996,7 +1063,7 @@ async function setRope(document: vscode.TextDocument, message: Record<string, un
     return;
   }
 
-  await new TextDocumentBoardStore(document).write(
+  await document.write(
     `${JSON.stringify(raw, null, 2)}\n`,
     '编辑绳子',
   );
@@ -1039,7 +1106,7 @@ function storeClipboard(raw: unknown): void {
 
 /** 粘贴：复制一份、重新编号、按落点偏移，再写回文件 */
 async function pasteClipboard(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   panel: vscode.WebviewPanel,
   at: unknown,
 ): Promise<void> {
@@ -1111,7 +1178,7 @@ async function pasteClipboard(
   record.pins = [...existingPins, ...newPins];
   record.ropes = [...existingRopes, ...newRopes];
 
-  await new TextDocumentBoardStore(document).write(`${JSON.stringify(record, null, 2)}\n`, '粘贴');
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '粘贴');
 
   void panel.webview.postMessage({
     type: 'pasted',
@@ -1267,10 +1334,8 @@ async function openSettings(extensionId: string): Promise<void> {
 }
 
 /** 把整份 JSON 写回文档：一次替换 = 一个撤销步 */
-async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<void> {
-  // 统一走存储接口：只替换实际变化的那一段，撤销栈不会塞进整篇文档
-  const store = new TextDocumentBoardStore(document);
-  await store.write(`${JSON.stringify(raw, null, 2)}\n`, '编辑便签板');
+async function replaceRaw(document: BoardDocument, raw: object): Promise<void> {
+  await document.write(`${JSON.stringify(raw, null, 2)}\n`, '编辑便签板');
 }
 
 /**
@@ -1278,7 +1343,7 @@ async function replaceRaw(document: vscode.TextDocument, raw: object): Promise<v
  * 这样页面能在下一次渲染后立刻定位到新元素（用于自动打开编辑弹窗）。
  */
 async function addNote(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   id: unknown,
   x: unknown,
   y: unknown,
@@ -1346,7 +1411,7 @@ async function addNote(
  * 整组提交坐标：便签和图钉统一按 id 匹配，只改命中的那些。
  * 一次 replaceRaw = 一个撤销步，所以整组拖动和单张拖动一样只占一步。
  */
-async function moveItems(document: vscode.TextDocument, items: unknown): Promise<void> {
+async function moveItems(document: BoardDocument, items: unknown): Promise<void> {
   if (!Array.isArray(items)) {
     return;
   }
@@ -1411,7 +1476,7 @@ async function moveItems(document: vscode.TextDocument, items: unknown): Promise
 }
 
 /** 批量删除便签与图钉（右键「全部删除」） */
-async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise<void> {
+async function deleteItems(document: BoardDocument, ids: unknown): Promise<void> {
   if (!Array.isArray(ids)) {
     return;
   }
@@ -1472,7 +1537,7 @@ async function deleteItems(document: vscode.TextDocument, ids: unknown): Promise
  * 样式等字段由页面按「绳子（默认）」设置填好带过来。
  * 同一对图钉之间只保留一条——新的覆盖旧的。
  */
-async function addRope(document: vscode.TextDocument, value: unknown): Promise<void> {
+async function addRope(document: BoardDocument, value: unknown): Promise<void> {
   if (value === null || typeof value !== 'object') {
     return;
   }
@@ -1494,7 +1559,7 @@ async function addRope(document: vscode.TextDocument, value: unknown): Promise<v
 
 /** 画布右键新建裸图钉（用来挂绳子） */
 async function addPin(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   id: unknown,
   x: unknown,
   y: unknown,
@@ -1533,7 +1598,7 @@ async function addPin(
 
 /** 改写整页标题与简介；空字符串表示删掉对应字段 */
 async function updateTitle(
-  document: vscode.TextDocument,
+  document: BoardDocument,
   text: unknown,
   description: unknown,
 ): Promise<void> {
@@ -1571,7 +1636,7 @@ async function updateTitle(
     record.description = description;
   }
 
-  await new TextDocumentBoardStore(document).write(
+  await document.write(
     `${JSON.stringify(record, null, 2)}\n`,
     '编辑标题',
   );
