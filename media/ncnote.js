@@ -3359,47 +3359,34 @@
     return members;
   }
 
-  /**
-   * 提交笔迹位移。noteIds 里的便签这次也一起移动了：
-   * 绑在它们上面的荧光笔不用管（相对坐标，天然跟随）。
-   */
-  function commitInkMove(ids, dx, dy, group) {
-    if (!ids || ids.length === 0 || (!dx && !dy)) {
-      return;
-    }
-    const noteIds = [];
-    for (const member of group ?? []) {
-      const id = idOf(member.el);
-      if (id && (lastBoard?.notes ?? []).some((note) => note.id === id)) {
-        noteIds.push(id);
-      }
-    }
-    vscode.postMessage({
-      type: 'moveInk',
-      items: ids.map((id) => ({ id, dx, dy })),
-      noteIds,
-    });
-  }
-
-  /** 松手时提交一次编辑：整组坐标一起写，仍然是一个撤销步 */
-  function commitMove(group) {
-    const moves = [];
-
+  /** 提交一次「整组」移动：便签/图钉坐标 + 笔迹位移，一次写盘 */
+  function commitSelectionMove(group, inkIds, dx, dy) {
+    const items = [];
     for (const member of group ?? []) {
       const id = idOf(member.el);
       if (!id) {
         continue;
       }
-      moves.push({
+      items.push({
         id,
         x: Math.round(parseFloat(member.el.style.left) * 10) / 10,
         y: Math.round(parseFloat(member.el.style.top) * 10) / 10,
       });
     }
 
-    if (moves.length > 0) {
-      vscode.postMessage({ type: 'moveItems', items: moves });
+    const noteIds = [];
+    for (const item of items) {
+      if ((lastBoard?.notes ?? []).some((note) => note.id === item.id)) {
+        noteIds.push(item.id);
+      }
     }
+
+    const ink = (inkIds ?? []).map((id) => ({ id, dx, dy }));
+    if (items.length === 0 && ink.length === 0) {
+      return;
+    }
+
+    vscode.postMessage({ type: 'moveSelection', items, ink, noteIds });
   }
 
   // ---------- 复制 / 粘贴 ----------
@@ -5810,10 +5797,7 @@
       if (moved >= MOVE_SLOP) {
         const dx = Math.round((lastDx ?? 0) * 10) / 10;
         const dy = Math.round((lastDy ?? 0) * 10) / 10;
-        if (group && group.length > 0) {
-          commitMove(group);
-        }
-        commitInkMove(inkIds, dx, dy, group);
+        commitSelectionMove(group, inkIds, dx, dy);
       }
       // 收尾：和常规拖动一样把状态清干净，否则下一次按下会被"还有拖拽"挡住
       drag = null;
@@ -5879,8 +5863,7 @@
       if (moved >= MOVE_SLOP) {
         lastClick = null;
         cancelFocusTimer();
-        commitMove(group);
-        commitInkMove(inkIds, lastDx ?? 0, lastDy ?? 0, group);
+        commitSelectionMove(group, inkIds, lastDx ?? 0, lastDy ?? 0);
       }
       return;
     }
@@ -5912,8 +5895,7 @@
         // 真的拖动过，之前的单击序列不再成立，避免之后误判成双击
         lastClick = null;
         cancelFocusTimer();
-        commitMove(group);
-        commitInkMove(inkIds, lastDx ?? 0, lastDy ?? 0, group);
+        commitSelectionMove(group, inkIds, lastDx ?? 0, lastDy ?? 0);
       }
     }
   }

@@ -635,6 +635,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         photoScale?: unknown;
         stroke?: unknown;
         noteIds?: unknown;
+        ink?: unknown;
       }) => {
         if (message?.type === 'ready') {
           push();
@@ -711,6 +712,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
         if (message?.type === 'pastePayload') {
           void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
+        // 便签/图钉 + 笔迹一起移动（一次写盘）
+        if (message?.type === 'moveSelection') {
+          void moveSelection(document, message.items, message.ink, message.noteIds);
           return;
         }
 
@@ -1420,7 +1427,138 @@ type BoardInkStrokeLike = {
   [key: string]: unknown;
 };
 
-/** 手绘：按 id 平移若干条笔画 */
+/** 便签/图钉 + 手绘笔画一起移动：一次写盘，避免两次渲染造成闪烁 */
+export async function moveSelection(
+  document: BoardDocument,
+  items: unknown,
+  inkItems: unknown,
+  movedNoteIds?: unknown,
+): Promise<void> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return;
+  }
+
+  const record = parsed as Record<string, unknown>;
+  let changed = false;
+
+  // 便签 / 图钉：直接写新坐标
+  const positions = new Map<string, { x: number; y: number }>();
+  if (Array.isArray(items)) {
+    for (const item of items) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+      const { id, x, y } = item as { id?: unknown; x?: unknown; y?: unknown };
+      if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number') {
+        continue;
+      }
+      positions.set(id, { x: round1(x), y: round1(y) });
+    }
+  }
+  if (positions.size > 0) {
+    const apply = (list: unknown): void => {
+      if (!Array.isArray(list)) {
+        return;
+      }
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object') {
+          continue;
+        }
+        const target = positions.get(String((entry as { id?: unknown }).id));
+        if (!target) {
+          continue;
+        }
+        const holder = entry as { x?: unknown; y?: unknown };
+        if (holder.x !== target.x || holder.y !== target.y) {
+          holder.x = target.x;
+          holder.y = target.y;
+          changed = true;
+        }
+      }
+    };
+    apply(record.notes);
+    apply(record.pins);
+  }
+
+  // 笔迹：按 id 平移（绑定的便签如果也在这次移动里，就跳过，让它跟着便签）
+  const movedNotes = new Set(
+    Array.isArray(movedNoteIds) ? movedNoteIds.filter((id): id is string => typeof id === 'string') : [],
+  );
+  const deltas = new Map<string, { dx: number; dy: number }>();
+  if (Array.isArray(inkItems)) {
+    for (const item of inkItems) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+      const { id, dx, dy } = item as { id?: unknown; dx?: unknown; dy?: unknown };
+      if (typeof id !== 'string' || typeof dx !== 'number' || typeof dy !== 'number') {
+        continue;
+      }
+      deltas.set(id, { dx, dy });
+    }
+  }
+
+  if (deltas.size > 0 && Array.isArray(record.ink)) {
+    const notePositions = new Map<string, { x: number; y: number }>();
+    if (Array.isArray(record.notes)) {
+      for (const note of record.notes) {
+        if (!note || typeof note !== 'object') {
+          continue;
+        }
+        const value = note as { id?: unknown; x?: unknown; y?: unknown };
+        if (typeof value.id === 'string') {
+          notePositions.set(value.id, {
+            x: typeof value.x === 'number' ? value.x : 0,
+            y: typeof value.y === 'number' ? value.y : 0,
+          });
+        }
+      }
+    }
+
+    const list = record.ink as unknown[];
+    for (let index = 0; index < list.length; index += 1) {
+      const stroke = list[index];
+      if (!stroke || typeof stroke !== 'object') {
+        continue;
+      }
+      const item = stroke as { id?: unknown; points?: unknown; noteId?: unknown };
+      const delta = typeof item.id === 'string' ? deltas.get(item.id) : undefined;
+      if (!delta || !Array.isArray(item.points)) {
+        continue;
+      }
+      if (typeof item.noteId === 'string' && movedNotes.has(item.noteId)) {
+        continue;
+      }
+      let working = item as unknown as BoardInkStrokeLike;
+      if (typeof item.noteId === 'string') {
+        const note = notePositions.get(item.noteId) ?? null;
+        working = unbindInkStroke(working as never, note) as unknown as BoardInkStrokeLike;
+      }
+      const points = working.points ?? [];
+      list[index] = {
+        ...working,
+        points: points.map((value, pointIndex) =>
+          Math.round(((typeof value === 'number' ? value : 0) + (pointIndex % 2 === 0 ? delta.dx : delta.dy)) * 10) / 10,
+        ),
+      } as Record<string, unknown>;
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return;
+  }
+
+  await document.write(`${JSON.stringify(record, null, 2)}\n`, '移动');
+}
+
+/** 按 id 平移若干条笔画（单独拖笔迹时用） */
 export async function moveInk(document: BoardDocument, items: unknown, movedNoteIds?: unknown): Promise<void> {
   if (!Array.isArray(items)) {
     return;
