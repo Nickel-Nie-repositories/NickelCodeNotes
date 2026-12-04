@@ -4031,8 +4031,16 @@
       const tint = picked === preset.toLowerCase() ? '' : picked;
 
       if (isPhoto) {
-        // 图片便签：标题 + 说明，正文不参与
-        vscode.postMessage({ type: 'setText', id, title, caption: text, tags, tint });
+        // 图片便签：标题 + 说明 + 显示倍数，正文不参与
+        vscode.postMessage({
+          type: 'setText',
+          id,
+          title,
+          caption: text,
+          tags,
+          tint,
+          photoScale: Number(dialogPhotoScaleEl?.value) || 1,
+        });
         return;
       }
       vscode.postMessage({

@@ -1146,7 +1146,12 @@
     }
     if (isPhoto) {
       const scale = Number(note.image?.scale);
-      const width = Math.round(220 * (Number.isFinite(scale) && scale > 0 ? scale : 1));
+      const base = 220 * (Number.isFinite(scale) && scale > 0 ? scale : 1);
+      // 「x1」是上限而不是定值：图片本身比它窄时，便签跟着图片收窄，不留白边
+      const natural = Number(note.image?.width);
+      const width = Math.round(
+        Number.isFinite(natural) && natural > 0 ? Math.min(base, natural) : base,
+      );
       el.style.width = `${width}px`;
       // CSS 里有个全局的照片上限，按倍数放大时要一起放开
       el.style.maxWidth = `${width}px`;
