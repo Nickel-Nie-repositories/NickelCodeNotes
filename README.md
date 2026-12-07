@@ -325,13 +325,17 @@
 
 - `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
 - `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
-- `tokenize.ts`：通用单行 tokenizer（注释/字符串遮罩、Unicode 标识符、多字符运算符），语言可整体覆盖；
-- `engine.ts`：`analyzeLine` / `analyzeLineWithMeta` 管线（入口表 → tokenize → 语言解析 → 排序去重），后者额外返回"这一行是否不完整"；
-- `unit.ts`：通用的"找闭合"工具（括号/字符串/块注释/续行，最多 60 行），语言可用 `findUnit` 覆盖；目前是待用工具，单行分析不会调用；
+- `engine.ts`：只做"按语言分发 + 结果收敛"，不做分词/过滤/分类；
 - `languages/index.ts`：languageId → 适配器入口表；
-- `languages/typescript.ts`：TS 的函数库式解析（声明 / 调用 / new / 类型别名，其余逐步补）。
+- `languages/typescript.ts`：TS 的函数库式解析，**自己决定**是否分词、用哪套词法、怎么过滤注释、怎么判断不完整；
 
-加语言的步骤：新建语言模块（关键字表 + 可选 tokenize/classifyLine）→ 在 `languages/index.ts` 加一行。
+通用工具（供语言调用，不强加）：
+
+- `tokenize.ts`：可配置的单行 tokenizer + `CSTYLE_LEX`（C 系注释/字符串预设）+ `significantTokens`（过滤注释/字符串）；
+- `utils.ts`：`lineIsIncomplete`、`filterDeclarations`、`normalizeRefs`、`classifyGenericCalls`；
+- `unit.ts`：通用的"找闭合"（括号/跨行字符串/块注释/续行，最多 60 行）；语言也可以用适配器的 `findUnit` 覆盖。
+
+加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。
 
 调试：在 TypeScript 文件里把光标放到某行 → 编辑器右键「分析当前行（调试）」（或命令面板）→ 结果打印到 Output 面板的「NickelCodeNotes 代码分析」通道；不完整的行（`if (`、函数声明第一行等）会单独标注。
 

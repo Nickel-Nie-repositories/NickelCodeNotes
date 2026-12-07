@@ -33,40 +33,11 @@ export interface AnalyzedLineRef {
   confidence: number;
 }
 
-/** 传给语言解析函数的上下文 */
-export interface LineContext {
-  line: string;
-  languageId: string;
-  tokens: Token[];
-}
-
-/**
- * 语言入口表的一项。
- *
- * 注意：词法细节（标识符字符集、注释/字符串定界符）属于语言模块内部实现，
- * 不放在表里；表只声明"语言 id + 关键字 + 可选钩子"。
- */
-export interface LanguageAdapter {
-  /** 该适配器负责的语言 id（如 typescript / typescriptreact） */
-  languageIds: string[];
-  /** 关键字：只用于"是不是关键字"的判断，不映射角色 */
-  keywords?: string[];
-  /** 上下文关键字：有时是关键字、有时是标识符（如 async / of / from） */
-  softKeywords?: string[];
-  /** 可选：覆盖通用 tokenizer（语言词法特殊时才提供） */
-  tokenize?: (line: string, languageId: string) => Token[];
-  /** 可选：整行/局部规则；返回 null 表示交给通用引擎 */
-  classifyLine?: (tokens: Token[], context: LineContext) => AnalyzedLineRef[] | null;
-  /**
-   * 可选：语言特有的「找闭合」。不提供时用通用括号算法（unit.ts）。
-   * 这是一个"待用工具"——只在需要跨行分析时调用，单行分析不会碰它。
-   */
-  findUnit?: UnitFinder;
-}
-
-export interface AnalyzeOptions {
-  /** 是否包含声明（默认 true；只看"引用"时置 false） */
-  includeDeclarations?: boolean;
+/** 单行分析的完整结果（refs + 这一行是否不完整） */
+export interface LineAnalysis {
+  refs: AnalyzedLineRef[];
+  /** 行内括号/字符串/注释是否闭合，由语言自己判断 */
+  incomplete: boolean;
 }
 
 /** 一段逻辑语句的边界（文档坐标，0-based 行） */
@@ -79,13 +50,29 @@ export interface UnitBoundary {
 
 /**
  * 「找闭合」入口：给文档文本和起始行，返回这条逻辑语句的边界。
- * 语言可以覆盖（Python 缩进、JSX 标签等），默认用通用括号算法。
+ * 这是对外暴露的待用工具，语言也可以提供自己的实现。
  */
 export type UnitFinder = (documentText: string, line: number) => UnitBoundary | null;
 
-/** 单行分析的完整结果（refs + 这一行是否不完整） */
-export interface LineAnalysis {
-  refs: AnalyzedLineRef[];
-  /** 行内括号/字符串/注释没有闭合时 true；不完整也可以正常产出 refs */
-  incomplete: boolean;
+export interface AnalyzeOptions {
+  /** 是否包含声明（默认 true；只看"引用"时置 false） */
+  includeDeclarations?: boolean;
+}
+
+/**
+ * 语言入口表的一项。
+ *
+ * 约定：语言拥有自己的全部分析决策——
+ * - 是否分词、用什么分词（可以用通用 tokenizer，也可以自己写）；
+ * - 怎么过滤注释/字符串（可以直接调 c 系通用过滤，也可以自己处理）；
+ * - 怎么判断不完整、怎么分类。
+ * 引擎只负责分发和结果收敛，不替语言做这些决定。
+ */
+export interface LanguageAdapter {
+  /** 该适配器负责的语言 id（如 typescript / typescriptreact） */
+  languageIds: string[];
+  /** 唯一的单行分析入口 */
+  analyzeLine: (line: string, options?: AnalyzeOptions) => LineAnalysis;
+  /** 可选：语言自己的「找闭合」；不提供时由引擎退回通用 unit.ts */
+  findUnit?: UnitFinder;
 }

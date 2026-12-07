@@ -27,6 +27,17 @@ const DEFAULT_OPTIONS: Required<Pick<TokenizeOptions, 'lineComments' | 'blockCom
   ],
 };
 
+/** C 系语言通用的词法预设：双斜杠行注释、块注释、引号/反引号字符串 */
+export const CSTYLE_LEX: TokenizeOptions = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [
+    { open: '"', close: '"', escape: true },
+    { open: "'", close: "'", escape: true },
+    { open: '`', close: '`', escape: true },
+  ],
+};
+
 /** 标识符首字符 / 后续字符（Unicode + JS 常见的 $ 与连接符） */
 const IDENTIFIER_START = /[\p{ID_Start}_$]/u;
 const IDENTIFIER_PART = /[\p{ID_Continue}$\u200C\u200D]/u;

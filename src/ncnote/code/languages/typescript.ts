@@ -1,21 +1,19 @@
-import type { AnalyzedLineRef, LanguageAdapter, Token } from '../types';
+import type { AnalyzedLineRef, AnalyzeOptions, LanguageAdapter, LineAnalysis, Token } from '../types';
+import { CSTYLE_LEX, significantTokens, tokenizeLine } from '../tokenize';
+import type { TokenizeOptions } from '../tokenize';
+import { filterDeclarations, lineIsIncomplete } from '../utils';
 
 /**
- * TypeScript 的单行解析（函数库形式）。
+ * TypeScript 的单行解析（函数库形式，语言自己决定分词/过滤/规则）。
  *
- * 目前只实现了几条最容易验证的规则，作为框架试水：
- * - function / class / interface / type / enum 声明
+ * 目前实现：
+ * - function / class / interface / type / enum / namespace / module 声明
  * - const / let / var 变量声明
  * - 普通调用与 new
  *
- * TODO（后续按需补）：
- * - import / export / from
- * - 类型位置（: T、as T、extends、implements）
- * - 赋值左侧 write、右侧 read
- * - 成员访问/链式调用、装饰器、泛型调用
+ * TODO：import/export、类型位置、赋值读写、成员链、装饰器、解构。
  */
 
-/** 只用于"是不是关键字"；不承担"关键字 → 符号类型"的映射 */
 const KEYWORDS = [
   'abstract',
   'any',
@@ -84,8 +82,11 @@ const KEYWORDS = [
   'yield',
 ];
 
-/** 上下文关键字：有时是标识符（这里是占位，解析函数自己判断） */
+/** 上下文关键字仍按标识符处理（由解析函数按位置判断） */
 const SOFT_KEYWORDS = ['as', 'from', 'of', 'get', 'set', 'is', 'keyof', 'infer', 'asserts'];
+
+/** TS 复用 C 系词法预设（需要时可以在自己模块里覆盖） */
+const TS_LEX: TokenizeOptions = CSTYLE_LEX;
 
 const DECLARATION_KINDS: Record<string, string> = {
   function: 'function',
@@ -97,11 +98,7 @@ const DECLARATION_KINDS: Record<string, string> = {
   module: 'module',
 };
 
-function isSignificant(token: Token): boolean {
-  return token.kind !== 'comment' && token.kind !== 'string';
-}
-
-/** 从 list[start] 开始找下一个"可选标识符"，跳过 * 与修饰关键字 */
+/** 从 start 开始找下一个可选标识符，跳过 * 与修饰关键字 */
 function findName(tokens: Token[], start: number): { token: Token; index: number } | null {
   let index = start;
   while (index < tokens.length) {
@@ -122,7 +119,7 @@ function findName(tokens: Token[], start: number): { token: Token; index: number
 }
 
 export function classifyTypeScriptLine(tokens: Token[]): AnalyzedLineRef[] {
-  const list = tokens.filter(isSignificant);
+  const list = tokens;
   const refs: AnalyzedLineRef[] = [];
   const declared = new Set<number>();
 
@@ -200,9 +197,20 @@ export function classifyTypeScriptLine(tokens: Token[]): AnalyzedLineRef[] {
   return refs;
 }
 
+/** 语言自己的单行分析：自己分词、自己过滤、自己判断不完整 */
+export function analyzeTypeScriptLine(
+  line: string,
+  options: AnalyzeOptions = {},
+): LineAnalysis {
+  const tokens = tokenizeLine(line, { ...TS_LEX, keywords: KEYWORDS, softKeywords: SOFT_KEYWORDS });
+  const refs = classifyTypeScriptLine(significantTokens(tokens));
+  return {
+    refs: filterDeclarations(refs, options),
+    incomplete: lineIsIncomplete(tokens),
+  };
+}
+
 export const typescriptAdapter: LanguageAdapter = {
   languageIds: ['typescript'],
-  keywords: KEYWORDS,
-  softKeywords: SOFT_KEYWORDS,
-  classifyLine: (tokens) => classifyTypeScriptLine(tokens),
+  analyzeLine: (line, options) => analyzeTypeScriptLine(line, options),
 };
