@@ -4,6 +4,7 @@ import { encodeBoardFile } from './ncnote/container';
 import { serializeBoard } from './ncnote/format';
 import { sampleBoard } from './ncnote/sample';
 import { BOARD_VIEW_TYPE, BoardEditorProvider } from './ncnote/editorProvider';
+import { copyCodeLocation } from './ncnote/codeLocation';
 
 /**
  * 插件入口。
@@ -20,6 +21,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('nickelCodeNotes.openAppearancePanel', () =>
       AppearancePanel.show(context),
     ),
+    vscode.commands.registerCommand('nickelCodeNotes.copyCodeLocation', () => copyCodeLocation()),
   );
 }
 

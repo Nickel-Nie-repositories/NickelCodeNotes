@@ -59,6 +59,84 @@ export interface NoteTag {
 export const NOTE_TAG_SIDES: readonly NoteTagSide[] = ['left', 'right', 'bottom'];
 export const MAX_NOTE_TAGS = 12;
 
+/** 代码链接里的一个符号（预留给后续分析器：调用 / 类型引用 / 赋值等） */
+export interface NoteCodeSymbol {
+  /** 符号名 */
+  name: string;
+  /** 符号类型（function / class / interface / variable …，由分析器填） */
+  kind: string;
+  /** 引用类型（call / type / read / write …，由分析器填） */
+  refType: string;
+}
+
+/** 便签指向的一段源码位置 */
+export interface NoteCodeLink {
+  /** 相对画板文件（或绝对路径） */
+  path: string;
+  /** 1-based 行号 */
+  line: number;
+  /** 1-based 列号 */
+  column: number;
+  /** 语言 id，由插件按扩展名维护 */
+  language: string;
+  /** 这一行/这段代码所属的外部符号（预留给分析器，暂时为空） */
+  symbol: string;
+  /** 这段代码涉及的符号（预留给分析器，暂时为空数组） */
+  symbols: NoteCodeSymbol[];
+}
+
+/** 把任意输入收敛成合法的代码链接；不合法返回 undefined */
+export function normalizeCodeLink(value: unknown): NoteCodeLink | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const record = value as {
+    path?: unknown;
+    line?: unknown;
+    column?: unknown;
+    language?: unknown;
+    symbol?: unknown;
+    symbols?: unknown;
+  };
+  if (typeof record.path !== 'string' || !record.path.trim()) {
+    return undefined;
+  }
+  const path = record.path.trim().replace(/\\/g, '/');
+  if (path.length > 512) {
+    return undefined;
+  }
+  const line = Math.floor(Number(record.line));
+  if (!Number.isFinite(line) || line < 1) {
+    return undefined;
+  }
+  const rawColumn = Math.floor(Number(record.column));
+  const column = Number.isFinite(rawColumn) && rawColumn >= 1 ? rawColumn : 1;
+
+  const symbols: NoteCodeSymbol[] = Array.isArray(record.symbols)
+    ? record.symbols
+        .filter((item) => item && typeof item === 'object')
+        .slice(0, 64)
+        .map((item) => {
+          const symbol = item as { name?: unknown; kind?: unknown; refType?: unknown };
+          return {
+            name: typeof symbol.name === 'string' ? symbol.name.slice(0, 200) : '',
+            kind: typeof symbol.kind === 'string' ? symbol.kind.slice(0, 40) : '',
+            refType: typeof symbol.refType === 'string' ? symbol.refType.slice(0, 40) : '',
+          };
+        })
+        .filter((symbol) => symbol.name)
+    : [];
+
+  return {
+    path,
+    line: Math.min(line, 1_000_000),
+    column: Math.min(column, 1_000_000),
+    language: typeof record.language === 'string' ? record.language.slice(0, 40) : '',
+    symbol: typeof record.symbol === 'string' ? record.symbol.slice(0, 200) : '',
+    symbols,
+  };
+}
+
 export interface BoardNote {
   /** 稳定唯一 id，后续做交互/连线时依赖它 */
   id: string;
@@ -80,6 +158,8 @@ export interface BoardNote {
   /** 贴在便签边缘的附属标签 */
   tags: NoteTag[];
   kind: NoteKind;
+  /** 指向源码的链接（可选） */
+  codeLink?: NoteCodeLink;
 }
 
 export interface BoardPin {
@@ -393,6 +473,9 @@ export function serializeBoard(board: Board): string {
     }
     if (note.kind !== 'text') {
       item.kind = note.kind;
+    }
+    if (note.codeLink) {
+      item.codeLink = note.codeLink;
     }
     return item;
   });
@@ -746,6 +829,10 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     image: parseImage(value.image, warnings, index),
     tags: parseTags(value.tags, index, warnings),
     kind,
+    ...(() => {
+      const codeLink = normalizeCodeLink(value.codeLink);
+      return codeLink ? { codeLink } : {};
+    })(),
   };
 }
 

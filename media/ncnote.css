@@ -2875,3 +2875,22 @@ body.is-dragging * {
   border-radius: 4px;
   pointer-events: none;
 }
+
+
+/* 便签编辑窗里的代码链接 */
+.dialog__codelink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dialog__codelink-summary {
+  font-size: 12px;
+  opacity: 0.8;
+  word-break: break-all;
+}
+
+.dialog--nested {
+  z-index: 12;
+}

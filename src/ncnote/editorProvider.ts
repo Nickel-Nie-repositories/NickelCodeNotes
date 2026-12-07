@@ -19,6 +19,7 @@ import {
   ROPE_STYLES,
   expandClipboardPayload,
   buildLegendSample,
+  normalizeCodeLink,
   normalizeInkStroke,
   parseBoard,
   unbindInkStroke,
@@ -308,6 +309,14 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         <button type="button" id="dialog-tags-edit" class="dialog__button">编辑标签</button>
       </div>
 
+      <div class="dialog__field" id="dialog-code-field">
+        <span class="dialog__label">代码链接</span>
+        <div class="dialog__codelink">
+          <span id="dialog-code-summary" class="dialog__codelink-summary">未设置</span>
+          <button type="button" id="dialog-code-edit" class="dialog__button">编辑代码链接</button>
+        </div>
+      </div>
+
       <div id="dialog-tag-editor" hidden>
         <div class="tag-editor__list" id="tag-editor-list"></div>
         <button type="button" id="tag-editor-add" class="dialog__button tag-editor__add">+ 添加标签</button>
@@ -347,6 +356,22 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
   </div>
 
   <!-- 绳子编辑：样式、主辅色、粗细、绳头/绳尾 -->
+  <div id="code-link-dialog" class="dialog dialog--nested" hidden>
+    <div id="code-link-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="code-link-title">
+      <h2 id="code-link-title" class="dialog__title">代码链接</h2>
+      <label class="dialog__field">
+        <span class="dialog__label">文件:行号（例如 src/model.ts:42，也可以写 :42:8）</span>
+        <input id="code-link-input" class="dialog__input" type="text" spellcheck="false" placeholder="src/model.ts:42" />
+      </label>
+      <div class="dialog__actions">
+        <button id="code-link-save" class="dialog__button dialog__button--primary" type="button">保存</button>
+        <button id="code-link-clear" class="dialog__button" type="button">清除</button>
+        <button id="code-link-cancel" class="dialog__button" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
   <div id="rope-dialog" class="dialog" hidden>
     <div id="rope-dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="rope-dialog-title">
@@ -674,6 +699,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         payload?: unknown;
         at?: unknown;
         photoScale?: unknown;
+        codeLink?: unknown;
         stroke?: unknown;
         noteIds?: unknown;
         ink?: unknown;
@@ -700,6 +726,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
             tags: message.tags,
             tint: message.tint,
             photoScale: message.photoScale,
+            codeLink: message.codeLink,
           });
           return;
         }
@@ -755,6 +782,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 从剪贴板 HTML 段粘过来的板内容（跨窗口/跨机器的复制）
         if (message?.type === 'pastePayload') {
           void pasteExternalPayload(document, panel, message.payload, message.at);
+          return;
+        }
+
+        // 跳到便签的代码链接
+        if (message?.type === 'openCodeLink') {
+          void openCodeLink(document, panel, message.id);
           return;
         }
 
@@ -880,7 +913,7 @@ async function seed(document: BoardDocument): Promise<void> {
  * 刻意直接改原始 JSON（而不是 parseBoard 的结构），这样不会顺手把用户手写的
  * 缺省字段补全、也不会重排内容。整份替换一次 = 一个撤销步。
  */
-async function updateNote(
+export async function updateNote(
   document: BoardDocument,
   id: unknown,
   patch: {
@@ -893,6 +926,7 @@ async function updateNote(
     tags?: unknown;
     tint?: unknown;
     photoScale?: unknown;
+    codeLink?: unknown;
   },
 ): Promise<void> {
   if (typeof id !== 'string') {
@@ -995,6 +1029,24 @@ async function updateNote(
   }
 
   // 便签纸色：合法 hex 就存，空字符串表示回到预设色
+  // 代码链接：undefined 表示这次不改，null 表示清除，其余按输入收敛，语言由插件补
+  if (patch.codeLink !== undefined) {
+    const rawLink = patch.codeLink;
+    if (rawLink === null) {
+      if (target.codeLink !== undefined) {
+        delete target.codeLink;
+        changed = true;
+      }
+    } else {
+      const link = normalizeCodeLink(rawLink);
+      if (link) {
+        link.language = languageForPath(link.path);
+        target.codeLink = link;
+        changed = true;
+      }
+    }
+  }
+
   if (patch.tint !== undefined) {
     const next =
       typeof patch.tint === 'string' && /^#[0-9a-f]{6}$/i.test(patch.tint)
@@ -1817,6 +1869,191 @@ async function setLegendCollapsed(document: BoardDocument, collapsed: unknown): 
     items: legend && Array.isArray(legend.items) ? legend.items : [],
   };
   await document.write(`${JSON.stringify(record, null, 2)}\n`, '图例展开状态');
+}
+
+/** 常见扩展名 → 语言 id（只用于展示和后续分析，不保证完整） */
+const LANGUAGE_BY_EXT: Record<string, string> = {
+  ts: 'typescript',
+  tsx: 'typescriptreact',
+  js: 'javascript',
+  jsx: 'javascriptreact',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  py: 'python',
+  go: 'go',
+  rs: 'rust',
+  java: 'java',
+  c: 'c',
+  h: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  cs: 'csharp',
+  rb: 'ruby',
+  php: 'php',
+  swift: 'swift',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  sh: 'shellscript',
+  bash: 'shellscript',
+  zsh: 'shellscript',
+  json: 'json',
+  jsonc: 'jsonc',
+  md: 'markdown',
+  css: 'css',
+  scss: 'scss',
+  less: 'less',
+  html: 'html',
+  vue: 'vue',
+  svelte: 'svelte',
+  sql: 'sql',
+  yml: 'yaml',
+  yaml: 'yaml',
+  toml: 'toml',
+  xml: 'xml',
+  lua: 'lua',
+  dart: 'dart',
+  scala: 'scala',
+};
+
+function languageForPath(path: string): string {
+  const trimmed = path.split(/[?#]/)[0] ?? path;
+  const dot = trimmed.lastIndexOf('.');
+  const ext = dot >= 0 ? trimmed.slice(dot + 1).toLowerCase() : '';
+  return LANGUAGE_BY_EXT[ext] ?? '';
+}
+
+/** 判断用户输入的路径是不是绝对路径（兼容 Windows 盘符与 POSIX） */
+function isAbsolutePath(value: string): boolean {
+  return value.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\');
+}
+
+/**
+ * 代码链接的路径解析：把同一段文本依次当作
+ * ① 相对画板文件 ② 相对项目根（多根工作区会试所有根，也支持"文件夹名/..."）③ 绝对路径
+ * 哪个能打开就用哪个。
+ */
+async function resolveCodePath(
+  document: BoardDocument,
+  rawPath: string,
+): Promise<vscode.TextDocument | null> {
+  const normalized = rawPath.replace(/\\/g, '/');
+  const candidates: vscode.Uri[] = [];
+  const push = (uri: vscode.Uri): void => {
+    if (!candidates.some((item) => item.toString() === uri.toString())) {
+      candidates.push(uri);
+    }
+  };
+
+  if (!isAbsolutePath(normalized)) {
+    // ① 相对画板文件
+    push(vscode.Uri.joinPath(document.uri, '..', normalized));
+
+    // ② 相对项目根（多根工作区逐个试；"文件夹名/路径"会先剥掉前缀）
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      const prefix = folder.name + '/';
+      if (normalized.startsWith(prefix)) {
+        push(vscode.Uri.joinPath(folder.uri, normalized.slice(prefix.length)));
+      }
+      push(vscode.Uri.joinPath(folder.uri, normalized));
+    }
+  }
+
+  // ③ 绝对路径
+  if (isAbsolutePath(normalized)) {
+    push(vscode.Uri.file(normalized));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      return await vscode.workspace.openTextDocument(candidate);
+    } catch {
+      // 试下一个
+    }
+  }
+  return null;
+}
+
+/** 画板里的代码链接能不能跳（不能跳就用 toast 告诉用户） */
+export async function openCodeLink(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  id: unknown,
+): Promise<void> {
+  const toast = (text: string): void => {
+    void panel.webview.postMessage({ type: 'toast', text });
+  };
+
+  if (typeof id !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    toast('画板内容不是合法 JSON，暂时不能跳转');
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const notes = Array.isArray((raw as { notes?: unknown }).notes)
+    ? ((raw as { notes: Array<Record<string, unknown>> }).notes)
+    : [];
+  const note = notes.find((item) => item && typeof item === 'object' && item.id === id);
+  if (!note) {
+    toast('找不到这张便签（可能已经删除）');
+    return;
+  }
+  const link = normalizeCodeLink((note as { codeLink?: unknown }).codeLink);
+  if (!link) {
+    toast('这张便签还没有代码链接');
+    return;
+  }
+
+  const textDocument = await resolveCodePath(document, link.path);
+  if (!textDocument) {
+    toast('打不开 ' + link.path + '：相对画板、相对项目根、绝对路径都没有找到这个文件');
+    return;
+  }
+
+  if (link.line > textDocument.lineCount) {
+    toast(`${link.path} 只有 ${textDocument.lineCount} 行，找不到第 ${link.line} 行`);
+    return;
+  }
+
+  const lineIndex = Math.max(0, Math.min(link.line - 1, textDocument.lineCount - 1));
+  const lineText = textDocument.lineAt(lineIndex).text;
+  const columnIndex = Math.max(0, Math.min(link.column - 1, lineText.length));
+  const position = new vscode.Position(lineIndex, columnIndex);
+  const selection = new vscode.Selection(position, position);
+
+  // 打开方式：split = 旁边分屏（半个窗口）；tab = 当前组里新开标签页（占满窗口）
+  const openMode = vscode.workspace
+    .getConfiguration('nickelCodeNotes')
+    .get<string>('codeLink.openMode', 'split');
+  const beside = openMode !== 'tab';
+  const editor = await vscode.window.showTextDocument(textDocument, {
+    selection,
+    viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
+    preserveFocus: false,
+    // 分屏用预览页签，反复跳转不会堆一地；占满窗口时开普通页签，避免把画板顶掉
+    preview: beside,
+  });
+  editor.revealRange(selection, vscode.TextEditorRevealType.InCenter);
+
+  const decoration = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
+  });
+  editor.setDecorations(decoration, [textDocument.lineAt(lineIndex).range]);
+  setTimeout(() => {
+    editor.setDecorations(decoration, []);
+    decoration.dispose();
+  }, 1600);
 }
 
 /** 手绘：追加一条笔画 */

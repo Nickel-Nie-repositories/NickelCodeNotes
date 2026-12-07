@@ -83,6 +83,15 @@
   const dialogTagsField = /** @type {HTMLElement} */ (document.getElementById('dialog-tags-field'));
   const dialogColorField = /** @type {HTMLElement} */ (document.getElementById('dialog-color-field'));
   const dialogColorEl = /** @type {HTMLInputElement} */ (document.getElementById('dialog-color'));
+  const dialogCodeField = /** @type {HTMLElement} */ (document.getElementById('dialog-code-field'));
+  const dialogCodeSummary = /** @type {HTMLElement} */ (document.getElementById('dialog-code-summary'));
+  const dialogCodeEditEl = /** @type {HTMLElement} */ (document.getElementById('dialog-code-edit'));
+  const codeLinkDialogEl = /** @type {HTMLElement} */ (document.getElementById('code-link-dialog'));
+  const codeLinkInputEl = /** @type {HTMLInputElement} */ (document.getElementById('code-link-input'));
+  const codeLinkSaveEl = /** @type {HTMLElement} */ (document.getElementById('code-link-save'));
+  const codeLinkClearEl = /** @type {HTMLElement} */ (document.getElementById('code-link-clear'));
+  const codeLinkCancelEl = /** @type {HTMLElement} */ (document.getElementById('code-link-cancel'));
+  const codeLinkBackdropEl = /** @type {HTMLElement} */ (document.getElementById('code-link-backdrop'));
   const tagDialogEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog'));
   const tagDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-backdrop'));
   const tagDialogTextEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-text'));
@@ -5060,6 +5069,8 @@
   let dialogOriginalTitle = '';
   let dialogOriginalText = '';
   let dialogOriginalTags = [];
+  /** 编辑窗里正在编辑的代码链接（null = 没有） */
+  let dialogCodeLink = null;
   /** 标签编辑器的行（每行持有输入框与当前方位） */
   let tagRows = [];
   /** 进入标签编辑前，主表单各字段的显示状态 */
@@ -5424,6 +5435,9 @@
     dialogImageField.hidden = !isPhotoNote;
     dialogPhotoScaleField.hidden = !isPhotoNote;
     dialogColorField.hidden = isTitle;
+  if (dialogCodeField) {
+    dialogCodeField.hidden = isTitle;
+  }
 
     if (isPhotoNote) {
       const photo = (lastBoard?.notes ?? []).find((item) => item.id === target.el?.dataset.id);
@@ -5487,7 +5501,93 @@
     dialogNameEl.value = dialogOriginalTitle;
     dialogDescEl.value = '';
 
+    dialogCodeLink = note?.codeLink
+      ? {
+          path: String(note.codeLink.path ?? ''),
+          line: Number(note.codeLink.line) || 1,
+          column: Number(note.codeLink.column) || 1,
+          language: String(note.codeLink.language ?? ''),
+          symbol: String(note.codeLink.symbol ?? ''),
+          symbols: Array.isArray(note.codeLink.symbols) ? note.codeLink.symbols : [],
+        }
+      : null;
+    updateCodeLinkSummary();
+
     showDialog({ kind: 'note', el });
+  }
+
+  /** 便签编辑窗里的代码链接摘要 */
+  function updateCodeLinkSummary() {
+    if (!dialogCodeSummary) {
+      return;
+    }
+    if (!dialogCodeLink) {
+      dialogCodeSummary.textContent = '未设置';
+      return;
+    }
+    const suffix =
+      dialogCodeLink.column > 1
+        ? `:${dialogCodeLink.line}:${dialogCodeLink.column}`
+        : `:${dialogCodeLink.line}`;
+    dialogCodeSummary.textContent = `${dialogCodeLink.path}${suffix}`;
+  }
+
+  function openCodeLinkEditor() {
+    if (!codeLinkDialogEl) {
+      return;
+    }
+    if (codeLinkInputEl) {
+      if (dialogCodeLink) {
+        const suffix =
+          dialogCodeLink.column > 1
+            ? `:${dialogCodeLink.line}:${dialogCodeLink.column}`
+            : `:${dialogCodeLink.line}`;
+        codeLinkInputEl.value = `${dialogCodeLink.path}${suffix}`;
+      } else {
+        codeLinkInputEl.value = '';
+      }
+      codeLinkInputEl.focus?.();
+    }
+    codeLinkDialogEl.hidden = false;
+  }
+
+  function closeCodeLinkEditor() {
+    if (codeLinkDialogEl) {
+      codeLinkDialogEl.hidden = true;
+    }
+  }
+
+  function saveCodeLinkEditor() {
+    const raw = String(codeLinkInputEl?.value ?? '').trim();
+    if (!raw) {
+      dialogCodeLink = null;
+      updateCodeLinkSummary();
+      closeCodeLinkEditor();
+      return;
+    }
+    const match = /^(.*):(\d+)(?::(\d+))?$/.exec(raw);
+    if (!match) {
+      showToast('格式不对：请写 文件:行号，例如 src/model.ts:42');
+      return;
+    }
+    const path = match[1].trim().replace(/\\/g, '/');
+    const line = Number(match[2]);
+    const column = match[3] ? Number(match[3]) : 1;
+    if (!path || !Number.isFinite(line) || line < 1) {
+      showToast('格式不对：请写 文件:行号，例如 src/model.ts:42');
+      return;
+    }
+    dialogCodeLink = {
+      ...(dialogCodeLink ?? {}),
+      path,
+      line,
+      column: Number.isFinite(column) && column >= 1 ? column : 1,
+      language: '',
+      symbol: '',
+      symbols: [],
+    };
+    updateCodeLinkSummary();
+    closeCodeLinkEditor();
   }
 
   /** 编辑整页标题与简介 */
@@ -5520,6 +5620,7 @@
     const title = dialogNameEl.value;
     const text = dialogTextEl.value;
     const description = dialogDescEl.value;
+    const codeLink = dialogCodeLink;
     closeEditor();
 
     if (!target) {
@@ -5554,6 +5655,7 @@
           tags,
           tint,
           photoScale: Number(dialogPhotoScaleEl?.value) || 1,
+          codeLink,
         });
         return;
       }
@@ -5564,6 +5666,7 @@
         tags,
         tint,
         ...(isTable || isShader ? { title } : {}),
+        codeLink,
       });
     }
   }
@@ -5585,6 +5688,15 @@
 
   backdropEl.addEventListener('click', () => closeEditor());
   dialogSaveEl.addEventListener('click', () => saveEditor());
+  dialogCodeEditEl?.addEventListener('click', () => openCodeLinkEditor());
+  codeLinkBackdropEl?.addEventListener('click', () => closeCodeLinkEditor());
+  codeLinkCancelEl?.addEventListener('click', () => closeCodeLinkEditor());
+  codeLinkSaveEl?.addEventListener('click', () => saveCodeLinkEditor());
+  codeLinkClearEl?.addEventListener('click', () => {
+    dialogCodeLink = null;
+    updateCodeLinkSummary();
+    closeCodeLinkEditor();
+  });
   dialogResetEl.addEventListener('click', () => resetEditor());
 
   // 图例面板
@@ -6028,6 +6140,7 @@
       const items = [
         { label: '编辑', run: () => openEditor(noteEl) },
         { label: '复制', run: () => copySelection() },
+        { label: '转到源码', run: () => vscode.postMessage({ type: 'openCodeLink', id }) },
         legendMenuItem(),
         { label: '删除', run: () => removeItems([id]) },
       ];
@@ -7005,6 +7118,11 @@
         dialogImage.replaceChildren(preview);
       }
       void storePickedImage(payload.id, payload.dataUrl);
+      return;
+    }
+
+    if (payload.type === 'toast') {
+      showToast(String(payload.text ?? ''), 6000);
       return;
     }
 

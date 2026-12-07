@@ -45,6 +45,11 @@
         "command": "nickelCodeNotes.openAppearancePanel",
         "title": "打开画板外观面板",
         "category": "NickelCodeNotes"
+      },
+      {
+        "command": "nickelCodeNotes.copyCodeLocation",
+        "title": "复制位置（路径:行号）",
+        "category": "NickelCodeNotes"
       }
     ],
     "configuration": {
@@ -1811,6 +1816,26 @@
           "default": "#8e44ad",
           "scope": "application",
           "description": "手绘工具色板的第 6 个颜色。"
+        },
+        "nickelCodeNotes.codeLink.includeColumn": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "复制代码位置时是否带列号（路径:行:列）。"
+        },
+        "nickelCodeNotes.codeLink.openMode": {
+          "type": "string",
+          "enum": [
+            "split",
+            "tab"
+          ],
+          "enumDescriptions": [
+            "在画板旁边分屏打开（半个窗口）",
+            "在当前窗口新开一个标签页（占满窗口）"
+          ],
+          "default": "split",
+          "scope": "application",
+          "description": "「转到源码」时文件的打开方式。"
         }
       }
     },
@@ -1836,6 +1861,19 @@
         {
           "command": "nickelCodeNotes.newBoard",
           "group": "nickel"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "nickelCodeNotes.copyCodeLocation",
+          "group": "9_cutcopypaste",
+          "when": "editorTextFocus && !editorReadonly"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "nickelCodeNotes.copyCodeLocation",
+          "when": "editorTextFocus"
         }
       ]
     }
