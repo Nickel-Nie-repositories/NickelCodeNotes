@@ -50,6 +50,11 @@
         "command": "nickelCodeNotes.copyCodeLocation",
         "title": "复制位置（路径:行号）",
         "category": "NickelCodeNotes"
+      },
+      {
+        "command": "nickelCodeNotes.analyzeCurrentLine",
+        "title": "分析当前行（调试）",
+        "category": "NickelCodeNotes"
       }
     ],
     "configuration": {
@@ -1868,11 +1873,20 @@
           "command": "nickelCodeNotes.copyCodeLocation",
           "group": "9_cutcopypaste",
           "when": "editorTextFocus && !editorReadonly"
+        },
+        {
+          "command": "nickelCodeNotes.analyzeCurrentLine",
+          "group": "nickel",
+          "when": "editorTextFocus"
         }
       ],
       "commandPalette": [
         {
           "command": "nickelCodeNotes.copyCodeLocation",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "nickelCodeNotes.analyzeCurrentLine",
           "when": "editorTextFocus"
         }
       ]

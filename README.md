@@ -319,6 +319,22 @@
 - 复制：普通卡片点击进入**图章模式**——鼠标处出现半透明的真实尺寸幽灵预览（带虚线包围框）跟着走，点画布落点放置，`Esc`/右键取消；只有一条绳子的卡片点击后直接进入**结绳模式**，带着它的样式；
 - 卡片右键可以删除这条图例。
 
+### 代码分析框架（开发中）
+
+`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架，目前只接入了 TypeScript 做试水：
+
+- `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
+- `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
+- `tokenize.ts`：通用单行 tokenizer（注释/字符串遮罩、Unicode 标识符、多字符运算符），语言可整体覆盖；
+- `engine.ts`：`analyzeLine` / `analyzeLineWithMeta` 管线（入口表 → tokenize → 语言解析 → 排序去重），后者额外返回"这一行是否不完整"；
+- `unit.ts`：通用的"找闭合"工具（括号/字符串/块注释/续行，最多 60 行），语言可用 `findUnit` 覆盖；目前是待用工具，单行分析不会调用；
+- `languages/index.ts`：languageId → 适配器入口表；
+- `languages/typescript.ts`：TS 的函数库式解析（声明 / 调用 / new / 类型别名，其余逐步补）。
+
+加语言的步骤：新建语言模块（关键字表 + 可选 tokenize/classifyLine）→ 在 `languages/index.ts` 加一行。
+
+调试：在 TypeScript 文件里把光标放到某行 → 编辑器右键「分析当前行（调试）」（或命令面板）→ 结果打印到 Output 面板的「NickelCodeNotes 代码分析」通道；不完整的行（`if (`、函数声明第一行等）会单独标注。
+
 ### 代码链接
 
 便签可以指向一段源码，用来把"线索"和代码对应起来。

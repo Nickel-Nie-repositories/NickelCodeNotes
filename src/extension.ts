@@ -5,6 +5,7 @@ import { serializeBoard } from './ncnote/format';
 import { sampleBoard } from './ncnote/sample';
 import { BOARD_VIEW_TYPE, BoardEditorProvider } from './ncnote/editorProvider';
 import { copyCodeLocation } from './ncnote/codeLocation';
+import { registerAnalyzeCurrentLine } from './ncnote/code/analyzeCurrentLineCommand';
 
 /**
  * 插件入口。
@@ -23,6 +24,9 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand('nickelCodeNotes.copyCodeLocation', () => copyCodeLocation()),
   );
+
+  // 调试命令：分析光标所在行（把结果打到 Output 面板）
+  registerAnalyzeCurrentLine(context);
 }
 
 export function deactivate(): void {
