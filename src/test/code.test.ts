@@ -1,85 +1,131 @@
-// 框架阶段：kinds / tokenizer / TS adapter
 import * as assert from 'node:assert/strict';
-import { analyzeLine, analyzeLineWithMeta, resolveUnit } from '../ncnote/code/engine';
+import { CONFIDENCE } from '../ncnote/code/confidence';
+import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/code/engine';
+import { classifyLocally } from '../ncnote/code/local';
+import { mergeRefsByConfidence, mergeSemanticFacts } from '../ncnote/code/merge';
+import { buildNodeTree } from '../ncnote/code/nodes';
+import { analyzeNodes } from '../ncnote/code/ruleEngine';
 import { SYMBOL_KINDS, REF_KINDS } from '../ncnote/code/kinds';
+import { tokenizeLine } from '../ncnote/code/tokenize';
+
+const lex = (line: string): ReturnType<typeof tokenizeLine> =>
+  tokenizeLine(line, {
+    lineComments: ['//'],
+    blockComments: [['/*', '*/']],
+    strings: [{ open: '"', close: '"' }],
+    keywords: ['typedef', 'struct', 'int', 'function', 'return'],
+  });
 
 suite('code 分析框架', () => {
   test('全局类型表包含基本词', () => {
     assert.ok(SYMBOL_KINDS.includes('function'));
     assert.ok(SYMBOL_KINDS.includes('typeAlias'));
     assert.ok(REF_KINDS.includes('call'));
-    assert.ok(REF_KINDS.includes('declaration'));
+    assert.ok(REF_KINDS.includes('argument'));
+    assert.ok(REF_KINDS.includes('operand'));
   });
 
-  test('TS：变量声明 + 调用', () => {
-    const refs = analyzeLine('const x = foo(1);', 'typescript');
-    assert.ok(refs.some((ref) => ref.name === 'x' && ref.refType === 'declaration' && ref.kind === 'variable'));
-    assert.ok(refs.some((ref) => ref.name === 'foo' && ref.refType === 'call'));
+  test('置信度分四档', () => {
+    assert.equal(CONFIDENCE.semantic, 1);
+    assert.equal(CONFIDENCE.local, 0.9);
+    assert.equal(CONFIDENCE.structure, 0.6);
+    assert.equal(CONFIDENCE.guess, 0.3);
   });
 
-  test('TS：函数声明不误判为调用', () => {
-    const refs = analyzeLine('function parseBoard(text) {', 'typescript');
-    assert.ok(refs.some((ref) => ref.name === 'parseBoard' && ref.kind === 'function'));
-    assert.ok(!refs.some((ref) => ref.refType === 'call'));
+  test('语言适配器已注册，硬编码规则已清空', () => {
+    assert.ok(supportsLanguage('c'));
+    assert.ok(supportsLanguage('typescript'));
+    assert.deepEqual(analyzeLine('const x = foo(1);', 'typescript'), []);
+    assert.deepEqual(analyzeLine('typedef struct { int a; } Anon;', 'c'), []);
   });
 
-  test('TS：type 别名为 typeAlias', () => {
-    const refs = analyzeLine('type Loc = { line: number };', 'typescript');
-    assert.ok(refs.some((ref) => ref.name === 'Loc' && ref.kind === 'typeAlias'));
+  test('不完整判断仍保留', () => {
+    assert.equal(analyzeLineWithMeta('function f(a) {', 'typescript').incomplete, true);
+    assert.equal(analyzeLineWithMeta('int main( {', 'c').incomplete, true);
+    assert.equal(analyzeLineWithMeta('const x = 1;', 'typescript').incomplete, false);
   });
 
-  test('注释与字符串不参与识别', () => {
-    assert.equal(analyzeLine('// foo()', 'typescript').length, 0);
-    const refs = analyzeLine('const s = "(foo)";', 'typescript');
-    assert.equal(refs.filter((ref) => ref.refType === 'call').length, 0);
+  test('L1 平衡组树', () => {
+    const tree = buildNodeTree(lex('foo(bar, baz)'));
+    assert.equal(tree.children.length, 2);
+    assert.equal(tree.children[1].kind, 'group');
+    assert.equal(tree.incomplete, false);
+    assert.equal(buildNodeTree(lex('foo( {')).incomplete, true);
   });
 
-  test('可以只要引用', () => {
-    const refs = analyzeLine('const x = foo(1);', 'typescript', { includeDeclarations: false });
-    assert.ok(refs.every((ref) => ref.refType !== 'declaration'));
+  test('L2 直接产出 refs，置信度 0.9', () => {
+    const tree = buildNodeTree(lex('foo(bar, baz)'));
+    const result = classifyLocally(tree.children, [
+      { id: 'callee', when: { nextGroupOpen: '(' }, set: { refType: 'call' } },
+      {
+        id: 'argument',
+        when: { parentGroupOpen: '(', afterCommaOrOpen: true },
+        set: { refType: 'argument' },
+      },
+    ]);
+    assert.ok(result.refs.some((ref) => ref.name === 'foo' && ref.refType === 'call'));
+    assert.ok(result.refs.some((ref) => ref.name === 'bar' && ref.refType === 'argument'));
+    assert.ok(result.refs.every((ref) => ref.confidence === CONFIDENCE.local));
+    assert.equal(result.fullyCovered, true);
   });
 
-  test('C：函数声明 / 参数 / 不完整', () => {
-    const result = analyzeLineWithMeta('int main(int argc, char **argv) {', 'c');
-    assert.ok(result.refs.some((ref) => ref.name === 'main' && ref.kind === 'function'));
-    assert.ok(result.refs.some((ref) => ref.name === 'argc' && ref.kind === 'variable'));
-    assert.equal(result.incomplete, true);
+  test('L3 规则框架产出结构记录', () => {
+    const result = analyzeNodes(
+      lex('foo(bar)'),
+      [
+        {
+          id: 'call',
+          match: [
+            { tokenKind: 'identifier', capture: 'callee' },
+            { kind: 'group', open: '(', capture: 'args' },
+          ],
+          emit: (bindings, ctx) => ctx.sink.emitCall(bindings.callee as never),
+        },
+      ],
+      { detail: 0 },
+    );
+    assert.equal(result.refs.length, 1);
+    assert.equal(result.refs[0]?.refType, 'call');
+    assert.equal(result.refs[0]?.confidence, CONFIDENCE.structure);
   });
 
-  test('C：调用 / struct / typedef / 宏', () => {
-    assert.ok(analyzeLine('foo(1);', 'c').some((ref) => ref.name === 'foo' && ref.refType === 'call'));
-    assert.ok(analyzeLine('struct Point { int x; };', 'c').some((ref) => ref.name === 'Point' && ref.kind === 'struct'));
-    assert.ok(analyzeLine('typedef struct Node Node;', 'c').some((ref) => ref.name === 'Node' && ref.kind === 'typeAlias'));
-    assert.ok(analyzeLine('#define MAX 100', 'c').some((ref) => ref.name === 'MAX' && ref.kind === 'macro'));
+  test('语义事实合并：kind 来自语言服务，refType 保留', () => {
+    const refs = [
+      {
+        name: 'foo',
+        kind: 'unknown' as const,
+        refType: 'call' as const,
+        start: 0,
+        end: 3,
+        source: 'syntax' as const,
+        confidence: CONFIDENCE.structure,
+      },
+    ];
+    const merged = mergeSemanticFacts(refs, [
+      {
+        name: 'foo',
+        kind: 'function',
+        start: 0,
+        end: 3,
+        confidence: 1,
+        source: 'semantic',
+      },
+    ]);
+    assert.equal(merged[0]?.kind, 'function');
+    assert.equal(merged[0]?.refType, 'call');
+    assert.equal(merged[0]?.confidence, 1);
+    assert.equal(merged[0]?.source, 'semantic');
   });
 
-  test('未注册语言返回空', () => {
-    assert.deepEqual(analyzeLine('foo()', 'python'), []);
-  });
-
-  test('不完整的行仍然能分析', () => {
-    const fn = analyzeLineWithMeta('function foo(a) {', 'typescript');
-    assert.ok(fn.refs.some((ref) => ref.name === 'foo' && ref.refType === 'declaration'));
-    assert.equal(fn.incomplete, true);
-    const ifLine = analyzeLineWithMeta('if (a > 0) {', 'typescript');
-    assert.equal(ifLine.incomplete, true);
-  });
-
-  test('找闭合：多行调用与未闭合', () => {
-    const text = [
-      'const x = foo(',
-      '  bar(1),',
-      '  baz(2),',
-      ');',
-      'const y = 1;',
-    ].join('\n');
-    const unit = resolveUnit(text, 0, 'typescript');
-    assert.ok(unit);
-    assert.equal(unit.endLine, 3);
-    assert.equal(unit.incomplete, false);
-
-    const bad = resolveUnit('foo(\n  bar,\n  baz,', 0, 'typescript');
-    assert.ok(bad);
-    assert.equal(bad.incomplete, true);
+  test('同位置同 refType 取最高置信度，不同 refType 并存', () => {
+    const refs = [
+      { name: 'x', kind: 'unknown' as const, refType: 'argument' as const, start: 0, end: 1, source: 'syntax' as const, confidence: 0.9 },
+      { name: 'x', kind: 'unknown' as const, refType: 'operand' as const, start: 0, end: 1, source: 'syntax' as const, confidence: 0.6 },
+      { name: 'x', kind: 'unknown' as const, refType: 'argument' as const, start: 0, end: 1, source: 'syntax' as const, confidence: 0.6 },
+    ];
+    const merged = mergeRefsByConfidence(refs);
+    assert.equal(merged.length, 2);
+    assert.equal(merged.find((ref) => ref.refType === 'argument')?.confidence, 0.9);
+    assert.equal(merged.find((ref) => ref.refType === 'operand')?.confidence, 0.6);
   });
 });

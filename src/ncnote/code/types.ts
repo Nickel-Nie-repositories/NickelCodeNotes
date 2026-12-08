@@ -33,11 +33,28 @@ export interface AnalyzedLineRef {
   confidence: number;
 }
 
+/**
+ * 语义服务产出的"符号事实"：只有 kind 和位置，没有引用类型。
+ * refType 固定留空，等 L2/L3 写出的结构记录来合并。
+ */
+export interface SemanticFact {
+  name: string;
+  kind: SymbolKind;
+  start: number;
+  end: number;
+  confidence: 1;
+  source: 'semantic';
+  /** 语义记录永远没有 refType，等待合并 */
+  refType?: undefined;
+}
+
 /** 单行分析的完整结果（refs + 这一行是否不完整） */
 export interface LineAnalysis {
   refs: AnalyzedLineRef[];
   /** 行内括号/字符串/注释是否闭合，由语言自己判断 */
   incomplete: boolean;
+  /** 语义事实（仅 analyzeLineWithSemantics 会填） */
+  facts?: SemanticFact[];
 }
 
 /** 一段逻辑语句的边界（文档坐标，0-based 行） */

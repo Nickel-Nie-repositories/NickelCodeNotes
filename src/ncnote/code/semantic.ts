@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import type { AnalyzedLineRef, AnalyzeOptions, LineAnalysis } from './types';
+import type { AnalyzedLineRef, AnalyzeOptions, LineAnalysis, SemanticFact } from './types';
 import { analyzeLineWithMeta } from './engine';
-import { normalizeRefs } from './utils';
+import { mergeSemanticFacts } from './merge';
 
 /**
  * 语义层：用 VS Code 的语言服务把语法层猜不出的符号类型补上。
@@ -179,7 +179,12 @@ export interface EnrichOptions {
   limit?: number;
 }
 
-/** 把语法结果里 kind === 'unknown' 的项用语义结果补上 */
+/**
+ * 对句法记录做语义验证/补全：
+ * - 每条 ref 都尝试解析 kind（不再只查 unknown）；
+ * - 成功的产出 SemanticFact（refType 留空，置信度 1.0）；
+ * - 用 mergeSemanticFacts 把 kind 合并回 refs。
+ */
 export async function enrichLineAnalysis(
   document: vscode.TextDocument,
   line: number,
@@ -187,29 +192,33 @@ export async function enrichLineAnalysis(
   options: EnrichOptions = {},
 ): Promise<LineAnalysis> {
   const limit = options.limit ?? 16;
-  const refs: AnalyzedLineRef[] = [];
+  const facts: SemanticFact[] = [];
   let checked = 0;
 
   for (const ref of analysis.refs) {
-    if (ref.kind !== 'unknown' || checked >= limit) {
-      refs.push(ref);
-      continue;
+    if (checked >= limit) {
+      break;
     }
     checked += 1;
     const kind = await resolveSymbolKindAt(document, new vscode.Position(line, ref.start), ref.name);
-    if (kind) {
-      refs.push({
-        ...ref,
-        kind,
-        source: 'semantic',
-        confidence: Math.max(ref.confidence, 0.9),
-      });
-    } else {
-      refs.push(ref);
+    if (!kind) {
+      continue;
     }
+    facts.push({
+      name: ref.name,
+      kind,
+      start: ref.start,
+      end: ref.end,
+      confidence: 1,
+      source: 'semantic',
+    });
   }
 
-  return { ...analysis, refs: normalizeRefs(refs) };
+  return {
+    ...analysis,
+    refs: mergeSemanticFacts(analysis.refs, facts),
+    facts,
+  };
 }
 
 /** 语法分析 + 语义补全（编辑器场景用这个入口） */

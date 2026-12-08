@@ -321,7 +321,7 @@
 
 ### 代码分析框架（开发中）
 
-`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架，目前接入了 TypeScript 和 C 两个试水语言：
+`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架。L0/L1 已实现；L2/L3 只是框架，语言适配器里的硬编码声明/预处理规则已删除，refs 暂时为空，等规则填回：
 
 - `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
 - `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
@@ -339,8 +339,9 @@
 - `unit.ts`：通用的"找闭合"（括号/跨行字符串/块注释/续行，最多 60 行）；语言也可以用适配器的 `findUnit` 覆盖。
 - `nodes.ts`：L1 平衡组树（`buildNodeTree`），把 token 变成 `TokenNode / GroupNode / ReducedNode`，括号配对只需做一次；
 - `refs.ts`：统一的发射器（`RefSink`：call / declaration / type / read / write / argument / operand），规则通过 sink 写结果，不靠返回值穿层；
+- `confidence.ts`：四档置信度（1.0 语义 / 0.9 L2 / 0.6 L3 / 0.3 兜底）；`merge.ts` 负责语义事实合并（语义记录 refType 留空，kind 覆盖结构记录）和同位置同 refType 的取高去重；
 - `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
-- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、位置），用声明式条件表判定 `call / argument / operand / read / write / type...`；产出 `hints` + 覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
+- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、位置），用声明式条件表直接产出 refs（默认 0.9）；给出覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
 - `REF_KINDS` 新增 `argument`（作为实参传入）和 `operand`（参与运算），`read` 保留为通用读取。
 
 加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。

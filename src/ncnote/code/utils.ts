@@ -1,3 +1,5 @@
+import { CONFIDENCE } from './confidence';
+import { mergeRefsByConfidence } from './merge';
 import type { AnalyzedLineRef, AnalyzeOptions, Token, TokenKind } from './types';
 
 /** 是否排除声明（统一的选项语义，语言可以调用） */
@@ -11,28 +13,20 @@ export function filterDeclarations(
   return refs.filter((ref) => ref.refType !== 'declaration' && ref.refType !== 'definition');
 }
 
-/** 统一收敛：排序、去重、置信度夹紧（引擎也会调一次，语言可提前用） */
+/** 统一收敛：过滤非法记录、夹紧置信度，然后按 (span, refType) 取最高置信度 */
 export function normalizeRefs(refs: AnalyzedLineRef[]): AnalyzedLineRef[] {
-  const seen = new Set<string>();
   const normalized: AnalyzedLineRef[] = [];
-
   for (const ref of refs) {
     if (!ref.name || ref.end <= ref.start) {
       continue;
     }
-    const key = `${ref.start}:${ref.end}:${ref.name}:${ref.refType}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
     normalized.push({
       ...ref,
       confidence: Math.max(0, Math.min(1, ref.confidence)),
       kind: ref.kind || 'unknown',
     });
   }
-
-  return normalized.sort((a, b) => a.start - b.start || a.end - b.end);
+  return mergeRefsByConfidence(normalized);
 }
 
 /**
@@ -104,7 +98,7 @@ export function classifyGenericCalls(tokens: Token[]): AnalyzedLineRef[] {
         start: token.start,
         end: token.end,
         source: 'syntax',
-        confidence: isConstruct ? 0.9 : 0.6,
+        confidence: CONFIDENCE.guess,
       });
     }
   }

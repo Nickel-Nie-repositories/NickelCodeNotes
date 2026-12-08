@@ -1,3 +1,4 @@
+import { CONFIDENCE } from './confidence';
 import type { RefKind, SymbolKind } from './kinds';
 import type { Node, TokenNode } from './nodes';
 import type { AnalyzedLineRef } from './types';
@@ -19,7 +20,7 @@ export function nodeRef(
     start: node.start,
     end: node.end,
     source: options.source ?? 'syntax',
-    confidence: options.confidence ?? 0.6,
+    confidence: options.confidence ?? CONFIDENCE.structure,
   };
 }
 
@@ -36,28 +37,28 @@ export interface RefSink {
   emitOperand(node: TokenNode, confidence?: number): void;
 }
 
-/** 给语言/规则用的标准 sink 实现 */
+/** 给语言/规则用的标准 sink 实现（默认按 L3 结构档位） */
 export function createRefSink(refs: AnalyzedLineRef[]): RefSink {
   const push = (ref: AnalyzedLineRef): void => {
     refs.push(ref);
   };
   return {
     emit: push,
-    emitCall: (node, confidence = 0.6) =>
+    emitCall: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'call', kind: 'unknown', confidence })),
-    emitConstruct: (node) =>
-      push(nodeRef(node, { refType: 'construct', kind: 'unknown', confidence: 0.9 })),
-    emitDeclaration: (node, kind, confidence = 1) =>
+    emitConstruct: (node, confidence = CONFIDENCE.structure) =>
+      push(nodeRef(node, { refType: 'construct', kind: 'unknown', confidence })),
+    emitDeclaration: (node, kind, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'declaration', kind, confidence })),
-    emitTypeRef: (node, confidence = 0.7) =>
+    emitTypeRef: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'type', kind: 'unknown', confidence })),
-    emitRead: (node, confidence = 0.5) =>
+    emitRead: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'read', kind: 'unknown', confidence })),
-    emitWrite: (node, confidence = 0.6) =>
+    emitWrite: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'write', kind: 'unknown', confidence })),
-    emitArgument: (node, confidence = 0.6) =>
+    emitArgument: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'argument', kind: 'unknown', confidence })),
-    emitOperand: (node, confidence = 0.6) =>
+    emitOperand: (node, confidence = CONFIDENCE.structure) =>
       push(nodeRef(node, { refType: 'operand', kind: 'unknown', confidence })),
   };
 }
