@@ -1,4 +1,4 @@
-import type { AnalyzedLineRef, AnalyzeOptions, Token } from './types';
+import type { AnalyzedLineRef, AnalyzeOptions, Token, TokenKind } from './types';
 
 /** 是否排除声明（统一的选项语义，语言可以调用） */
 export function filterDeclarations(
@@ -110,4 +110,50 @@ export function classifyGenericCalls(tokens: Token[]): AnalyzedLineRef[] {
   }
 
   return refs;
+}
+
+/** 期望的 token：字符串表示精确值，也可以按 kind / 多个值描述 */
+export type TokenExpectation = string | { kind?: TokenKind | TokenKind[]; value?: string | string[] };
+
+/** token 是否匹配期望（token 为空时返回 false） */
+export function tokenMatches(token: Token | undefined, expected: TokenExpectation): boolean {
+  if (!token) {
+    return false;
+  }
+  if (typeof expected === 'string') {
+    return token.value === expected;
+  }
+  if (expected.kind) {
+    const kinds = Array.isArray(expected.kind) ? expected.kind : [expected.kind];
+    if (!kinds.includes(token.kind)) {
+      return false;
+    }
+  }
+  if (expected.value) {
+    const values = Array.isArray(expected.value) ? expected.value : [expected.value];
+    if (!values.includes(token.value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 取前一个 token（越界返回 undefined） */
+export function prevToken(tokens: Token[], index: number, distance = 1): Token | undefined {
+  return tokens[index - distance];
+}
+
+/** 取后一个 token（越界返回 undefined） */
+export function nextToken(tokens: Token[], index: number, distance = 1): Token | undefined {
+  return tokens[index + distance];
+}
+
+/** 前一个 token 是否匹配（等价于 tokenMatches(prevToken(...))） */
+export function prevMatches(tokens: Token[], index: number, expected: TokenExpectation, distance = 1): boolean {
+  return tokenMatches(prevToken(tokens, index, distance), expected);
+}
+
+/** 后一个 token 是否匹配 */
+export function nextMatches(tokens: Token[], index: number, expected: TokenExpectation, distance = 1): boolean {
+  return tokenMatches(nextToken(tokens, index, distance), expected);
 }

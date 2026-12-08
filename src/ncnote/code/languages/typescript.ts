@@ -1,7 +1,7 @@
 import type { AnalyzedLineRef, AnalyzeOptions, LanguageAdapter, LineAnalysis, Token } from '../types';
 import { CSTYLE_LEX, significantTokens, tokenizeLine } from '../tokenize';
 import type { TokenizeOptions } from '../tokenize';
-import { filterDeclarations, lineIsIncomplete } from '../utils';
+import { filterDeclarations, lineIsIncomplete, nextMatches, prevMatches } from '../utils';
 
 /**
  * TypeScript 的单行解析（函数库形式，语言自己决定分词/过滤/规则）。
@@ -171,9 +171,7 @@ export function classifyTypeScriptLine(tokens: Token[]): AnalyzedLineRef[] {
       continue;
     }
 
-    const previous = list[index - 1];
-    const next = list[index + 1];
-    const followedByCall = next?.kind === 'punctuation' && next.value === '(';
+    const followedByCall = nextMatches(list, index, '(');
 
     // 已经作为声明名记录过的跳过
     if (declared.has(index)) {
@@ -181,7 +179,7 @@ export function classifyTypeScriptLine(tokens: Token[]): AnalyzedLineRef[] {
     }
 
     if (followedByCall) {
-      const isConstruct = previous?.kind === 'keyword' && previous.value === 'new';
+      const isConstruct = prevMatches(list, index, 'new');
       refs.push({
         name: token.value,
         kind: 'unknown',

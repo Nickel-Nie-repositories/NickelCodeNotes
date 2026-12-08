@@ -321,19 +321,27 @@
 
 ### 代码分析框架（开发中）
 
-`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架，目前只接入了 TypeScript 做试水：
+`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架，目前接入了 TypeScript 和 C 两个试水语言：
 
 - `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
 - `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
 - `engine.ts`：只做"按语言分发 + 结果收敛"，不做分词/过滤/分类；
 - `languages/index.ts`：languageId → 适配器入口表；
 - `languages/typescript.ts`：TS 的函数库式解析，**自己决定**是否分词、用哪套词法、怎么过滤注释、怎么判断不完整；
+- `languages/c.ts`：C 的试水解析（函数/变量声明、struct/union/enum、typedef、#define、调用）；
 
 通用工具（供语言调用，不强加）：
 
 - `tokenize.ts`：可配置的单行 tokenizer + `CSTYLE_LEX`（C 系注释/字符串预设）+ `significantTokens`（过滤注释/字符串）；
-- `utils.ts`：`lineIsIncomplete`、`filterDeclarations`、`normalizeRefs`、`classifyGenericCalls`；
+- `utils.ts`：`lineIsIncomplete`、`filterDeclarations`、`normalizeRefs`、`classifyGenericCalls`，以及 token 相邻判断（`tokenMatches` / `nextMatches` / `prevMatches` / `nextToken` / `prevToken`）；
+- `pattern.ts`：掩码/占位符工具（`maskSpans`、`matchMasked`、`originalSpanFor`），用于把嵌套片段换成 `<S>` 再做外层正则；
+- `semantic.ts`：用 VS Code 语言服务补符号类型（定义 → 文档符号树 → kind，带缓存和数量上限）；调试命令走的就是语法 + 语义这条链路；
 - `unit.ts`：通用的"找闭合"（括号/跨行字符串/块注释/续行，最多 60 行）；语言也可以用适配器的 `findUnit` 覆盖。
+- `nodes.ts`：L1 平衡组树（`buildNodeTree`），把 token 变成 `TokenNode / GroupNode / ReducedNode`，括号配对只需做一次；
+- `refs.ts`：统一的发射器（`RefSink`：call / declaration / type / read / write / argument / operand），规则通过 sink 写结果，不靠返回值穿层；
+- `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
+- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、位置），用声明式条件表判定 `call / argument / operand / read / write / type...`；产出 `hints` + 覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
+- `REF_KINDS` 新增 `argument`（作为实参传入）和 `operand`（参与运算），`read` 保留为通用读取。
 
 加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。
 

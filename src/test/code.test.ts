@@ -39,6 +39,20 @@ suite('code 分析框架', () => {
     assert.ok(refs.every((ref) => ref.refType !== 'declaration'));
   });
 
+  test('C：函数声明 / 参数 / 不完整', () => {
+    const result = analyzeLineWithMeta('int main(int argc, char **argv) {', 'c');
+    assert.ok(result.refs.some((ref) => ref.name === 'main' && ref.kind === 'function'));
+    assert.ok(result.refs.some((ref) => ref.name === 'argc' && ref.kind === 'variable'));
+    assert.equal(result.incomplete, true);
+  });
+
+  test('C：调用 / struct / typedef / 宏', () => {
+    assert.ok(analyzeLine('foo(1);', 'c').some((ref) => ref.name === 'foo' && ref.refType === 'call'));
+    assert.ok(analyzeLine('struct Point { int x; };', 'c').some((ref) => ref.name === 'Point' && ref.kind === 'struct'));
+    assert.ok(analyzeLine('typedef struct Node Node;', 'c').some((ref) => ref.name === 'Node' && ref.kind === 'typeAlias'));
+    assert.ok(analyzeLine('#define MAX 100', 'c').some((ref) => ref.name === 'MAX' && ref.kind === 'macro'));
+  });
+
   test('未注册语言返回空', () => {
     assert.deepEqual(analyzeLine('foo()', 'python'), []);
   });

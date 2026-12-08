@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { analyzeLineWithMeta } from './engine';
+import { analyzeLineWithSemantics } from './semantic';
 import { supportedLanguages } from './languages';
 
 let outputChannel: vscode.OutputChannel | undefined;
@@ -33,10 +33,12 @@ export async function analyzeCurrentLine(): Promise<void> {
 
   channel.appendLine(`[${stamp}] ${path}:${lineIndex + 1}  (${languageId})`);
   channel.appendLine(`  line: ${lineText}`);
-  channel.appendLine('  tokens/refs:');
+  channel.appendLine('  tokens/refs（语义补全后）：');
 
   const supported = supportedLanguages().includes(languageId);
-  const analysis = supported ? analyzeLineWithMeta(lineText, languageId) : { refs: [], incomplete: false };
+  const analysis = supported
+    ? await analyzeLineWithSemantics(document, lineIndex, languageId)
+    : { refs: [], incomplete: false };
   const refs = analysis.refs;
 
   if (!supportedLanguages().includes(languageId)) {

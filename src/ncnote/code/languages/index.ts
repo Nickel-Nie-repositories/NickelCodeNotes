@@ -1,4 +1,5 @@
 import type { LanguageAdapter } from '../types';
+import { cAdapter } from './c';
 import { typescriptAdapter } from './typescript';
 
 /**
@@ -8,6 +9,7 @@ import { typescriptAdapter } from './typescript';
  * 角色判断都留在那个模块里。
  */
 export const LANGUAGE_ADAPTERS: Readonly<Record<string, LanguageAdapter>> = {
+  c: cAdapter,
   typescript: typescriptAdapter,
 };
 
