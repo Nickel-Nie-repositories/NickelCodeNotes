@@ -200,6 +200,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
   - 删除旧的 `locationNotes.ts` 便签 JSON 桥接（改由 `runNoteFeature` 直接完成放置与生成）。
   - 「展开下一步骤」生成的新便签会自动与来源便签之间写入一条幽灵箭头（from=来源便签 id，to=新便签 id）；这是幽灵箭头唯一的产生方式。
   - 幽灵箭头补齐箭头头部：沿最后一段方向在目标便签边缘中点绘制实心三角，尺寸随线宽缩放。
+  - 幽灵箭头增加生成森林：Board 新增 `ghostTrees`，由 `ghostArrows` 的 from→to 方向派生；删除便签/箭头后重新计算，断开的子树自动成为新树。
+  - 剪枝工具可用：点击后进入剪枝模式（光标换成剪枝图标），点击幽灵箭头会按生成方向删除 from 保留、to 及其全部后代便签与箭头，然后重建森林。
 - 新增编辑器右键「复制位置（路径:行号）」命令：工作区内输出相对项目根的路径（多根带文件夹名），工作区外输出绝对路径，untitled 文件会提示先保存；设置 `nickelCodeNotes.codeLink.includeColumn` 可切换是否附带列号。
 - 多选整体拖动：以前拖便签只动便签、拖笔迹只动笔迹。现在拖动任意选中对象（便签抓手/图钉/笔迹）都会把**整组选中**一起移动——便签/图钉按原有 `moveItems` 提交，笔迹在同一帧按相同位移提交 `moveInk`；从笔迹起手时也会把选中的便签/图钉并进这一组。绑定的荧光笔如果它的便签也在这次拖动里，就跳过 `moveInk`（相对坐标天然跟随），只有单独拖它时才解绑。
 - 选中效果扩展到绳子与裸图钉（`ring` / `brackets` / `pulse`；虚线框仍只给便签），三组各自新增「厚度」「外圈距离」两项。变量 `--{note,rope,pin}-sel-width` / `-sel-offset` 下发；便签的环 `inset` 走外圈距离、`box-shadow`/`border`/括号线宽走厚度；绳子与图钉的光晕用 `drop-shadow` 的模糊半径表达（外圈距离并入外发光），括号分别画在 SVG 外框的 background 与图钉的 `::before` 上，呼吸动画用 `filter` 关键帧并在 `prefers-reduced-motion` 下关闭。

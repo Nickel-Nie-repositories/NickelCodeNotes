@@ -294,6 +294,15 @@ export interface BoardGhostArrow {
   shape?: GhostArrowShape;
 }
 
+/**
+ * 幽灵箭头的生成树：root 是最早生成的便签，arrows 是这棵树里的箭头 id。
+ * 方向以箭头 from → to 为准，和视觉指向无关。
+ */
+export interface BoardGhostTree {
+  root: string;
+  arrows: string[];
+}
+
 /** 图标里的一个纯几何元素 */
 export interface IconPart {
   tag: string;
@@ -371,6 +380,8 @@ export interface Board {
   ropes: BoardRope[];
   /** 幽灵箭头：只连接两张便签，自动从便签边缘中点连到边缘中点 */
   ghostArrows: BoardGhostArrow[];
+  /** 幽灵箭头的生成森林；由 ghostArrows 派生，删除后重新计算 */
+  ghostTrees: BoardGhostTree[];
   ink: BoardInkStroke[];
   legend: BoardLegend;
   /**
@@ -429,6 +440,7 @@ export function emptyBoard(): Board {
     pins: [],
     ropes: [],
     ghostArrows: [],
+    ghostTrees: [],
     ink: [],
     legend: { collapsed: false, items: [] },
     icons: {},
@@ -518,6 +530,9 @@ export function serializeBoard(board: Board): string {
   }
   if (board.ghostArrows.length > 0) {
     output.ghostArrows = board.ghostArrows;
+  }
+  if (board.ghostTrees.length > 0) {
+    output.ghostTrees = board.ghostTrees;
   }
   // 只有用户自定义图标才写进文件；内置图标不占体积
   if (Object.keys(board.icons).length > 0) {
@@ -627,6 +642,7 @@ export function parseBoard(text: string): ParseResult {
       ghostArrows.push(parsed);
     }
   }
+  const ghostTrees = rebuildGhostTrees(ghostArrows, noteIds);
   for (let index = 0; index < rawInk.length; index++) {
     if (ink.length >= MAX_INK_STROKES) {
       warnings.push(`手绘笔画超过上限 ${MAX_INK_STROKES}，其余已忽略。`);
@@ -643,7 +659,7 @@ export function parseBoard(text: string): ParseResult {
 
   return {
     ok: true,
-    board: { version, camera, title, description, notes, pins, ropes, ghostArrows, ink, legend, icons },
+    board: { version, camera, title, description, notes, pins, ropes, ghostArrows, ghostTrees, ink, legend, icons },
     warnings,
   };
 }
@@ -1246,6 +1262,87 @@ function parseGhostArrow(
     to,
     shape,
   };
+}
+
+/**
+ * 从幽灵箭头重新计算生成森林。
+ * 方向是 from → to（生成方向），和视觉箭头指向无关。
+ */
+export function rebuildGhostTrees(
+  arrows: BoardGhostArrow[],
+  noteIds: Set<string>,
+): BoardGhostTree[] {
+  const valid = arrows.filter((arrow) => noteIds.has(arrow.from) && noteIds.has(arrow.to));
+  if (valid.length === 0) {
+    return [];
+  }
+
+  const outgoing = new Map<string, BoardGhostArrow[]>();
+  const hasIncoming = new Set<string>();
+  const nodeOrder: string[] = [];
+  const seenNodes = new Set<string>();
+  const addNode = (id: string): void => {
+    if (!seenNodes.has(id)) {
+      seenNodes.add(id);
+      nodeOrder.push(id);
+    }
+  };
+
+  for (const arrow of valid) {
+    addNode(arrow.from);
+    addNode(arrow.to);
+    hasIncoming.add(arrow.to);
+    const list = outgoing.get(arrow.from);
+    if (list) {
+      list.push(arrow);
+    } else {
+      outgoing.set(arrow.from, [arrow]);
+    }
+  }
+
+  const visitedNodes = new Set<string>();
+  const usedArrows = new Set<string>();
+  const trees: BoardGhostTree[] = [];
+
+  const walk = (root: string): void => {
+    if (visitedNodes.has(root)) {
+      return;
+    }
+    const arrowsInTree: string[] = [];
+    const stack = [root];
+    visitedNodes.add(root);
+    while (stack.length > 0) {
+      const node = stack.pop() as string;
+      for (const arrow of outgoing.get(node) ?? []) {
+        if (usedArrows.has(arrow.id)) {
+          continue;
+        }
+        usedArrows.add(arrow.id);
+        arrowsInTree.push(arrow.id);
+        if (!visitedNodes.has(arrow.to)) {
+          visitedNodes.add(arrow.to);
+          stack.push(arrow.to);
+        }
+      }
+    }
+    if (arrowsInTree.length > 0) {
+      trees.push({ root, arrows: arrowsInTree });
+    }
+  };
+
+  for (const node of nodeOrder) {
+    if (!hasIncoming.has(node)) {
+      walk(node);
+    }
+  }
+  // 环或异常数据：把剩余箭头各自挂成树，避免箭头从森林里消失
+  for (const arrow of valid) {
+    if (!usedArrows.has(arrow.id)) {
+      walk(arrow.from);
+    }
+  }
+
+  return trees;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

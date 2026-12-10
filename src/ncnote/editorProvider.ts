@@ -21,6 +21,8 @@ import {
   buildLegendSample,
   DEFAULT_NOTE_WIDTH,
   normalizeCodeLink,
+  rebuildGhostTrees,
+  type BoardGhostArrow,
   normalizeInkStroke,
   parseBoard,
   unbindInkStroke,
@@ -798,6 +800,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 右键删除（支持多选，便签与图钉混排也只算一个撤销步）
         if (message?.type === 'deleteItems') {
           void deleteItems(document, message.ids);
+          return;
+        }
+
+        // 剪枝：从一条幽灵箭头开始删掉整棵生成分支
+        if (message?.type === 'pruneGhostArrow') {
+          void pruneGhostArrow(document, panel, message.id);
           return;
         }
 
@@ -2216,6 +2224,20 @@ export async function runNoteFeature(
       to: newId,
       shape: 'straight',
     });
+    const treeNoteIds = new Set(
+      (record.notes as Array<Record<string, unknown>>)
+        .map((item) => (typeof item.id === 'string' ? item.id : ''))
+        .filter(Boolean),
+    );
+    const ghostTrees = rebuildGhostTrees(
+      record.ghostArrows as BoardGhostArrow[],
+      treeNoteIds,
+    );
+    if (ghostTrees.length > 0) {
+      record.ghostTrees = ghostTrees;
+    } else {
+      delete record.ghostTrees;
+    }
 
     await replaceRaw(document, record);
     void panel.webview.postMessage({ type: 'toast', text: '已生成下一步骤便签和幽灵箭头' });
@@ -2686,7 +2708,14 @@ export async function deleteItems(document: BoardDocument, ids: unknown): Promis
     return;
   }
 
-  const record = raw as { notes?: unknown; pins?: unknown; ropes?: unknown; ink?: unknown };
+  const record = raw as {
+    notes?: unknown;
+    pins?: unknown;
+    ropes?: unknown;
+    ink?: unknown;
+    ghostArrows?: unknown;
+    ghostTrees?: unknown;
+  };
   let changed = false;
 
   // 记下被删便签的位置：绑定的荧光笔要换成世界坐标后留在原地
@@ -2722,6 +2751,28 @@ export async function deleteItems(document: BoardDocument, ids: unknown): Promis
   const notes = keep(record.notes);
   const pins = keep(record.pins);
   const ropes = keep(record.ropes);
+
+  // 幽灵箭头依附于便签：端点被删后箭头必须一起删，然后重算生成森林
+  let ghostArrows: BoardGhostArrow[] | null = null;
+  if (Array.isArray(record.ghostArrows)) {
+    const kept = record.ghostArrows.filter((entry) => {
+      if (!entry || typeof entry !== 'object') {
+        return false;
+      }
+      const arrow = entry as { from?: unknown; to?: unknown };
+      return !(
+        typeof arrow.from === 'string' &&
+        wanted.has(arrow.from)
+      ) && !(
+        typeof arrow.to === 'string' &&
+        wanted.has(arrow.to)
+      );
+    }) as BoardGhostArrow[];
+    if (kept.length !== record.ghostArrows.length) {
+      changed = true;
+    }
+    ghostArrows = kept;
+  }
 
   // 手绘笔画：先算出保留列表，再统一决定要不要写回
   let ink = Array.isArray(record.ink) ? (record.ink as Array<Record<string, unknown>>) : null;
@@ -2775,7 +2826,134 @@ export async function deleteItems(document: BoardDocument, ids: unknown): Promis
     record.ink = ink;
   }
 
+  if (ghostArrows) {
+    const currentNotes = Array.isArray(record.notes) ? record.notes : [];
+    const remainingNoteIds = new Set(
+      currentNotes
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
+        .map((entry) => (typeof entry.id === 'string' ? entry.id : ''))
+        .filter(Boolean),
+    );
+    const keptArrows = ghostArrows.filter(
+      (arrow) => remainingNoteIds.has(arrow.from) && remainingNoteIds.has(arrow.to),
+    );
+    if (keptArrows.length !== ghostArrows.length) {
+      changed = true;
+    }
+    if (keptArrows.length > 0) {
+      record.ghostArrows = keptArrows;
+      const trees = rebuildGhostTrees(keptArrows, remainingNoteIds);
+      if (trees.length > 0) {
+        record.ghostTrees = trees;
+      } else {
+        delete record.ghostTrees;
+      }
+    } else {
+      delete record.ghostArrows;
+      delete record.ghostTrees;
+    }
+  } else if (record.ghostTrees !== undefined) {
+    delete record.ghostTrees;
+  }
+
   await replaceRaw(document, record);
+}
+
+/**
+ * 按生成方向剪枝：点击的箭头 from 保留，to 及其所有后代便签/箭头删除。
+ * 删除后重新计算生成森林；断开的子树会自动成为新的树。
+ */
+export async function pruneGhostArrow(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  arrowId: unknown,
+): Promise<void> {
+  if (typeof arrowId !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const record = raw as {
+    notes?: unknown;
+    ghostArrows?: unknown;
+    ghostTrees?: unknown;
+  };
+  if (!Array.isArray(record.notes) || !Array.isArray(record.ghostArrows)) {
+    return;
+  }
+
+  const arrows = record.ghostArrows as BoardGhostArrow[];
+  const clicked = arrows.find((arrow) => arrow.id === arrowId);
+  if (!clicked) {
+    return;
+  }
+
+  const outgoing = new Map<string, BoardGhostArrow[]>();
+  for (const arrow of arrows) {
+    const list = outgoing.get(arrow.from);
+    if (list) {
+      list.push(arrow);
+    } else {
+      outgoing.set(arrow.from, [arrow]);
+    }
+  }
+
+  const branchNotes = new Set<string>();
+  const branchArrows = new Set<string>([clicked.id]);
+  const stack = [clicked.to];
+  while (stack.length > 0) {
+    const noteId = stack.pop() as string;
+    if (branchNotes.has(noteId)) {
+      continue;
+    }
+    branchNotes.add(noteId);
+    for (const arrow of outgoing.get(noteId) ?? []) {
+      branchArrows.add(arrow.id);
+      if (!branchNotes.has(arrow.to)) {
+        stack.push(arrow.to);
+      }
+    }
+  }
+
+  const notes = record.notes as Array<Record<string, unknown>>;
+  const keptNotes = notes.filter(
+    (note) => !(note && typeof note === 'object' && branchNotes.has(String(note.id))),
+  );
+  const keptArrows = arrows.filter(
+    (arrow) =>
+      !branchArrows.has(arrow.id) &&
+      !branchNotes.has(arrow.from) &&
+      !branchNotes.has(arrow.to),
+  );
+
+  record.notes = keptNotes;
+  if (keptArrows.length > 0) {
+    record.ghostArrows = keptArrows;
+    const noteIds = new Set(
+      keptNotes
+        .map((note) => (note && typeof note === 'object' && typeof note.id === 'string' ? note.id : ''))
+        .filter(Boolean),
+    );
+    record.ghostTrees = rebuildGhostTrees(keptArrows, noteIds);
+  } else {
+    delete record.ghostArrows;
+    delete record.ghostTrees;
+  }
+
+  await replaceRaw(document, record);
+  void panel.webview.postMessage({
+    type: 'toast',
+    text: `已剪枝：删除 ${branchNotes.size} 张便签`,
+  });
 }
 
 /**

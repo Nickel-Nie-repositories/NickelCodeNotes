@@ -94,6 +94,7 @@ export function sampleBoard(): Board {
         shape: 'straight',
       },
     ],
+    ghostTrees: [{ root: notes[0].id, arrows: ['ghost-arrow-1'] }],
     legend: { collapsed: false, items: [] },
     icons: {},
   };

@@ -6,6 +6,7 @@ import {
   MIN_ZOOM,
   emptyBoard,
   parseBoard,
+  rebuildGhostTrees,
   serializeBoard,
   upsertRope,
 } from '../ncnote/format';
@@ -308,9 +309,25 @@ suite('upsertRope', () => {
       return;
     }
     assert.deepEqual(round.board.ghostArrows, result.board.ghostArrows);
+    assert.deepEqual(round.board.ghostTrees, [{ root: 'a', arrows: ['g1'] }]);
   });
 
   test('空板的幽灵箭头数组为空', () => {
     assert.deepEqual(emptyBoard().ghostArrows, []);
+    assert.deepEqual(emptyBoard().ghostTrees, []);
+  });
+
+  test('幽灵箭头按生成方向重建森林，断边后子树成为新树', () => {
+    const notes = new Set(['a', 'b', 'c']);
+    const arrows = [
+      { id: 'g1', from: 'a', to: 'b' },
+      { id: 'g2', from: 'b', to: 'c' },
+    ];
+    assert.deepEqual(rebuildGhostTrees(arrows, notes), [
+      { root: 'a', arrows: ['g1', 'g2'] },
+    ]);
+    assert.deepEqual(rebuildGhostTrees([arrows[1]], notes), [
+      { root: 'b', arrows: ['g2'] },
+    ]);
   });
 });

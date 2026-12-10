@@ -2207,6 +2207,10 @@ let pendingSyntaxNoteId = null;
         return;
       }
       event.stopPropagation();
+      if (activePipeTool === 'prune') {
+        vscode.postMessage({ type: 'pruneGhostArrow', id: arrow.dataset.id });
+        return;
+      }
       arrow.classList.toggle('is-active');
     });
   }
@@ -4303,6 +4307,7 @@ let pendingSyntaxNoteId = null;
   let inkEraseSize = 16;
   let inkPanelOpen = false;
   let pipePanelOpen = false;
+  let activePipeTool = null;
   /** 橡皮的虚线圈光标 */
   let inkEraserCursorEl = null;
 
@@ -5005,6 +5010,20 @@ let pendingSyntaxNoteId = null;
     }
   }
 
+  function updatePruneCursor() {
+    const active = activePipeTool === 'prune';
+    viewportEl.classList.toggle('is-prune-mode', active);
+    if (!active) {
+      viewportEl.style.cursor = '';
+      return;
+    }
+    const button = document.querySelector('.pipe-tool[data-tool="prune"]');
+    const icon = button
+      ? getComputedStyle(button).getPropertyValue('--pipe-icon').trim()
+      : '';
+    viewportEl.style.cursor = icon ? `${icon} 12 12, crosshair` : 'crosshair';
+  }
+
   function wirePipeToolbar() {
     pipeEntryEl?.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -5028,9 +5047,11 @@ let pendingSyntaxNoteId = null;
         for (const other of Array.from(document.querySelectorAll('.pipe-tool'))) {
           other.classList.remove('is-active');
         }
+        activePipeTool = wasActive ? null : button.dataset.tool || null;
         if (!wasActive) {
           button.classList.add('is-active');
         }
+        updatePruneCursor();
       });
     }
   }
