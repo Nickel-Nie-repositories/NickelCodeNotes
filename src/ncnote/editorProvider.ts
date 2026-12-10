@@ -19,6 +19,7 @@ import {
   ROPE_STYLES,
   expandClipboardPayload,
   buildLegendSample,
+  DEFAULT_NOTE_WIDTH,
   normalizeCodeLink,
   normalizeInkStroke,
   parseBoard,
@@ -35,8 +36,10 @@ import { sampleBoard } from './sample';
 import { BoardDocument, type WorkingDocument } from './boardDocument';
 import { buildWebviewHtml } from './webview';
 import { analyzeLineWithSemantics } from './code/semantic';
-import { createLocationNotesMessage } from './locationNotes';
-import type { CodeLocation, LocationNoteOptions } from './locationNotes';
+import { buildLanguageFeatureActions, runLanguageFeature } from './code/languages';
+import type { FeatureSymbol } from './code/features';
+import { placeRelative } from './placement';
+import { readNotePlacement } from './placementSettings';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
 export const BOARD_VIEW_TYPE = 'nickelCodeNotes.board';
@@ -831,6 +834,19 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 重新分析便签指向的代码行
         if (message?.type === 'reanalyzeNote') {
           void reanalyzeNote(document, panel, message.id);
+          return;
+        }
+
+        // 执行便签右键里的语言功能
+        if (message?.type === 'runNoteFeature') {
+          const featureMessage = message as { featureId?: unknown; symbol?: unknown };
+          void runNoteFeature(
+            document,
+            panel,
+            message.id,
+            featureMessage.featureId,
+            featureMessage.symbol,
+          );
           return;
         }
 
@@ -2018,17 +2034,9 @@ async function resolveCodePath(
   return null;
 }
 
-/** 把功能返回的代码位置列表发给 webview，由便签位置决策层生成便签 */
-export function postLocationNotes(
-  panel: vscode.WebviewPanel,
-  locations: CodeLocation[],
-  options: LocationNoteOptions = {},
-): void {
-  void panel.webview.postMessage(createLocationNotesMessage(locations, options));
-}
-
-/** 重新分析便签代码链接指向的单行，把 refs 回传给 webview */
-export async function reanalyzeNote(  document: BoardDocument,
+/** 重新分析便签代码链接指向的单行，把 refs 和功能菜单回传给 webview */
+export async function reanalyzeNote(
+  document: BoardDocument,
   panel: vscode.WebviewPanel,
   id: unknown,
 ): Promise<void> {
@@ -2079,6 +2087,7 @@ export async function reanalyzeNote(  document: BoardDocument,
       lineIndex,
       textDocument.languageId,
     );
+    const actions = buildLanguageFeatureActions(textDocument.languageId, analysis.refs);
     void panel.webview.postMessage({
       type: 'noteAnalysis',
       id,
@@ -2088,9 +2097,117 @@ export async function reanalyzeNote(  document: BoardDocument,
       lineText,
       refs: analysis.refs,
       incomplete: analysis.incomplete,
+      actions,
     });
   } catch (error) {
     toast('分析失败：' + String(error));
+  }
+}
+
+/** 执行便签右键里的语言功能；未实现的 handler 直接静默返回 */
+export async function runNoteFeature(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  id: unknown,
+  featureId: unknown,
+  symbolRaw: unknown,
+): Promise<void> {
+  if (typeof id !== 'string' || typeof featureId !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const notes = Array.isArray((raw as { notes?: unknown }).notes)
+    ? ((raw as { notes: Array<Record<string, unknown>> }).notes)
+    : [];
+  const note = notes.find((item) => item && typeof item === 'object' && item.id === id);
+  if (!note) {
+    return;
+  }
+  const link = normalizeCodeLink((note as { codeLink?: unknown }).codeLink);
+  if (!link) {
+    return;
+  }
+
+  const textDocument = await resolveCodePath(document, link.path);
+  if (!textDocument) {
+    return;
+  }
+
+  const symbol =
+    symbolRaw && typeof symbolRaw === 'object'
+      ? (symbolRaw as FeatureSymbol)
+      : undefined;
+
+  const locations = await runLanguageFeature(textDocument.languageId, featureId, symbol, {
+    documentUri: textDocument.uri.toString(),
+    location: {
+      path: link.path,
+      line: link.line,
+      column: link.column,
+      language: textDocument.languageId,
+    },
+    text: textDocument.getText(),
+  });
+
+  if (locations.length > 0) {
+    const location = locations[0];
+    const lineIndex = Math.max(0, Math.min(textDocument.lineCount - 1, location.line - 1));
+    const lineText = textDocument.lineAt(lineIndex).text;
+    const settings = readNotePlacement();
+    const sourceX = Number(note.x) || 0;
+    const sourceY = Number(note.y) || 0;
+    const sourceW = Number(note.w) || DEFAULT_NOTE_WIDTH;
+    const position = placeRelative(
+      { x: sourceX, y: sourceY, w: sourceW, h: 160 },
+      { w: DEFAULT_NOTE_WIDTH, h: 160 },
+      settings.processDirection,
+      settings.spacing,
+    );
+    const newId =
+      globalThis.crypto?.randomUUID?.() ??
+      `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const record = raw as Record<string, unknown>;
+    if (!Array.isArray(record.notes)) {
+      record.notes = [];
+    }
+    const notes = record.notes as Array<Record<string, unknown>>;
+    notes.push({
+      id: newId,
+      x: round1(position.x),
+      y: round1(position.y),
+      w: DEFAULT_NOTE_WIDTH,
+      color: typeof note.color === 'string' ? note.color : 'yellow',
+      tint: '',
+      text: lineText,
+      title: '',
+      caption: '',
+      tags: [],
+      codeLink: {
+        path: location.path || link.path,
+        line: location.line,
+        column: location.column,
+        language: location.language || textDocument.languageId,
+        symbol: '',
+        symbols: [],
+      },
+    });
+
+    await replaceRaw(document, record);
+    void panel.webview.postMessage({ type: 'toast', text: '已生成下一步骤便签' });
+    // 新便签生成后自动分析一次，生成它的功能菜单
+    await reanalyzeNote(document, panel, newId);
+    return;
   }
 }
 

@@ -1,47 +1,50 @@
 import type { LanguageFeature } from '../features';
+import type { SymbolKind } from '../kinds';
 
-/** TypeScript 的功能表（框架示例；具体功能后续实现） */
+const REFERENCE_KINDS: SymbolKind[] = [
+  'function',
+  'method',
+  'constructor',
+];
+
+const TRACE_KINDS: SymbolKind[] = [
+  'variable',
+  'constant',
+  'field',
+  'property',
+  'parameter',
+];
+
+/** TypeScript 暴露给外部的功能表（语句级功能暂不实现） */
 export const TS_FEATURES: LanguageFeature[] = [
   {
-    id: 'ts.function.references',
-    label: '查找引用',
-    menuLabel: '查找${kind} ${name} 引用',
-    appliesTo: ['function', 'method', 'constructor'],
+    id: 'ts.references.expand',
+    label: '展开引用',
+    menuLabel: '展开${kind} ${name} 引用',
+    appliesTo: REFERENCE_KINDS,
   },
   {
-    id: 'ts.function.definition',
-    label: '查找定义',
-    menuLabel: '查找${kind} ${name} 定义',
+    id: 'ts.references.internal',
+    label: '展开内部引用',
+    menuLabel: '展开${kind} ${name} 内部引用',
     appliesTo: ['function', 'method', 'constructor'],
   },
   {
     id: 'ts.variable.tracePrevious',
     label: '追溯变量',
     menuLabel: '追溯${kind} ${name}',
-    appliesTo: ['variable', 'constant', 'property', 'field', 'parameter'],
+    appliesTo: TRACE_KINDS,
   },
   {
     id: 'ts.variable.traceNext',
     label: '跟踪变量',
     menuLabel: '跟踪${kind} ${name}',
-    appliesTo: ['variable', 'constant', 'property', 'field', 'parameter'],
+    appliesTo: TRACE_KINDS,
   },
   {
-    id: 'ts.variable.references',
-    label: '查找变量引用',
-    menuLabel: '查找${kind} ${name} 引用',
-    appliesTo: ['variable', 'constant', 'property', 'field', 'parameter'],
-  },
-  {
-    id: 'ts.type.references',
-    label: '查找类型引用',
-    menuLabel: '查找${kind} ${name} 引用',
-    appliesTo: ['class', 'interface', 'typeAlias', 'enum', 'typeParameter'],
-  },
-  {
-    id: 'ts.type.members',
-    label: '查找成员',
-    menuLabel: '查找${kind} ${name} 成员',
-    appliesTo: ['class', 'interface', 'enum'],
+    id: 'ts.statement.expandNext',
+    label: '展开下一步骤',
+    menuLabel: '展开下一步骤',
+    appliesTo: [],
   },
 ];

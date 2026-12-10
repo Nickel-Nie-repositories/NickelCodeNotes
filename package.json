@@ -1528,6 +1528,51 @@
           "scope": "application",
           "description": "幽灵箭头的线宽（不进外观面板，只在灯泡打开时显示）。"
         },
+        "nickelCodeNotes.notes.processDirection": {
+          "type": "string",
+          "enum": [
+            "leftToRight",
+            "rightToLeft",
+            "topToBottom",
+            "bottomToTop"
+          ],
+          "enumDescriptions": [
+            "新便签放在锚点便签右侧",
+            "新便签放在锚点便签左侧",
+            "新便签放在锚点便签下方",
+            "新便签放在锚点便签上方"
+          ],
+          "default": "leftToRight",
+          "scope": "application",
+          "description": "过程方向：生成下一步骤便签时往哪边放。"
+        },
+        "nickelCodeNotes.notes.inheritanceDirection": {
+          "type": "string",
+          "enum": [
+            "leftToRight",
+            "rightToLeft",
+            "topToBottom",
+            "bottomToTop"
+          ],
+          "enumDescriptions": [
+            "继承关系向右",
+            "继承关系向左",
+            "继承关系向下",
+            "继承关系向上"
+          ],
+          "default": "topToBottom",
+          "scope": "application",
+          "description": "继承方向：后续继承关系便签的放置方向。"
+        },
+        "nickelCodeNotes.notes.spacing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 400,
+          "multipleOf": 1,
+          "default": 40,
+          "scope": "application",
+          "description": "自动生成便签时与锚点便签的边缘间距。"
+        },
         "nickelCodeNotes.arrow.head": {
           "type": "string",
           "default": "triangleFill",

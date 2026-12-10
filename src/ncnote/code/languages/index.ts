@@ -1,5 +1,5 @@
 import type { LanguageAdapter } from '../types';
-import { buildFeatureActions } from '../features';
+import { buildFeatureActions, buildStatementFeatureActions } from '../features';
 import type { CodeLocation, FeatureAction, FeatureHandlerContext, FeatureSymbol } from '../features';
 import { cAdapter } from './c';
 import { cppAdapter } from './cpp';
@@ -32,7 +32,10 @@ export function buildLanguageFeatureActions(
   if (!adapter) {
     return [];
   }
-  return buildFeatureActions(adapter.features, symbols).map((action) => ({
+  return [
+    ...buildFeatureActions(adapter.features, symbols),
+    ...buildStatementFeatureActions(adapter.features),
+  ].map((action) => ({
     ...action,
     languageId,
   }));
@@ -45,7 +48,7 @@ export function buildLanguageFeatureActions(
 export async function runLanguageFeature(
   languageId: string,
   featureId: string,
-  symbol: FeatureSymbol,
+  symbol: FeatureSymbol | undefined,
   context: Omit<FeatureHandlerContext, 'languageId' | 'featureId' | 'symbol'> = {},
 ): Promise<CodeLocation[]> {
   const adapter = getLanguageAdapter(languageId);
@@ -53,5 +56,5 @@ export async function runLanguageFeature(
   if (!handler) {
     return [];
   }
-  return handler({ ...context, languageId, featureId, symbol });
+  return handler({ ...context, languageId, featureId, ...(symbol ? { symbol } : {}) });
 }

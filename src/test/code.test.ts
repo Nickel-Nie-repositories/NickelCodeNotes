@@ -5,7 +5,7 @@ import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/co
 import { C_FEATURES } from '../ncnote/code/languages/c.features';
 import { CPP_FEATURES } from '../ncnote/code/languages/cpp.features';
 import { buildLanguageFeatureActions, runLanguageFeature } from '../ncnote/code/languages';
-import { createLocationNotesMessage } from '../ncnote/locationNotes';
+import { placeRelative } from '../ncnote/placement';
 import { analyzeCDeclaration, isCDeclarationStart } from '../ncnote/code/languages/c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from '../ncnote/code/languages/c.preprocessor';
 import { classifyLocally } from '../ncnote/code/local';
@@ -204,41 +204,60 @@ suite('code 分析框架', () => {
       { name: 'b', kind: 'variable', refType: 'argument' },
     ]);
     const labels = actions.map((action) => action.label);
-    assert.ok(labels.includes('查找函数 f 引用'), JSON.stringify(labels));
-    assert.ok(labels.includes('查找函数 f 被引用'), JSON.stringify(labels));
+    assert.ok(labels.includes('展开函数 f 引用'), JSON.stringify(labels));
+    assert.ok(labels.includes('展开函数 f 内部引用'), JSON.stringify(labels));
     assert.ok(labels.includes('追溯变量 a') && labels.includes('跟踪变量 a'), JSON.stringify(labels));
     assert.ok(labels.includes('追溯变量 b') && labels.includes('跟踪变量 b'), JSON.stringify(labels));
+    assert.ok(labels.includes('展开下一步骤'), JSON.stringify(labels));
+    assert.equal(labels.includes('展开变量 a 引用'), false, JSON.stringify(labels));
+    assert.equal(C_FEATURES.length, 5);
+    assert.equal(
+      actions.find((action) => action.featureId === 'c.references.expand')?.featureLabel,
+      '展开引用',
+    );
   });
 
   test('功能表：unknown kind 按 refType 兜底', () => {
     const actions = buildFeatureActions(C_FEATURES, [
       { name: 'f', kind: 'unknown', refType: 'call' },
     ]);
-    assert.ok(actions.some((action) => action.label === '查找函数 f 引用'), JSON.stringify(actions));
+    assert.ok(actions.some((action) => action.label === '展开函数 f 引用'), JSON.stringify(actions));
   });
 
-  test('功能表：C++ 类/方法有对应功能', () => {
-    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'class').some((feature) => feature.id === 'cpp.type.members'));
-    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.function.incoming'));
+  test('功能表：C++ 方法有对应功能', () => {
+    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.references.expand'));
+    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.references.internal'));
     assert.ok(featuresForSymbolKind(C_FEATURES, 'variable').some((feature) => feature.id === 'c.variable.tracePrevious'));
+  });
+
+  test('展开下一步骤：C 语言从分号后找下一句', async () => {
+    const text = 'int x = 1;\nint y = 2;\n';
+    const result = await runLanguageFeature('c', 'c.statement.expandNext', undefined, {
+      location: { path: 'a.c', line: 1, column: 1, language: 'c' },
+      text,
+    });
+    assert.deepEqual(result, [
+      { path: 'a.c', line: 2, column: 1, language: 'c' },
+    ]);
+  });
+
+  test('过程方向默认从左到右：新便签放在锚点右侧', () => {
+    assert.deepEqual(
+      placeRelative(
+        { x: 100, y: 50, w: 220, h: 160 },
+        { w: 220, h: 160 },
+        'leftToRight',
+        40,
+      ),
+      { x: 360, y: 50 },
+    );
   });
 
   test('功能返回值：没有 handler 时返回空 CodeLocation[]', async () => {
     assert.deepEqual(
-      await runLanguageFeature('c', 'c.function.references', { name: 'f', kind: 'function' }),
+      await runLanguageFeature('c', 'c.references.expand', { name: 'f', kind: 'function' }),
       [],
     );
-  });
-
-  test('代码位置 → 便签 JSON 通信结构', () => {
-    const message = createLocationNotesMessage([
-      { path: 'src/a.c', line: 3, column: 5, language: 'c', symbol: 'f' },
-    ]);
-    assert.equal(message.type, 'createLocationNotes');
-    assert.equal(message.notes.length, 1);
-    assert.equal(message.notes[0]?.codeLink.path, 'src/a.c');
-    assert.equal(message.notes[0]?.codeLink.line, 3);
-    assert.equal(message.notes[0]?.text, 'f');
   });
 
   test('外层作用域：类/方法/block', () => {

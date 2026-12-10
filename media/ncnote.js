@@ -275,9 +275,9 @@ const syntaxDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementBy
 
 /** 便签的“单行分析结果”缓存：noteId → { refs, lineText, ... } */
 const noteAnalyses = new Map();
+/** 分析完成时生成的功能菜单：noteId → FeatureAction[] */
+const noteFeatureActions = new Map();
 let pendingSyntaxNoteId = null;
-/** 代码位置便签草稿：等“便签位置决策”层接管 */
-let locationNoteDrafts = [];
   /** @type {{kind:'note', el:HTMLElement} | {kind:'title'} | null} */
   let dialogTarget = null;
   /** 右键菜单是否打开 */
@@ -6270,6 +6270,51 @@ let locationNoteDrafts = [];
     vscode.postMessage({ type: 'deleteItems', ids: list });
   }
 
+  /** 分析完成后的菜单：按功能分组，组内列出符号；语句级功能直接一行 */
+  function noteFeatureMenuItems(id) {
+    const actions = noteFeatureActions.get(id) ?? [];
+    const statement = [];
+    const groups = new Map();
+    for (const action of actions) {
+      if (!action || typeof action.featureId !== 'string') {
+        continue;
+      }
+      if (!action.symbol) {
+        statement.push({
+          label: String(action.label ?? action.featureLabel ?? ''),
+          run: () =>
+            vscode.postMessage({
+              type: 'runNoteFeature',
+              id,
+              featureId: action.featureId,
+            }),
+        });
+        continue;
+      }
+      const key = String(action.featureLabel || action.featureId);
+      const group = groups.get(key);
+      const item = {
+        label: String(action.symbolLabel || action.symbol.name || '符号'),
+        run: () =>
+          vscode.postMessage({
+            type: 'runNoteFeature',
+            id,
+            featureId: action.featureId,
+            symbol: action.symbol,
+          }),
+      };
+      if (group) {
+        group.children.push(item);
+      } else {
+        groups.set(key, {
+          label: key,
+          children: [item],
+        });
+      }
+    }
+    return [...statement, ...groups.values()];
+  }
+
   viewportEl.addEventListener('contextmenu', (event) => {
     if (legendStamp) {
       event.preventDefault();
@@ -6409,6 +6454,7 @@ let locationNoteDrafts = [];
           label: '重新分析',
           run: () => vscode.postMessage({ type: 'reanalyzeNote', id }),
         });
+        items.push(...noteFeatureMenuItems(id));
       }
       items.push(legendMenuItem(), { label: '删除', run: () => removeItems([id]) });
       if (selectedIds.size > 1) {
@@ -7409,20 +7455,32 @@ let locationNoteDrafts = [];
       return;
     }
 
-    if (payload.type === 'createLocationNotes') {
-      locationNoteDrafts = Array.isArray(payload.notes) ? payload.notes : [];
-      // 位置决策留给后续层：现在只接收并保存便签 JSON 草稿
-      return;
-    }
-
     if (payload.type === 'noteAnalysis' && typeof payload.id === 'string') {
       noteAnalyses.set(payload.id, payload);
+      noteFeatureActions.set(
+        payload.id,
+        Array.isArray(payload.actions) ? payload.actions : [],
+      );
       if (pendingSyntaxNoteId === payload.id) {
         openSyntaxDialog(payload.id);
       } else {
         const count = Array.isArray(payload.refs) ? payload.refs.length : 0;
         showToast(`已重新分析：${count} 个符号`);
       }
+      return;
+    }
+
+    if (
+      payload.type === 'featureResult' &&
+      Array.isArray(payload.locations) &&
+      payload.locations.length > 0
+    ) {
+      const first = payload.locations[0];
+      const suffix =
+        payload.locations.length > 1 ? `（共 ${payload.locations.length} 处）` : '';
+      showToast(
+        `下一步骤：${String(first.path ?? '')}:${first.line ?? '?'}:${first.column ?? '?'}${suffix}`,
+      );
       return;
     }
 

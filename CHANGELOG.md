@@ -189,10 +189,15 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 功能框架与便签调试 UI：功能统一返回 `CodeLocation[]`；`LanguageAdapter` 增加可选 `featureHandlers`，`runLanguageFeature` 按 languageId + featureId 分发；新增 `locationNotes.ts`：`CodeLocation` → 便签 JSON（`createLocationNotes` 消息），位置 x/y 留空由后续放置层决定；webview 暂存草稿；便签右键菜单增加「重新分析」：扩展读取 codeLink 对应文件行，调单行分析，把 refs 回传 webview；代码链接便签增加「语法结果」按钮：先读缓存，没有就请求一次分析，弹窗打印 lineText/refs/incomplete（调试用，后续删除）。
 - 新增烟斗工具条（手绘按钮左侧）：烟斗入口 + 一排工具按钮——灯泡（开关，暂只切换 is-on 颜色）、剪枝/剪断/塌缩/固化（暂只做选中态，不绑定功能）。图标暂用 `media/icons/ink/pipe|bulb|prune|cut|collapse|solidify.svg`，后续可替换。
 - 新增「幽灵箭头」：
-Board 增加 `ghostArrows`（id / from / to / shape），解析时强制两端都是存在的不同便签，用户不能自行创建；
-渲染为半透明宽线，端点取便签边缘中点，支持 straight / polyline；
-颜色与宽度走设置 `nickelCodeNotes.ghostArrow.color` / `.width`（hidden，不进外观面板）；
-整个幽灵箭头层默认隐藏，只有烟斗工具条里的灯泡打开时才显示并接收鼠标事件；示例画板附带一条示例箭头。
+  - Board 增加 `ghostArrows`（id / from / to / shape），解析时强制两端都是存在的不同便签，用户不能自行创建；
+  - 渲染为半透明宽线，端点取便签边缘中点，支持 straight / polyline；
+  - 颜色与宽度走设置 `nickelCodeNotes.ghostArrow.color` / `.width`（hidden，不进外观面板）；
+  - 整个幽灵箭头层默认隐藏，只有烟斗工具条里的灯泡打开时才显示并接收鼠标事件；示例画板附带一条示例箭头。
+- 功能表收敛与「展开下一步骤」：
+  - C/C++/TS 功能表只保留 展开引用、展开内部引用、追溯变量、跟踪变量、展开下一步骤；前两个菜单文案用「展开」；
+  - `appliesTo` 为空表示语句级功能；分析完成时 provider 把逐符号动作和语句级动作一起回传 webview，便签右键菜单按功能分组，组内列符号，并附加「展开下一步骤」；
+  - 新增 `placement.ts` 与设置 `notes.processDirection` / `notes.inheritanceDirection` / `notes.spacing`；「展开下一步骤」结果由 provider 按过程方向算位置（默认右侧 + 间距），读取下一行代码文本生成带 codeLink 的便签，并自动重新分析；
+  - 删除旧的 `locationNotes.ts` 便签 JSON 桥接（改由 `runNoteFeature` 直接完成放置与生成）。
 - 新增编辑器右键「复制位置（路径:行号）」命令：工作区内输出相对项目根的路径（多根带文件夹名），工作区外输出绝对路径，untitled 文件会提示先保存；设置 `nickelCodeNotes.codeLink.includeColumn` 可切换是否附带列号。
 - 多选整体拖动：以前拖便签只动便签、拖笔迹只动笔迹。现在拖动任意选中对象（便签抓手/图钉/笔迹）都会把**整组选中**一起移动——便签/图钉按原有 `moveItems` 提交，笔迹在同一帧按相同位移提交 `moveInk`；从笔迹起手时也会把选中的便签/图钉并进这一组。绑定的荧光笔如果它的便签也在这次拖动里，就跳过 `moveInk`（相对坐标天然跟随），只有单独拖它时才解绑。
 - 选中效果扩展到绳子与裸图钉（`ring` / `brackets` / `pulse`；虚线框仍只给便签），三组各自新增「厚度」「外圈距离」两项。变量 `--{note,rope,pin}-sel-width` / `-sel-offset` 下发；便签的环 `inset` 走外圈距离、`box-shadow`/`border`/括号线宽走厚度；绳子与图钉的光晕用 `drop-shadow` 的模糊半径表达（外圈距离并入外发光），括号分别画在 SVG 外框的 background 与图钉的 `::before` 上，呼吸动画用 `filter` 关键帧并在 `prefers-reduced-motion` 下关闭。

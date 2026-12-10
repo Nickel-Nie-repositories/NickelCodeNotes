@@ -28,7 +28,12 @@ export interface FeatureSymbol {
 export interface FeatureAction {
   featureId: string;
   label: string;
-  symbol: FeatureSymbol;
+  /** 功能分组名，如「展开引用」；webview 按它而不是按符号分组 */
+  featureLabel?: string;
+  /** 语句级功能（appliesTo 为空）没有符号 */
+  symbol?: FeatureSymbol;
+  /** 菜单里这个符号的显示名，如「函数 f」 */
+  symbolLabel?: string;
   languageId?: string;
 }
 
@@ -48,7 +53,11 @@ export interface CodeLocation {
 export interface FeatureHandlerContext {
   languageId: string;
   featureId: string;
-  symbol: FeatureSymbol;
+  symbol?: FeatureSymbol;
+  /** 语句级功能的当前位置（1-based） */
+  location?: CodeLocation;
+  /** 当前文档全文，供语言实现做轻量扫描 */
+  text?: string;
   /** 可选的来源文档，供语言实现使用 */
   documentUri?: string;
 }
@@ -114,13 +123,23 @@ export function featuresForSymbolKind(
   features: LanguageFeature[],
   kind: SymbolKind,
 ): LanguageFeature[] {
-  return features.filter((feature) => feature.appliesTo.includes(kind));
+  return features.filter(
+    (feature) => feature.appliesTo.length > 0 && feature.appliesTo.includes(kind),
+  );
+}
+
+/** 语句级功能：appliesTo 为空，不挂在任何符号上 */
+export function statementFeatures(features: LanguageFeature[]): LanguageFeature[] {
+  return features.filter((feature) => feature.appliesTo.length === 0);
 }
 
 export function formatFeatureLabel(
   feature: LanguageFeature,
-  symbol: FeatureSymbol,
+  symbol?: FeatureSymbol,
 ): string {
+  if (!symbol) {
+    return feature.menuLabel;
+  }
   const kind = effectiveSymbolKind(symbol);
   return feature.menuLabel
     .replace(/\$\{kind\}/g, symbolKindLabel(kind))
@@ -144,19 +163,35 @@ export function buildFeatureActions(
       actions.push({
         featureId: feature.id,
         label: formatFeatureLabel(feature, symbol),
+        featureLabel: feature.label,
         symbol,
+        symbolLabel: `${symbolKindLabel(kind)} ${symbol.name}`,
       });
     }
   }
   return actions;
 }
 
-/** 按符号分组，方便 webview 构造子菜单 */
+/** 语句级动作：不依赖符号，调用时只带当前位置 */
+export function buildStatementFeatureActions(
+  features: LanguageFeature[],
+): FeatureAction[] {
+  return statementFeatures(features).map((feature) => ({
+    featureId: feature.id,
+    label: formatFeatureLabel(feature),
+    featureLabel: feature.label,
+  }));
+}
+
+/** 按符号分组，方便 webview 构造子菜单；语句级动作不分组 */
 export function groupFeatureActions(
   actions: FeatureAction[],
 ): Map<string, FeatureAction[]> {
   const grouped = new Map<string, FeatureAction[]>();
   for (const action of actions) {
+    if (!action.symbol) {
+      continue;
+    }
     const key = `${action.symbol.name}:${action.symbol.start ?? -1}:${action.symbol.end ?? -1}`;
     const list = grouped.get(key);
     if (list) {
