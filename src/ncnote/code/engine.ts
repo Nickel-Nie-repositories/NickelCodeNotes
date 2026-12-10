@@ -2,6 +2,7 @@ import type {
   AnalyzedLineRef,
   AnalyzeOptions,
   LanguageAdapter,
+  LanguageLineContext,
   LineAnalysis,
   UnitBoundary,
 } from './types';
@@ -9,34 +10,43 @@ import { getLanguageAdapter } from './languages';
 import { findUnitBoundary } from './unit';
 import { normalizeRefs } from './utils';
 
+const EMPTY_CONTEXT = (text: string): LanguageLineContext => ({
+  line: 0,
+  documentText: text,
+  resolveInfo: async () => undefined,
+});
+
 /**
- * 单行代码分析入口（完整版）。
+ * 单行代码分析入口（唯一入口，异步）。
  *
  * 引擎只做三件事：按语言分发、调用语言自己的 analyzeLine、收敛结果。
- * 分词/过滤注释/判断不完整/分类规则全部由语言模块决定。
+ * 分词/过滤注释/判断不完整/分类/语义解析全部由语言模块决定。
  */
-export function analyzeLineWithMeta(
+export async function analyzeLineWithMeta(
   text: string,
   languageId: string,
-  options: AnalyzeOptions = {},
-): LineAnalysis {
+  context: LanguageLineContext = EMPTY_CONTEXT(text),
+): Promise<LineAnalysis> {
   const adapter = getLanguageAdapter(languageId);
   if (!adapter) {
     return { refs: [], incomplete: false };
   }
 
-  const result = adapter.analyzeLine(text, options);
+  const result = await adapter.analyzeLine(text, context);
   return { refs: normalizeRefs(result.refs), incomplete: result.incomplete };
 }
 
 /** 兼容旧调用：只要 refs */
-export function analyzeLine(
+export async function analyzeLine(
   text: string,
   languageId: string,
-  options: AnalyzeOptions = {},
-): AnalyzedLineRef[] {
-  return analyzeLineWithMeta(text, languageId, options).refs;
+  context: LanguageLineContext = EMPTY_CONTEXT(text),
+): Promise<AnalyzedLineRef[]> {
+  return (await analyzeLineWithMeta(text, languageId, context)).refs;
 }
+
+/** 保留参数类型导出；当前 adapter 入口已不需要 options */
+export type { AnalyzeOptions };
 
 /**
  * 「找闭合」：语言覆盖优先，否则用通用括号算法。

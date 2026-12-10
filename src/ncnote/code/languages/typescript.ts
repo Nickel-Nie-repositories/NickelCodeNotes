@@ -1,4 +1,10 @@
-import type { AnalyzedLineRef, AnalyzeOptions, LanguageAdapter, LineAnalysis, Token } from '../types';
+import type {
+  AnalyzedLineRef,
+  LanguageAdapter,
+  LanguageLineContext,
+  LineAnalysis,
+  Token,
+} from '../types';
 import { CSTYLE_LEX, tokenizeLine } from '../tokenize';
 import { lineIsIncomplete } from '../utils';
 
@@ -6,7 +12,7 @@ import { lineIsIncomplete } from '../utils';
  * TypeScript 的语言入口。
  *
  * 硬编码的声明/预处理规则已删除；当前只做词法和不完整判断，
- * refs 由 L2/L3 规则逐步填回（暂空）。
+ * refs 由后续规则/解析逐步填回。
  */
 
 const KEYWORDS = [
@@ -22,10 +28,10 @@ const KEYWORDS = [
 
 const SOFT_KEYWORDS = ['as', 'from', 'of', 'get', 'set', 'is', 'keyof', 'infer', 'asserts'];
 
-export function analyzeTypeScriptLine(
+export async function analyzeTypeScriptLine(
   line: string,
-  _options: AnalyzeOptions = {},
-): LineAnalysis {
+  _context: LanguageLineContext,
+): Promise<LineAnalysis> {
   const tokens: Token[] = tokenizeLine(line, {
     ...CSTYLE_LEX,
     keywords: KEYWORDS,
@@ -39,5 +45,5 @@ export function analyzeTypeScriptLine(
 
 export const typescriptAdapter: LanguageAdapter = {
   languageIds: ['typescript'],
-  analyzeLine: (line, options) => analyzeTypeScriptLine(line, options),
+  analyzeLine: (line, context) => analyzeTypeScriptLine(line, context),
 };

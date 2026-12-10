@@ -240,17 +240,22 @@ function classifyScope(
     return 'block';
   }
 
-  const container = text.match(CONTAINER_HEADER_RE);
-  if (container) {
-    return container[1] as ScopeKind;
-  }
-
   if (CONTROL_RE.test(text)) {
     return 'block';
   }
 
-  // 函数/方法：头部有参数括号
-  if (text.includes('(') && text.includes(')')) {
+  // 函数/方法必须放在容器判断之前：
+  // struct Point make_point(int x, int y) { ... } 的头部以 struct 开头，
+  // 但它定义的是函数，不是 struct 作用域。
+  const parenIndex = text.indexOf('(');
+  const beforeParen = parenIndex >= 0 ? text.slice(0, parenIndex).trim() : '';
+  const looksLikeFunction =
+    parenIndex >= 0 &&
+    text.includes(')') &&
+    /[A-Za-z_$][\w$]*$/.test(beforeParen) &&
+    !/(?:__attribute__|__declspec|alignas)\s*$/.test(beforeParen);
+
+  if (looksLikeFunction) {
     const top = stack[stack.length - 1];
     if (top && CONTAINER_KINDS.has(top.kind)) {
       return 'method';
@@ -258,17 +263,16 @@ function classifyScope(
     return 'function';
   }
 
+  const container = text.match(CONTAINER_HEADER_RE);
+  if (container) {
+    return container[1] as ScopeKind;
+  }
+
   return 'block';
 }
 
 function extractName(headerText: string, kind: ScopeKind): string | undefined {
   const text = headerText.trim();
-  const container = text.match(
-    /^(?:(?:typedef|template|export|default|abstract|final|sealed|public|private|protected|static|inner|partial|readonly|data)\s+)*(?:class|struct|interface|enum|union|namespace|module|trait|object)\s+([A-Za-z_$][\w$]*)/,
-  );
-  if (container) {
-    return container[1];
-  }
 
   if (kind === 'function' || kind === 'method') {
     const fn = text.match(
@@ -277,6 +281,13 @@ function extractName(headerText: string, kind: ScopeKind): string | undefined {
     if (fn) {
       return fn[1];
     }
+  }
+
+  const container = text.match(
+    /^(?:(?:typedef|template|export|default|abstract|final|sealed|public|private|protected|static|inner|partial|readonly|data)\s+)*(?:class|struct|interface|enum|union|namespace|module|trait|object)\s+([A-Za-z_$][\w$]*)/,
+  );
+  if (container) {
+    return container[1];
   }
 
   return undefined;

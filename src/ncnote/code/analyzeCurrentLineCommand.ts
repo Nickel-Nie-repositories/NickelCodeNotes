@@ -33,7 +33,7 @@ export async function analyzeCurrentLine(): Promise<void> {
 
   channel.appendLine(`[${stamp}] ${path}:${lineIndex + 1}  (${languageId})`);
   channel.appendLine(`  line: ${lineText}`);
-  channel.appendLine('  tokens/refs（语义补全后）：');
+  channel.appendLine('  tokens/refs（分析结果）：');
 
   const supported = supportedLanguages().includes(languageId);
   const analysis = supported

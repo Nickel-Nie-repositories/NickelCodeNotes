@@ -1,6 +1,7 @@
 import { CONFIDENCE } from '../confidence';
 import type { SymbolKind } from '../kinds';
 import type { GroupNode, Node, TokenNode } from '../nodes';
+import { nodeRef } from '../refs';
 import type { RefSink } from '../refs';
 import { splitTopLevel } from '../split';
 
@@ -39,6 +40,10 @@ interface DeclarationContext {
   typedef?: boolean;
   /** 类型说明符里出现了 const（作用于对象本身，除非后面还有指针） */
   baseConst?: boolean;
+  /** 本地索引：名字 → 类型 kind（typedef/struct/enum/…） */
+  typeKind?: (name: string) => SymbolKind | undefined;
+  /** 初始化器表达式分析（由 C 编排注入） */
+  analyzeExpression?: (nodes: Node[], sink: RefSink) => void;
 }
 
 interface DeclaratorResult {
@@ -63,6 +68,22 @@ function isIdentifier(node: Node | undefined): node is TokenNode {
 
 function isGroup(node: Node | undefined, open?: string): node is GroupNode {
   return Boolean(node && node.kind === 'group' && (!open || node.open.value === open));
+}
+
+function emitTypeRef(
+  node: TokenNode,
+  sink: RefSink,
+  context: DeclarationContext,
+  kind?: SymbolKind,
+): void {
+  const resolved = kind ?? context.typeKind?.(node.token.value) ?? 'unknown';
+  sink.emit(
+    nodeRef(node, {
+      kind: resolved,
+      refType: 'type',
+      confidence: CONFIDENCE.structure,
+    }),
+  );
 }
 
 function findTopLevelValue(nodes: Node[], value: string): number {
@@ -150,7 +171,7 @@ function parseDeclarationStatement(
         continue;
       }
       if (TAG_KEYWORDS.has(value)) {
-        index = parseTagSpecifier(nodes, index, sink);
+        index = parseTagSpecifier(nodes, index, sink, context);
         sawType = true;
         continue;
       }
@@ -160,7 +181,7 @@ function parseDeclarationStatement(
     if (isIdentifier(node)) {
       if (!sawType) {
         // 第一个标识符作为 typedef 类型名（T x）
-        sink.emitTypeRef(node, CONFIDENCE.structure);
+        emitTypeRef(node, sink, context);
         sawType = true;
         index += 1;
         continue;
@@ -198,8 +219,9 @@ function parseDeclaratorSegment(
 ): void {
   let declaration = nodes;
 
-  // 初始化器：只取 = 前面的声明符
+  // 初始化器：声明符取 = 前面，初始化器交给表达式分析
   const equals = findTopLevelValue(declaration, '=');
+  const initializer = equals >= 0 ? declaration.slice(equals + 1) : [];
   if (equals >= 0) {
     declaration = declaration.slice(0, equals);
   }
@@ -213,11 +235,10 @@ function parseDeclaratorSegment(
     return;
   }
 
-  const parsed = parseDeclarator(declaration, sink);
+  const parsed = parseDeclarator(declaration, sink, context);
   if (!parsed?.name) {
     return;
   }
-
   let kind: SymbolKind;
   if (context.typedef) {
     kind = 'typeAlias';
@@ -234,11 +255,16 @@ function parseDeclaratorSegment(
   }
 
   sink.emitDeclaration(parsed.name, kind, CONFIDENCE.structure);
+
+  if (initializer.length > 0) {
+    context.analyzeExpression?.(initializer, sink);
+  }
 }
 
 function parseDeclarator(
   nodes: Node[],
   sink: RefSink,
+  context: DeclarationContext,
 ): DeclaratorResult | undefined {
   let index = 0;
   let pointer = false;
@@ -271,7 +297,7 @@ function parseDeclarator(
     name = current;
     index += 1;
   } else if (isGroup(current, '(')) {
-    const inner = parseDeclarator(current.children, sink);
+    const inner = parseDeclarator(current.children, sink, context);
     if (inner) {
       name = inner.name;
       isFunction = inner.isFunction;
@@ -291,7 +317,7 @@ function parseDeclarator(
     }
     if (isGroup(node, '(')) {
       isFunction = true;
-      parseParameters(node, sink);
+      parseParameters(node, sink, context);
       index += 1;
       continue;
     }
@@ -307,7 +333,7 @@ function parseDeclarator(
   };
 }
 
-function parseParameters(group: GroupNode, sink: RefSink): void {
+function parseParameters(group: GroupNode, sink: RefSink, context: DeclarationContext): void {
   const parameters = splitTopLevel(group.children, ',');
   for (const parameter of parameters) {
     if (parameter.length === 0) {
@@ -323,11 +349,21 @@ function parseParameters(group: GroupNode, sink: RefSink): void {
     if (parameter.some((node) => isToken(node, '...'))) {
       continue;
     }
-    parseDeclarationStatement(parameter, sink, { parameter: true });
+    parseDeclarationStatement(parameter, sink, {
+      ...context,
+      field: false,
+      parameter: true,
+      typedef: false,
+    });
   }
 }
 
-function parseTagSpecifier(nodes: Node[], start: number, sink: RefSink): number {
+function parseTagSpecifier(
+  nodes: Node[],
+  start: number,
+  sink: RefSink,
+  context: DeclarationContext,
+): number {
   const tagKeyword = nodes[start];
   if (!tagKeyword || tagKeyword.kind !== 'token') {
     return start + 1;
@@ -344,7 +380,7 @@ function parseTagSpecifier(nodes: Node[], start: number, sink: RefSink): number 
 
   const body = nodes[index];
   if (isGroup(body, '{')) {
-    parseTagBody(tagKind, body, sink);
+    parseTagBody(tagKind, body, sink, context);
     index += 1;
     if (tag) {
       sink.emitDeclaration(tag, tagKind, CONFIDENCE.structure);
@@ -353,12 +389,17 @@ function parseTagSpecifier(nodes: Node[], start: number, sink: RefSink): number 
   }
 
   if (tag) {
-    sink.emitTypeRef(tag, CONFIDENCE.structure);
+    emitTypeRef(tag, sink, context, tagKind);
   }
   return index;
 }
 
-function parseTagBody(tagKind: 'struct' | 'union' | 'enum', body: GroupNode, sink: RefSink): void {
+function parseTagBody(
+  tagKind: 'struct' | 'union' | 'enum',
+  body: GroupNode,
+  sink: RefSink,
+  context: DeclarationContext,
+): void {
   if (tagKind === 'enum') {
     const members = splitTopLevel(body.children, ',');
     for (const member of members) {
@@ -373,7 +414,12 @@ function parseTagBody(tagKind: 'struct' | 'union' | 'enum', body: GroupNode, sin
   const members = splitTopLevel(body.children, ';');
   for (const member of members) {
     if (member.length > 0) {
-      parseDeclarationStatement(member, sink, { field: true });
+      parseDeclarationStatement(member, sink, {
+        ...context,
+        field: true,
+        parameter: false,
+        typedef: false,
+      });
     }
   }
 }

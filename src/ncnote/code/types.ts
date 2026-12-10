@@ -83,10 +83,10 @@ export interface AnalyzeOptions {
 }
 
 /** 需要语义/文档上下文的完整单行分析上下文（由 semantic.ts 提供） */
-export interface SemanticLineContext {
+export interface LanguageLineContext {
   /** 0-based 行号 */
   line: number;
-  /** 整篇文档文本，用于作用域判断 */
+  /** 整篇文档文本，用于作用域判断/本地索引 */
   documentText: string;
   /** 文档 key（uri）与版本，用于语言本地索引缓存 */
   documentKey?: string;
@@ -95,25 +95,11 @@ export interface SemanticLineContext {
   resolveInfo: (position: number, name: string) => Promise<ResolvedSymbolInfo | undefined>;
 }
 
-/**
- * 语言入口表的一项。
- *
- * 约定：语言拥有自己的全部分析决策——
- * - 是否分词、用什么分词（可以用通用 tokenizer，也可以自己写）；
- * - 怎么过滤注释/字符串（可以直接调 c 系通用过滤，也可以自己处理）；
- * - 怎么判断不完整、怎么分类。
- * 引擎只负责分发和结果收敛，不替语言做这些决定。
- */
 export interface LanguageAdapter {
   /** 该适配器负责的语言 id（如 typescript / typescriptreact） */
   languageIds: string[];
-  /** 唯一的单行分析入口（同步、纯词法/语法） */
-  analyzeLine: (line: string, options?: AnalyzeOptions) => LineAnalysis;
-  /**
-   * 可选：需要语义/文档上下文的完整单行分析。
-   * semantic.ts 会优先用它；没有则退回 analyzeLine + enrich。
-   */
-  analyzeLineAsync?: (line: string, context: SemanticLineContext) => Promise<LineAnalysis>;
+  /** 唯一的单行分析入口（可以是异步，需要语义/文档上下文） */
+  analyzeLine: (line: string, context: LanguageLineContext) => Promise<LineAnalysis>;
   /** 可选：语言自己的「找闭合」；不提供时由引擎退回通用 unit.ts */
   findUnit?: UnitFinder;
 }
