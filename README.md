@@ -342,7 +342,14 @@
 - `confidence.ts`：四档置信度（1.0 语义 / 0.9 L2 / 0.6 L3 / 0.3 兜底）；`merge.ts` 负责语义事实合并（语义记录 refType 留空，kind 覆盖结构记录）和同位置同 refType 的取高去重；
 - `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
 - `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；
-- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、位置），用声明式条件表直接产出 refs（默认 0.9）；给出覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
+- `pending.ts`：待填符号表（`Map<string, PendingSymbol>`），支持加入（重复不重置）、标记 kind/refType、按插入顺序 pop、填一个删一个、判空；用 Map 而非 Set，因为每个符号还要带 `TokenNode`、阶段、已试规则等元数据。
+- `scope.ts`：找外层作用域——`findEnclosingScopes(documentText, line)` 返回从外到内的 `class/struct/interface/method/function/block` 链（含函数头行、开括号行），`findNearestScope` 取最近一层；`hasFunctionScope` / `isContainerScope` 用于区分函数/方法、字段/局部变量。
+- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、组前符号、位置），用声明式条件表直接产出 refs（默认 0.9）；支持 `selfKind` / `selfIsDeclaration` / `groupOwnerKind` / `groupOwnerIsGroup` / `groupOwnerIsDeclaration` / `groupOwnerInnerKind` / `groupOwnerInnerKeyword`，语义信息由调用方通过 `resolveSymbol` 预先解析；给出覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
+- `languages/c.local.ts`：C 的 L2 规则（简单直邻声明 / 直接 call / 直接 argument / 链式调用 / 强制转换 / 调用内 operand），ID 以 `c.` 开头，是 C 独有的规则表。
+- `languages/c.declaration.ts`：C 的 L3 声明解析（类型说明符、typedef、struct/union/enum、多声明符、指针/数组/函数声明符、函数指针、参数、字段、位域；初始化器只跳过不分析）。
+- `languages/c.preprocessor.ts`：C 预处理行分析（`#include` → import file、`#define` → macro；预处理不是符号中心的 L2，单列一层）。
+- `languages/c.semantic.ts`：C 的编排入口 `analyzeCLineWithSemantics`——词法 → 逐符号语义解析（kind + isDeclaration）→ L2（含作用域字段规则）→ L3（声明/预处理），最后按置信度合并；通过 `LanguageAdapter.analyzeLineAsync` 挂到语言入口表，`semantic.ts` 只按适配器是否有异步入口来分发。
+- `languages/c.index.ts`：C 文件级声明索引（typedef/struct/enum/macro/function/variable），按 uri+version 缓存；C 编排优先用本地索引回答“这个名字是什么”，索引没有再用 VS Code 语义。
 - `REF_KINDS` 新增 `argument`（作为实参传入）和 `operand`（参与运算），`read` 保留为通用读取。
 
 加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。

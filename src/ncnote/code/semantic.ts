@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import type { AnalyzedLineRef, AnalyzeOptions, LineAnalysis, SemanticFact } from './types';
+import type { AnalyzedLineRef, AnalyzeOptions, LineAnalysis, ResolvedSymbolInfo, SemanticFact } from './types';
 import { analyzeLineWithMeta } from './engine';
+import { getLanguageAdapter } from './languages';
 import { mergeSemanticFacts } from './merge';
 
 /**
@@ -10,7 +11,7 @@ import { mergeSemanticFacts } from './merge';
  * 拿不到就保持 unknown（不阻塞、不报错）。
  */
 
-const kindCache = new Map<string, string | undefined>();
+const infoCache = new Map<string, ResolvedSymbolInfo | undefined>();
 const MAX_CACHE = 500;
 
 interface SimpleRange {
@@ -115,11 +116,11 @@ async function kindFromWorkspaceSymbols(
   }
 }
 
-async function lookupKind(
+async function lookupInfo(
   document: vscode.TextDocument,
   position: vscode.Position,
   name: string,
-): Promise<string | undefined> {
+): Promise<ResolvedSymbolInfo | undefined> {
   let target: { uri: vscode.Uri; position: SimplePosition } | null = null;
 
   try {
@@ -141,18 +142,47 @@ async function lookupKind(
     // 定义提供者不可用：继续走工作区符号
   }
 
+  let kind: string | undefined;
   if (target) {
-    const byDocument = await kindFromDocumentSymbols(target.uri, target.position);
-    if (byDocument) {
-      return byDocument;
-    }
-    const byWorkspace = await kindFromWorkspaceSymbols(name, target.uri, target.position);
-    if (byWorkspace) {
-      return byWorkspace;
+    kind = await kindFromDocumentSymbols(target.uri, target.position);
+    if (!kind) {
+      kind = await kindFromWorkspaceSymbols(name, target.uri, target.position);
     }
   }
+  if (!kind) {
+    kind = await kindFromWorkspaceSymbols(name, null, null);
+  }
 
-  return kindFromWorkspaceSymbols(name, null, null);
+  if (!kind && !target) {
+    return undefined;
+  }
+
+  const isDeclaration = target
+    ? target.uri.toString() === document.uri.toString() &&
+      target.position.line === position.line &&
+      target.position.character === position.character
+    : undefined;
+
+  return { kind, isDeclaration };
+}
+
+/** 解析某个位置的符号信息（kind + 是否声明自身）；失败返回 undefined */
+export async function resolveSymbolInfoAt(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+  name: string,
+): Promise<ResolvedSymbolInfo | undefined> {
+  const key = `${document.uri.toString()}:${position.line}:${position.character}:${name}`;
+  if (infoCache.has(key)) {
+    return infoCache.get(key);
+  }
+
+  const info = await lookupInfo(document, position, name);
+  if (infoCache.size >= MAX_CACHE) {
+    infoCache.clear();
+  }
+  infoCache.set(key, info);
+  return info;
 }
 
 /** 解析某个位置的符号类型；失败返回 undefined（调用方保留语法推断值） */
@@ -161,17 +191,8 @@ export async function resolveSymbolKindAt(
   position: vscode.Position,
   name: string,
 ): Promise<string | undefined> {
-  const key = `${document.uri.toString()}:${position.line}:${position.character}:${name}`;
-  if (kindCache.has(key)) {
-    return kindCache.get(key);
-  }
-
-  const kind = await lookupKind(document, position, name);
-  if (kindCache.size >= MAX_CACHE) {
-    kindCache.clear();
-  }
-  kindCache.set(key, kind);
-  return kind;
+  const info = await resolveSymbolInfoAt(document, position, name);
+  return info?.kind;
 }
 
 export interface EnrichOptions {
@@ -228,6 +249,20 @@ export async function analyzeLineWithSemantics(
   languageId: string,
   options: AnalyzeOptions & EnrichOptions = {},
 ): Promise<LineAnalysis> {
+  const adapter = getLanguageAdapter(languageId);
+  if (adapter?.analyzeLineAsync) {
+    const text = document.lineAt(line).text;
+    const analysis = await adapter.analyzeLineAsync(text, {
+      line,
+      documentText: document.getText(),
+      documentKey: document.uri.toString(),
+      documentVersion: document.version,
+      resolveInfo: (position, name) =>
+        resolveSymbolInfoAt(document, new vscode.Position(line, position), name),
+    });
+    return enrichLineAnalysis(document, line, analysis, options);
+  }
+
   const analysis = analyzeLineWithMeta(document.lineAt(line).text, languageId, options);
   return enrichLineAnalysis(document, line, analysis, options);
 }

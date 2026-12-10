@@ -49,6 +49,7 @@ export const REF_KINDS = [
   'extends',
   'implements',
   'read',
+  'access',
   'argument',
   'operand',
   'write',
