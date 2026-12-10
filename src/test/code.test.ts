@@ -79,7 +79,7 @@ suite('code 分析框架', () => {
             { tokenKind: 'identifier', capture: 'callee' },
             { kind: 'group', open: '(', capture: 'args' },
           ],
-          emit: (bindings, ctx) => ctx.sink.emitCall(bindings.callee as never),
+          onMatch: (bindings, ctx) => ctx.sink.emitCall(bindings.callee as never),
         },
       ],
       { detail: 0 },

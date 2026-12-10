@@ -56,7 +56,7 @@ export interface RecurseSpec {
 export interface Rule {
   id: string;
   match: Pattern[];
-  emit?: (bindings: Bindings, ctx: RuleContext) => void;
+  onMatch?: (bindings: Bindings, ctx: RuleContext) => void;
   recurse?: RecurseSpec;
   /** 匹配后压成这个标签的 reduced 节点（占位符） */
   replace?: string;
@@ -245,7 +245,7 @@ function runRules(nodes: Node[], rules: Rule[], ctx: RuleContext): void {
     const before = ctx.refs.length;
     ctx.trace?.(`match ${rule.id} @ ${index}..${match.end}`);
 
-    rule.emit?.(match.bindings, ctx);
+    rule.onMatch?.(match.bindings, ctx);
 
     ctx.matches.push({
       ruleId: rule.id,
