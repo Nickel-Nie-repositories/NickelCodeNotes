@@ -2181,6 +2181,9 @@ export async function runNoteFeature(
     if (!Array.isArray(record.notes)) {
       record.notes = [];
     }
+    if (!Array.isArray(record.ghostArrows)) {
+      record.ghostArrows = [];
+    }
     const notes = record.notes as Array<Record<string, unknown>>;
     notes.push({
       id: newId,
@@ -2203,8 +2206,19 @@ export async function runNoteFeature(
       },
     });
 
+    // 自动生成的便签与来源便签之间挂一条幽灵箭头；用户没有创建入口
+    const ghostArrowId =
+      globalThis.crypto?.randomUUID?.() ??
+      `ghost-arrow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    (record.ghostArrows as Array<Record<string, unknown>>).push({
+      id: ghostArrowId,
+      from: id,
+      to: newId,
+      shape: 'straight',
+    });
+
     await replaceRaw(document, record);
-    void panel.webview.postMessage({ type: 'toast', text: '已生成下一步骤便签' });
+    void panel.webview.postMessage({ type: 'toast', text: '已生成下一步骤便签和幽灵箭头' });
     // 新便签生成后自动分析一次，生成它的功能菜单
     await reanalyzeNote(document, panel, newId);
     return;

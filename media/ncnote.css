@@ -3054,15 +3054,22 @@ body.is-dragging * {
   pointer-events: auto;
 }
 
+#ghost-arrow-layer.is-visible .ghost-arrow path,
+#ghost-arrow-layer.is-visible .ghost-arrow polygon {
+  cursor: pointer;
+}
+
 #ghost-arrow-layer.is-visible .ghost-arrow path {
   pointer-events: stroke;
-  cursor: pointer;
+}
+
+.ghost-arrow__ink {
   transition: opacity 120ms ease-out;
 }
 
-#ghost-arrow-layer.is-visible .ghost-arrow:hover path {
+#ghost-arrow-layer.is-visible .ghost-arrow:hover .ghost-arrow__ink {
   opacity: 0.68;
 }
-#ghost-arrow-layer.is-visible .ghost-arrow.is-active path {
+#ghost-arrow-layer.is-visible .ghost-arrow.is-active .ghost-arrow__ink {
   opacity: 0.8;
 }

@@ -2233,7 +2233,7 @@ let pendingSyntaxNoteId = null;
       const points = ghostPathPoints(arrow.shape, fromPoint, toPoint);
       const xs = points.map((point) => point.x);
       const ys = points.map((point) => point.y);
-      const pad = Math.max(8, width);
+      const pad = Math.max(16, width * 2);
       const left = Math.min(...xs) - pad;
       const top = Math.min(...ys) - pad;
       const right = Math.max(...xs) + pad;
@@ -2246,10 +2246,40 @@ let pendingSyntaxNoteId = null;
       svg.style.top = `${top}px`;
       svg.style.width = `${right - left}px`;
       svg.style.height = `${bottom - top}px`;
+
+      // 箭头头部：沿最后一段方向，尖端落在目标便签边缘中点
+      const tip = points[points.length - 1];
+      const beforeTip = points[points.length - 2] ?? points[0];
+      const dx = tip.x - beforeTip.x;
+      const dy = tip.y - beforeTip.y;
+      const length = Math.hypot(dx, dy);
+      let head = null;
+      let linePoints = points;
+      if (length > 0.5) {
+        const ux = dx / length;
+        const uy = dy / length;
+        const headLength = Math.min(length * 0.45, Math.max(14, width * 2.4));
+        const headHalf = Math.max(8, width * 1.15);
+        const baseX = tip.x - ux * headLength;
+        const baseY = tip.y - uy * headLength;
+        // 线在箭头底部收住，不再从三角形中间穿过去
+        linePoints = [...points.slice(0, -1), { x: baseX, y: baseY }];
+        const leftX = baseX - uy * headHalf;
+        const leftY = baseY + ux * headHalf;
+        const rightX = baseX + uy * headHalf;
+        const rightY = baseY - ux * headHalf;
+        head = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        head.setAttribute(
+          'points',
+          `${tip.x},${tip.y} ${leftX},${leftY} ${rightX},${rightY}`,
+        );
+        head.setAttribute('fill', color);
+      }
+
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.setAttribute(
         'd',
-        points
+        linePoints
           .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
           .join(' '),
       );
@@ -2258,8 +2288,16 @@ let pendingSyntaxNoteId = null;
       path.setAttribute('stroke-width', String(width));
       path.setAttribute('stroke-linecap', 'round');
       path.setAttribute('stroke-linejoin', 'round');
-      path.setAttribute('opacity', '0.38');
-      svg.appendChild(path);
+
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.setAttribute('class', 'ghost-arrow__ink');
+      group.setAttribute('opacity', '0.38');
+      group.appendChild(path);
+      if (head) {
+        group.appendChild(head);
+      }
+
+      svg.appendChild(group);
       fragment.appendChild(svg);
     }
 
