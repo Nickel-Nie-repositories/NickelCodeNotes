@@ -1,6 +1,6 @@
 import type { LanguageAdapter } from '../types';
 import { buildFeatureActions } from '../features';
-import type { FeatureAction, FeatureSymbol } from '../features';
+import type { CodeLocation, FeatureAction, FeatureHandlerContext, FeatureSymbol } from '../features';
 import { cAdapter } from './c';
 import { cppAdapter } from './cpp';
 import { typescriptAdapter } from './typescript';
@@ -29,5 +29,29 @@ export function buildLanguageFeatureActions(
   symbols: FeatureSymbol[],
 ): FeatureAction[] {
   const adapter = getLanguageAdapter(languageId);
-  return adapter ? buildFeatureActions(adapter.features, symbols) : [];
+  if (!adapter) {
+    return [];
+  }
+  return buildFeatureActions(adapter.features, symbols).map((action) => ({
+    ...action,
+    languageId,
+  }));
+}
+
+/**
+ * 执行语言功能：语言自己决定用 VS Code API、本地索引还是文本搜索；
+ * 对外统一返回 CodeLocation[]。没有实现的 handler 返回空数组。
+ */
+export async function runLanguageFeature(
+  languageId: string,
+  featureId: string,
+  symbol: FeatureSymbol,
+  context: Omit<FeatureHandlerContext, 'languageId' | 'featureId' | 'symbol'> = {},
+): Promise<CodeLocation[]> {
+  const adapter = getLanguageAdapter(languageId);
+  const handler = adapter?.featureHandlers?.[featureId];
+  if (!handler) {
+    return [];
+  }
+  return handler({ ...context, languageId, featureId, symbol });
 }

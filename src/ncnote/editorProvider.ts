@@ -34,6 +34,9 @@ import { loadIcons } from './icons';
 import { sampleBoard } from './sample';
 import { BoardDocument, type WorkingDocument } from './boardDocument';
 import { buildWebviewHtml } from './webview';
+import { analyzeLineWithSemantics } from './code/semantic';
+import { createLocationNotesMessage } from './locationNotes';
+import type { CodeLocation, LocationNoteOptions } from './locationNotes';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
 export const BOARD_VIEW_TYPE = 'nickelCodeNotes.board';
@@ -263,6 +266,20 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
     <button id="ink-entry" class="ink-entry" type="button" title="手绘工具" style="--ink-icon:url('${iconUri('pen')}')"></button>
   </div>
 
+  <!-- 烟斗工具条：灯泡开关 + 图结构工具（暂不绑定功能） -->
+  <div id="pipe-bar" class="pipe-bar">
+    <div id="pipe-panel" class="pipe-panel" hidden>
+      <div class="pipe-tools">
+        <button class="pipe-tool pipe-tool--bulb" type="button" data-tool="bulb" title="灯泡" style="--pipe-icon:url('${iconUri('bulb')}')"></button>
+        <button class="pipe-tool" type="button" data-tool="prune" title="剪枝" style="--pipe-icon:url('${iconUri('prune')}')"></button>
+        <button class="pipe-tool" type="button" data-tool="cut" title="剪断" style="--pipe-icon:url('${iconUri('cut')}')"></button>
+        <button class="pipe-tool" type="button" data-tool="collapse" title="塌缩" style="--pipe-icon:url('${iconUri('collapse')}')"></button>
+        <button class="pipe-tool" type="button" data-tool="solidify" title="固化" style="--pipe-icon:url('${iconUri('solidify')}')"></button>
+      </div>
+    </div>
+    <button id="pipe-entry" class="pipe-entry" type="button" title="烟斗工具" style="--pipe-icon:url('${iconUri('pipe')}')"></button>
+  </div>
+
   <div id="dialog" class="dialog" hidden>
     <div id="dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -372,8 +389,19 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
     </div>
   </div>
 
-  <div id="rope-dialog" class="dialog" hidden>
-    <div id="rope-dialog-backdrop" class="dialog__backdrop"></div>
+  <!-- 语法结果（调试用）：显示单行分析 refs -->
+  <div id="syntax-dialog" class="dialog dialog--nested" hidden>
+    <div id="syntax-dialog-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="syntax-dialog-title">
+      <h2 id="syntax-dialog-title" class="dialog__title">语法结果</h2>
+      <pre id="syntax-dialog-output" class="syntax-dialog__output"></pre>
+      <div class="dialog__actions">
+        <button id="syntax-dialog-close" class="dialog__button dialog__button--primary" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rope-dialog" class="dialog" hidden>    <div id="rope-dialog-backdrop" class="dialog__backdrop"></div>
     <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="rope-dialog-title">
       <h2 id="rope-dialog-title" class="dialog__title">编辑绳子</h2>
 
@@ -788,6 +816,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 跳到便签的代码链接
         if (message?.type === 'openCodeLink') {
           void openCodeLink(document, panel, message.id);
+          return;
+        }
+
+        // 重新分析便签指向的代码行
+        if (message?.type === 'reanalyzeNote') {
+          void reanalyzeNote(document, panel, message.id);
           return;
         }
 
@@ -1973,6 +2007,82 @@ async function resolveCodePath(
     }
   }
   return null;
+}
+
+/** 把功能返回的代码位置列表发给 webview，由便签位置决策层生成便签 */
+export function postLocationNotes(
+  panel: vscode.WebviewPanel,
+  locations: CodeLocation[],
+  options: LocationNoteOptions = {},
+): void {
+  void panel.webview.postMessage(createLocationNotesMessage(locations, options));
+}
+
+/** 重新分析便签代码链接指向的单行，把 refs 回传给 webview */
+export async function reanalyzeNote(  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  id: unknown,
+): Promise<void> {
+  const toast = (text: string): void => {
+    void panel.webview.postMessage({ type: 'toast', text });
+  };
+
+  if (typeof id !== 'string') {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    toast('画板内容不是合法 JSON，暂时不能分析');
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const notes = Array.isArray((raw as { notes?: unknown }).notes)
+    ? ((raw as { notes: Array<Record<string, unknown>> }).notes)
+    : [];
+  const note = notes.find((item) => item && typeof item === 'object' && item.id === id);
+  if (!note) {
+    toast('找不到这张便签（可能已经删除）');
+    return;
+  }
+  const link = normalizeCodeLink((note as { codeLink?: unknown }).codeLink);
+  if (!link) {
+    toast('这张便签还没有代码链接');
+    return;
+  }
+
+  const textDocument = await resolveCodePath(document, link.path);
+  if (!textDocument) {
+    toast('打不开 ' + link.path + '：相对画板、相对项目根、绝对路径都没有找到这个文件');
+    return;
+  }
+
+  const lineIndex = Math.max(0, Math.min(textDocument.lineCount - 1, link.line - 1));
+  const lineText = textDocument.lineAt(lineIndex).text;
+  try {
+    const analysis = await analyzeLineWithSemantics(
+      textDocument,
+      lineIndex,
+      textDocument.languageId,
+    );
+    void panel.webview.postMessage({
+      type: 'noteAnalysis',
+      id,
+      path: link.path,
+      line: lineIndex + 1,
+      language: textDocument.languageId,
+      lineText,
+      refs: analysis.refs,
+      incomplete: analysis.incomplete,
+    });
+  } catch (error) {
+    toast('分析失败：' + String(error));
+  }
 }
 
 /** 画板里的代码链接能不能跳（不能跳就用 toast 告诉用户） */

@@ -29,7 +29,33 @@ export interface FeatureAction {
   featureId: string;
   label: string;
   symbol: FeatureSymbol;
+  languageId?: string;
 }
+
+/** 所有功能统一返回“代码位置列表” */
+export interface CodeLocation {
+  path: string;
+  /** 1-based */
+  line: number;
+  /** 1-based */
+  column: number;
+  endLine?: number;
+  endColumn?: number;
+  language?: string;
+  symbol?: string;
+}
+
+export interface FeatureHandlerContext {
+  languageId: string;
+  featureId: string;
+  symbol: FeatureSymbol;
+  /** 可选的来源文档，供语言实现使用 */
+  documentUri?: string;
+}
+
+export type FeatureHandler = (
+  context: FeatureHandlerContext,
+) => Promise<CodeLocation[]>;
 
 const KIND_LABELS: Record<string, string> = {
   function: '函数',

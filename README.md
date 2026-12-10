@@ -341,6 +341,8 @@
 - `refs.ts`：统一的发射器（`RefSink`：call / declaration / type / read / write / argument / operand），规则通过 sink 写结果，不靠返回值穿层；
 - `confidence.ts`：四档置信度（1.0 语义 / 0.9 L2 / 0.6 L3 / 0.3 兜底）；`merge.ts` 负责语义事实合并（语义记录 refType 留空，kind 覆盖结构记录）和同位置同 refType 的取高去重；
 - `features.ts`：语言功能框架（`LanguageFeature` = 符号 kind × 可执行操作），`buildFeatureActions` 把“已分析符号列表”变成右键动作；kind 缺失时按 refType 兜底。
+- 功能统一返回 `CodeLocation[]`；`LanguageAdapter.featureHandlers` 提供 featureId → 实现（当前为空），`runLanguageFeature` 负责分发。
+- `locationNotes.ts`：代码位置 → 便签 JSON 的通信结构；`createLocationNotesMessage` 生成 `createLocationNotes` 消息，便签位置决策留给后续层。
 - `languages/*.features.ts`：C / C++ / TS 各自暴露的功能表；只描述功能，不实现菜单/操作。
 - `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
 - `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；

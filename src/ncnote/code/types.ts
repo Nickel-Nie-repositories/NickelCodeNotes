@@ -1,5 +1,5 @@
 import type { RefKind, SymbolKind } from './kinds';
-import type { LanguageFeature } from './features';
+import type { FeatureHandler, LanguageFeature } from './features';
 
 /** 词法 token 的种类（注释/字符串保留下来，但不参与符号识别） */
 export type TokenKind =
@@ -103,6 +103,8 @@ export interface LanguageAdapter {
   analyzeLine: (line: string, context: LanguageLineContext) => Promise<LineAnalysis>;
   /** 语言暴露给外部的功能表（符号类别 × 可执行操作） */
   features: LanguageFeature[];
+  /** 可选：featureId → 实际实现；统一返回 CodeLocation[] */
+  featureHandlers?: Record<string, FeatureHandler>;
   /** 可选：语言自己的「找闭合」；不提供时由引擎退回通用 unit.ts */
   findUnit?: UnitFinder;
 }

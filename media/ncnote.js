@@ -92,6 +92,10 @@
   const codeLinkClearEl = /** @type {HTMLElement} */ (document.getElementById('code-link-clear'));
   const codeLinkCancelEl = /** @type {HTMLElement} */ (document.getElementById('code-link-cancel'));
   const codeLinkBackdropEl = /** @type {HTMLElement} */ (document.getElementById('code-link-backdrop'));
+const syntaxDialogEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog'));
+const syntaxDialogOutputEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-output'));
+const syntaxDialogCloseEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-close'));
+const syntaxDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-backdrop'));
   const tagDialogEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog'));
   const tagDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-backdrop'));
   const tagDialogTextEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-text'));
@@ -104,6 +108,8 @@
   const inkBarEl = /** @type {HTMLElement} */ (document.getElementById('ink-bar'));
   const inkEntryEl = /** @type {HTMLElement} */ (document.getElementById('ink-entry'));
   const inkPanelEl = /** @type {HTMLElement} */ (document.getElementById('ink-panel'));
+  const pipeEntryEl = /** @type {HTMLElement} */ (document.getElementById('pipe-entry'));
+  const pipePanelEl = /** @type {HTMLElement} */ (document.getElementById('pipe-panel'));
   const inkToolsEl = /** @type {HTMLElement} */ (document.getElementById('ink-tools'));
   const inkParamsEl = /** @type {HTMLElement} */ (document.getElementById('ink-params'));
   const inkEraserParamsEl = /** @type {HTMLElement} */ (document.getElementById('ink-eraser-params'));
@@ -260,6 +266,12 @@
 
   /** 弹窗状态 */
   let dialogOpen = false;
+
+/** 便签的“单行分析结果”缓存：noteId → { refs, lineText, ... } */
+const noteAnalyses = new Map();
+let pendingSyntaxNoteId = null;
+/** 代码位置便签草稿：等“便签位置决策”层接管 */
+let locationNoteDrafts = [];
   /** @type {{kind:'note', el:HTMLElement} | {kind:'title'} | null} */
   let dialogTarget = null;
   /** 右键菜单是否打开 */
@@ -1601,6 +1613,15 @@
       } else {
         // 渲染 markdown 子集；全程 createElement，用户写 <b> 也只是文本
         text.appendChild(renderMarkdown(note.text));
+      }
+
+      if (note.codeLink) {
+        const syntaxButton = document.createElement('button');
+        syntaxButton.type = 'button';
+        syntaxButton.className = 'note__syntax-button';
+        syntaxButton.textContent = '语法结果';
+        syntaxButton.dataset.id = note.id;
+        text.appendChild(syntaxButton);
       }
 
       renderTags(note, el);
@@ -4031,7 +4052,7 @@
           return;
         }
         const target = event.target;
-        if (target?.closest?.('#ink-bar, #legend-bar, #menu, .dialog, #hud')) {
+        if (target?.closest?.('#ink-bar, #pipe-bar, #legend-bar, #menu, .dialog, #hud')) {
           return;
         }
         event.preventDefault();
@@ -4088,6 +4109,7 @@
   /** 橡皮半径（世界坐标） */
   let inkEraseSize = 16;
   let inkPanelOpen = false;
+  let pipePanelOpen = false;
   /** 橡皮的虚线圈光标 */
   let inkEraserCursorEl = null;
 
@@ -4778,6 +4800,45 @@
       }
     }
     applyInkColorButtons();
+  }
+
+  function setPipePanel(open) {
+    pipePanelOpen = open;
+    if (pipePanelEl) {
+      pipePanelEl.hidden = !open;
+    }
+    if (pipeEntryEl) {
+      pipeEntryEl.classList.toggle('is-active', open);
+    }
+  }
+
+  function wirePipeToolbar() {
+    pipeEntryEl?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setPipePanel(!pipePanelOpen);
+    });
+
+    pipePanelEl?.addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+
+    for (const button of Array.from(document.querySelectorAll('.pipe-tool'))) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (button.dataset.tool === 'bulb') {
+          // 灯泡暂时只是开关性质的视觉状态
+          button.classList.toggle('is-on');
+          return;
+        }
+        const wasActive = button.classList.contains('is-active');
+        for (const other of Array.from(document.querySelectorAll('.pipe-tool'))) {
+          other.classList.remove('is-active');
+        }
+        if (!wasActive) {
+          button.classList.add('is-active');
+        }
+      });
+    }
   }
 
   function wireInkToolbar() {
@@ -5557,6 +5618,37 @@
     }
   }
 
+  function openSyntaxDialog(id) {
+    const data = noteAnalyses.get(id);
+    if (syntaxDialogOutputEl) {
+      syntaxDialogOutputEl.textContent = data
+        ? JSON.stringify(
+            {
+              path: data.path,
+              line: data.line,
+              language: data.language,
+              lineText: data.lineText,
+              incomplete: data.incomplete,
+              refs: data.refs,
+            },
+            null,
+            2,
+          )
+        : '还没有分析结果：先右键便签「重新分析」，或重新打开这个弹窗。';
+    }
+    if (syntaxDialogEl) {
+      syntaxDialogEl.hidden = false;
+    }
+    pendingSyntaxNoteId = null;
+  }
+
+  function closeSyntaxDialog() {
+    if (syntaxDialogEl) {
+      syntaxDialogEl.hidden = true;
+    }
+    pendingSyntaxNoteId = null;
+  }
+
   function saveCodeLinkEditor() {
     const raw = String(codeLinkInputEl?.value ?? '').trim();
     if (!raw) {
@@ -5692,6 +5784,8 @@
   codeLinkBackdropEl?.addEventListener('click', () => closeCodeLinkEditor());
   codeLinkCancelEl?.addEventListener('click', () => closeCodeLinkEditor());
   codeLinkSaveEl?.addEventListener('click', () => saveCodeLinkEditor());
+  syntaxDialogCloseEl?.addEventListener('click', () => closeSyntaxDialog());
+  syntaxDialogBackdropEl?.addEventListener('click', () => closeSyntaxDialog());
   codeLinkClearEl?.addEventListener('click', () => {
     dialogCodeLink = null;
     updateCodeLinkSummary();
@@ -5704,6 +5798,7 @@
 
   // 手绘工具条
   wireInkToolbar();
+  wirePipeToolbar();
   refreshInkToolbar();
 
   // 标签自己的小弹窗
@@ -5798,6 +5893,13 @@
     // 复制 / 粘贴由 copy / paste 事件处理（见下方），这里只管 Esc
 
     if (event.key !== 'Escape') {
+      return;
+    }
+
+    if (syntaxDialogEl && !syntaxDialogEl.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSyntaxDialog();
       return;
     }
 
@@ -6141,9 +6243,17 @@
         { label: '编辑', run: () => openEditor(noteEl) },
         { label: '复制', run: () => copySelection() },
         { label: '转到源码', run: () => vscode.postMessage({ type: 'openCodeLink', id }) },
-        legendMenuItem(),
-        { label: '删除', run: () => removeItems([id]) },
       ];
+      const note = Array.isArray(lastBoard?.notes)
+        ? lastBoard.notes.find((item) => item?.id === id)
+        : undefined;
+      if (note?.codeLink) {
+        items.push({
+          label: '重新分析',
+          run: () => vscode.postMessage({ type: 'reanalyzeNote', id }),
+        });
+      }
+      items.push(legendMenuItem(), { label: '删除', run: () => removeItems([id]) });
       if (selectedIds.size > 1) {
         items.push({
           label: `全部删除（${selectedIds.size} 项）`,
@@ -6241,6 +6351,7 @@
           event.button === 0 &&
           (event.target?.closest?.('.note__tag') ||
             event.target?.closest?.('.md-task') ||
+            event.target?.closest?.('.note__syntax-button') ||
             event.target?.closest?.('.note__shader-play'))
         ) {
           return;
@@ -6658,6 +6769,26 @@
 
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // 语法结果按钮：有缓存直接开弹窗，没有就先请求一次单行分析
+    const syntaxButton = event.target?.closest?.('.note__syntax-button');
+    if (syntaxButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      const noteEl = syntaxButton.closest?.('.note');
+      const id = noteEl?.dataset?.id || syntaxButton.dataset?.id;
+      if (!id) {
+        return;
+      }
+      if (noteAnalyses.has(id)) {
+        openSyntaxDialog(id);
+      } else {
+        pendingSyntaxNoteId = id;
+        showToast('正在分析这一行…');
+        vscode.postMessage({ type: 'reanalyzeNote', id });
+      }
+      return;
+    }
+
     // 着色器便签的播放按钮：播放 / 暂停，同一时刻只允许一张在动
     const playEl = event.target?.closest?.('.note__shader-play');
     if (playEl) {
@@ -7118,6 +7249,23 @@
         dialogImage.replaceChildren(preview);
       }
       void storePickedImage(payload.id, payload.dataUrl);
+      return;
+    }
+
+    if (payload.type === 'createLocationNotes') {
+      locationNoteDrafts = Array.isArray(payload.notes) ? payload.notes : [];
+      // 位置决策留给后续层：现在只接收并保存便签 JSON 草稿
+      return;
+    }
+
+    if (payload.type === 'noteAnalysis' && typeof payload.id === 'string') {
+      noteAnalyses.set(payload.id, payload);
+      if (pendingSyntaxNoteId === payload.id) {
+        openSyntaxDialog(payload.id);
+      } else {
+        const count = Array.isArray(payload.refs) ? payload.refs.length : 0;
+        showToast(`已重新分析：${count} 个符号`);
+      }
       return;
     }
 

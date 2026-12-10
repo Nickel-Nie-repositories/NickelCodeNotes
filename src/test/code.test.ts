@@ -4,7 +4,8 @@ import { buildFeatureActions, featuresForSymbolKind } from '../ncnote/code/featu
 import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/code/engine';
 import { C_FEATURES } from '../ncnote/code/languages/c.features';
 import { CPP_FEATURES } from '../ncnote/code/languages/cpp.features';
-import { buildLanguageFeatureActions } from '../ncnote/code/languages';
+import { buildLanguageFeatureActions, runLanguageFeature } from '../ncnote/code/languages';
+import { createLocationNotesMessage } from '../ncnote/locationNotes';
 import { analyzeCDeclaration, isCDeclarationStart } from '../ncnote/code/languages/c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from '../ncnote/code/languages/c.preprocessor';
 import { classifyLocally } from '../ncnote/code/local';
@@ -220,6 +221,24 @@ suite('code 分析框架', () => {
     assert.ok(featuresForSymbolKind(CPP_FEATURES, 'class').some((feature) => feature.id === 'cpp.type.members'));
     assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.function.incoming'));
     assert.ok(featuresForSymbolKind(C_FEATURES, 'variable').some((feature) => feature.id === 'c.variable.tracePrevious'));
+  });
+
+  test('功能返回值：没有 handler 时返回空 CodeLocation[]', async () => {
+    assert.deepEqual(
+      await runLanguageFeature('c', 'c.function.references', { name: 'f', kind: 'function' }),
+      [],
+    );
+  });
+
+  test('代码位置 → 便签 JSON 通信结构', () => {
+    const message = createLocationNotesMessage([
+      { path: 'src/a.c', line: 3, column: 5, language: 'c', symbol: 'f' },
+    ]);
+    assert.equal(message.type, 'createLocationNotes');
+    assert.equal(message.notes.length, 1);
+    assert.equal(message.notes[0]?.codeLink.path, 'src/a.c');
+    assert.equal(message.notes[0]?.codeLink.line, 3);
+    assert.equal(message.notes[0]?.text, 'f');
   });
 
   test('外层作用域：类/方法/block', () => {
