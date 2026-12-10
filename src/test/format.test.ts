@@ -277,4 +277,40 @@ suite('upsertRope', () => {
     assert.equal(upsertRope(raw, { id: 'r1', from: { kind: 'x', id: 'a' }, to: { kind: 'pin', id: 'b' } }), false);
     assert.equal(upsertRope(raw, { id: 'r1', from: { kind: 'pin', id: '' }, to: { kind: 'pin', id: 'b' } }), false);
   });
+
+  test('幽灵箭头必须连接两张便签', () => {
+    const result = parseBoard(
+      JSON.stringify({
+        notes: [
+          { id: 'a', x: 0, y: 0, text: 'A' },
+          { id: 'b', x: 260, y: 0, text: 'B' },
+        ],
+        ghostArrows: [
+          { id: 'g1', from: 'a', to: 'b', shape: 'polyline' },
+          { id: 'g2', from: 'a', to: 'missing' },
+          { id: 'g3', from: 'a', to: 'a' },
+        ],
+      }),
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) {
+      return;
+    }
+    assert.equal(result.board.ghostArrows.length, 1);
+    assert.equal(result.board.ghostArrows[0].from, 'a');
+    assert.equal(result.board.ghostArrows[0].to, 'b');
+    assert.equal(result.board.ghostArrows[0].shape, 'polyline');
+    assert.equal(result.warnings.length, 2);
+
+    const round = parseBoard(serializeBoard(result.board));
+    assert.equal(round.ok, true);
+    if (!round.ok) {
+      return;
+    }
+    assert.deepEqual(round.board.ghostArrows, result.board.ghostArrows);
+  });
+
+  test('空板的幽灵箭头数组为空', () => {
+    assert.deepEqual(emptyBoard().ghostArrows, []);
+  });
 });

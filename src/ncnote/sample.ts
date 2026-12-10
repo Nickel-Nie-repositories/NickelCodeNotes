@@ -85,6 +85,15 @@ export function sampleBoard(): Board {
       },
     ],
     ink: [],
+    // 示例幽灵箭头：灯泡打开时才可见，只连接两张便签
+    ghostArrows: [
+      {
+        id: 'ghost-arrow-1',
+        from: notes[0].id,
+        to: notes[1].id,
+        shape: 'straight',
+      },
+    ],
     legend: { collapsed: false, items: [] },
     icons: {},
   };

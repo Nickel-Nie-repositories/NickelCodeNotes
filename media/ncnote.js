@@ -43,8 +43,10 @@
       return div;
     })()
   );
-  const ropeHintEl = /** @type {HTMLElement} */ (
-    document.getElementById('rope-hint') ??
+  const ghostArrowLayerEl = /** @type {HTMLElement | null} */ (
+    document.getElementById('ghost-arrow-layer')
+  );
+  const ropeHintEl = /** @type {HTMLElement} */ (    document.getElementById('rope-hint') ??
       (() => {
         const div = document.createElement('div');
         div.className = 'rope-hint';
@@ -213,6 +215,10 @@ const syntaxDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementBy
     head: 'triangleFill',
     tail: 'chevron',
   };
+  /** 幽灵箭头的全局颜色/宽度（来自设置，不在外观面板） */
+  let ghostArrowDefaults = { color: '#8b5cf6', width: 10 };
+  /** 灯泡是否打开：控制幽灵箭头可见/可交互 */
+  let ghostArrowsVisible = false;
   /** 绳头/绳尾可用的箭头形状（与 format.ts 的白名单保持一致） */
   const ROPE_ENDS = RenderKit.ROPE_ENDS;
   /** 编织麻绳的形状参数（来自「编织麻绳」这组设置） */
@@ -2131,12 +2137,146 @@ let locationNoteDrafts = [];
   }
 
   /**
+   * 幽灵箭头：只连接两张便签，端点取便签边缘中点。
+   * 平时整层隐藏；灯泡打开时由 setGhostArrowVisibility 显示。
+   */
+  function ghostEdgePoint(rect, target) {
+    const centerX = rect.x + rect.w / 2;
+    const centerY = rect.y + rect.h / 2;
+    const dx = target.x - centerX;
+    const dy = target.y - centerY;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      return { x: dx >= 0 ? rect.x + rect.w : rect.x, y: centerY, side: dx >= 0 ? 'right' : 'left' };
+    }
+    return { x: centerX, y: dy >= 0 ? rect.y + rect.h : rect.y, side: dy >= 0 ? 'bottom' : 'top' };
+  }
+
+  function ghostPathPoints(shape, fromPoint, toPoint) {
+    if (shape !== 'polyline') {
+      return [fromPoint, toPoint];
+    }
+    const fromHorizontal = fromPoint.side === 'left' || fromPoint.side === 'right';
+    const toHorizontal = toPoint.side === 'left' || toPoint.side === 'right';
+    if (fromHorizontal && toHorizontal) {
+      const midX = (fromPoint.x + toPoint.x) / 2;
+      return [
+        fromPoint,
+        { x: midX, y: fromPoint.y },
+        { x: midX, y: toPoint.y },
+        toPoint,
+      ];
+    }
+    if (!fromHorizontal && !toHorizontal) {
+      const midY = (fromPoint.y + toPoint.y) / 2;
+      return [
+        fromPoint,
+        { x: fromPoint.x, y: midY },
+        { x: toPoint.x, y: midY },
+        toPoint,
+      ];
+    }
+    return [fromPoint, { x: toPoint.x, y: fromPoint.y }, toPoint];
+  }
+
+  function setGhostArrowVisibility(visible) {
+    ghostArrowsVisible = visible;
+    if (!ghostArrowLayerEl) {
+      return;
+    }
+    ghostArrowLayerEl.hidden = !visible;
+    ghostArrowLayerEl.classList.toggle('is-visible', visible);
+  }
+
+  function wireGhostArrowLayer() {
+    if (!ghostArrowLayerEl) {
+      return;
+    }
+    ghostArrowLayerEl.addEventListener('pointerdown', (event) => {
+      if (!ghostArrowsVisible) {
+        return;
+      }
+      // 幽灵箭头可交互，但不让事件传给画布的框选/拖拽
+      event.stopPropagation();
+    });
+    ghostArrowLayerEl.addEventListener('click', (event) => {
+      if (!ghostArrowsVisible) {
+        return;
+      }
+      const arrow = event.target?.closest?.('.ghost-arrow');
+      if (!arrow) {
+        return;
+      }
+      event.stopPropagation();
+      arrow.classList.toggle('is-active');
+    });
+  }
+
+  function renderGhostArrows(arrows, board) {
+    if (!ghostArrowLayerEl) {
+      return;
+    }
+    lastBoard = board;
+    const fragment = document.createDocumentFragment();
+    const color = ghostArrowDefaults.color;
+    const width = ghostArrowDefaults.width;
+
+    for (const arrow of arrows) {
+      const fromRect = noteRectOf(arrow.from);
+      const toRect = noteRectOf(arrow.to);
+      if (!fromRect || !toRect) {
+        continue;
+      }
+      const fromCenter = { x: fromRect.x + fromRect.w / 2, y: fromRect.y + fromRect.h / 2 };
+      const toCenter = { x: toRect.x + toRect.w / 2, y: toRect.y + toRect.h / 2 };
+      const fromPoint = ghostEdgePoint(fromRect, toCenter);
+      const toPoint = ghostEdgePoint(toRect, fromCenter);
+      const points = ghostPathPoints(arrow.shape, fromPoint, toPoint);
+      const xs = points.map((point) => point.x);
+      const ys = points.map((point) => point.y);
+      const pad = Math.max(8, width);
+      const left = Math.min(...xs) - pad;
+      const top = Math.min(...ys) - pad;
+      const right = Math.max(...xs) + pad;
+      const bottom = Math.max(...ys) + pad;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ghost-arrow');
+      svg.dataset.id = arrow.id;
+      svg.setAttribute('viewBox', `${left} ${top} ${right - left} ${bottom - top}`);
+      svg.style.left = `${left}px`;
+      svg.style.top = `${top}px`;
+      svg.style.width = `${right - left}px`;
+      svg.style.height = `${bottom - top}px`;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute(
+        'd',
+        points
+          .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+          .join(' '),
+      );
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', String(width));
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('opacity', '0.38');
+      svg.appendChild(path);
+      fragment.appendChild(svg);
+    }
+
+    ghostArrowLayerEl.replaceChildren(fragment);
+    setGhostArrowVisibility(ghostArrowsVisible);
+  }
+
+  /**
    * 拖动中让绳子跟手：只重算挂在被拖对象上的那几条，其余绳子完全不碰。
    * 开销和「被拖动的绳子数」成正比，不是全量重绘。
    */
   function refreshRopesFor(ids) {
     if (!ropesLayerEl || ids.size === 0) {
       return;
+    }
+    if (lastBoard && (lastBoard.ghostArrows ?? []).length > 0) {
+      renderGhostArrows(lastBoard.ghostArrows, lastBoard);
     }
 
     const affected = new Set();
@@ -2864,6 +3004,8 @@ let locationNoteDrafts = [];
       notesLayerEl.replaceChildren();
       pinsLayerEl.replaceChildren();
       ropesLayerEl?.replaceChildren();
+      ghostArrowLayerEl?.replaceChildren();
+      setGhostArrowVisibility(false);
       titleText = '';
       renderTitle();
       errorEl.hidden = false;
@@ -2923,6 +3065,17 @@ let locationNoteDrafts = [];
         width: Number.isFinite(payload.arrow.width) ? payload.arrow.width : arrowDefaults.width,
         head: typeof payload.arrow.head === 'string' ? payload.arrow.head : arrowDefaults.head,
         tail: typeof payload.arrow.tail === 'string' ? payload.arrow.tail : arrowDefaults.tail,
+      };
+    }
+    if (payload.ghostArrow) {
+      ghostArrowDefaults = {
+        color:
+          typeof payload.ghostArrow.color === 'string'
+            ? payload.ghostArrow.color
+            : ghostArrowDefaults.color,
+        width: Number.isFinite(payload.ghostArrow.width)
+          ? Math.max(1, Math.min(60, payload.ghostArrow.width))
+          : ghostArrowDefaults.width,
       };
     }
     if (payload.braid) {
@@ -2995,6 +3148,8 @@ let locationNoteDrafts = [];
     renderPins(board.pins ?? []);
     // 绳子要在便签之后画：它需要读便签上的钉子位置
     renderRopes(board.ropes ?? [], board);
+    // 幽灵箭头也依赖便签的实际尺寸；只有灯泡打开时才显示
+    renderGhostArrows(board.ghostArrows ?? [], board);
     renderInk(board.ink ?? []);
     renderInkPalette();
     renderLegend(board.legend);
@@ -4826,8 +4981,9 @@ let locationNoteDrafts = [];
       button.addEventListener('click', (event) => {
         event.stopPropagation();
         if (button.dataset.tool === 'bulb') {
-          // 灯泡暂时只是开关性质的视觉状态
+          // 灯泡控制幽灵箭头的可见/可交互
           button.classList.toggle('is-on');
+          setGhostArrowVisibility(button.classList.contains('is-on'));
           return;
         }
         const wasActive = button.classList.contains('is-active');
@@ -5799,6 +5955,7 @@ let locationNoteDrafts = [];
   // 手绘工具条
   wireInkToolbar();
   wirePipeToolbar();
+  wireGhostArrowLayer();
   refreshInkToolbar();
 
   // 标签自己的小弹窗

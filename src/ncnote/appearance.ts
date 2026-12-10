@@ -111,6 +111,8 @@ export type AppearanceKey =
   | 'arrowWidth'
   | 'arrowHead'
   | 'arrowTail'
+  | 'ghostArrowColor'
+  | 'ghostArrowWidth'
   | 'noteSelectionStyle'
   | 'noteSelectionColor'
   | 'ropeSelectionStyle'
@@ -1215,8 +1217,7 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     description: '箭头起点那一端的形状。',
     default: 'triangleFill',
     options: ROPE_END_OPTIONS,
-  },
-  {
+  },  {
     kind: 'select',
     section: '默认箭头',
     key: 'arrowTail',
@@ -1226,6 +1227,30 @@ export const APPEARANCE_CONTROLS: AppearanceControl[] = [
     description: '箭头终点那一端的形状。',
     default: 'chevron',
     options: ROPE_END_OPTIONS,
+  },
+  {
+    kind: 'color',
+    section: '幽灵箭头',
+    key: 'ghostArrowColor',
+    config: 'ghostArrow.color',
+    title: '颜色',
+    description: '幽灵箭头的颜色；只在灯泡打开时显示。',
+    default: '#8b5cf6',
+    hidden: true,
+  },
+  {
+    kind: 'range',
+    section: '幽灵箭头',
+    key: 'ghostArrowWidth',
+    config: 'ghostArrow.width',
+    title: '宽度',
+    description: '幽灵箭头的线宽。',
+    min: 2,
+    max: 40,
+    step: 1,
+    unit: 'px',
+    default: 10,
+    hidden: true,
   },
   {
     kind: 'select',

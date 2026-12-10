@@ -181,6 +181,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
       <div id="ink-layer" class="ink-layer"></div>
       <div id="notes-layer"></div>
       <div id="ropes-layer"></div>
+      <div id="ghost-arrow-layer" class="ghost-arrow-layer" hidden></div>
       <div id="highlight-layer" class="ink-layer ink-layer--highlight"></div>
       <div id="pins-layer"></div>
       <div id="ink-select-layer" class="ink-select-layer"></div>
@@ -527,6 +528,10 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
             head: appearance.arrowHead,
             tail: appearance.arrowTail,
           },
+          ghostArrow: {
+            color: appearance.ghostArrowColor,
+            width: appearance.ghostArrowWidth,
+          },
           braid: {
             curve: appearance.ropeCurve,
             sag: appearance.ropeSag,
@@ -618,6 +623,10 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
             width: appearance.arrowWidth,
             head: appearance.arrowHead,
             tail: appearance.arrowTail,
+          },
+          ghostArrow: {
+            color: appearance.ghostArrowColor,
+            width: appearance.ghostArrowWidth,
           },
           braid: {
             curve: appearance.ropeCurve,

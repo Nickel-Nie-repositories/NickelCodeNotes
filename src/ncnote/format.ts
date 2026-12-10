@@ -278,6 +278,22 @@ export interface BoardRope {
   tail: RopeEnd;
 }
 
+/**
+ * 幽灵箭头：只连接两张便签，不能自由存在。
+ * 颜色/宽度是全局设置（不进外观面板），这里只存结构。
+ */
+export type GhostArrowShape = 'straight' | 'polyline';
+
+export interface BoardGhostArrow {
+  id: string;
+  /** 起始便签 id */
+  from: string;
+  /** 结束便签 id */
+  to: string;
+  /** 默认 straight；polyline 用折线 */
+  shape?: GhostArrowShape;
+}
+
 /** 图标里的一个纯几何元素 */
 export interface IconPart {
   tag: string;
@@ -353,6 +369,8 @@ export interface Board {
   pins: BoardPin[];
   /** 绳子：两端必须挂在图钉（或便签的伪图钉）上 */
   ropes: BoardRope[];
+  /** 幽灵箭头：只连接两张便签，自动从便签边缘中点连到边缘中点 */
+  ghostArrows: BoardGhostArrow[];
   ink: BoardInkStroke[];
   legend: BoardLegend;
   /**
@@ -370,6 +388,7 @@ export const MAX_ZOOM = 8;
 export const MAX_NOTES = 2000;
 export const MAX_PINS = 2000;
 export const MAX_ROPES = 1000;
+export const MAX_GHOST_ARROWS = 1000;
 export const ROPE_STYLES: readonly RopeStyle[] = [
   'braid',
   'ribbon',
@@ -409,6 +428,7 @@ export function emptyBoard(): Board {
     notes: [],
     pins: [],
     ropes: [],
+    ghostArrows: [],
     ink: [],
     legend: { collapsed: false, items: [] },
     icons: {},
@@ -495,6 +515,9 @@ export function serializeBoard(board: Board): string {
       ...(rope.head === 'none' ? { head: undefined } : {}),
       ...(rope.tail === 'none' ? { tail: undefined } : {}),
     }));
+  }
+  if (board.ghostArrows.length > 0) {
+    output.ghostArrows = board.ghostArrows;
   }
   // 只有用户自定义图标才写进文件；内置图标不占体积
   if (Object.keys(board.icons).length > 0) {
@@ -587,6 +610,23 @@ export function parseBoard(text: string): ParseResult {
 
   const ink: BoardInkStroke[] = [];
   const rawInk = Array.isArray(raw.ink) ? raw.ink : [];
+
+  if (raw.ghostArrows !== undefined && !Array.isArray(raw.ghostArrows)) {
+    return { ok: false, error: '"ghostArrows" 必须是数组' };
+  }
+  const ghostArrows: BoardGhostArrow[] = [];
+  const noteIds = new Set(notes.map((note) => note.id));
+  const rawGhostArrows = Array.isArray(raw.ghostArrows) ? raw.ghostArrows : [];
+  for (let index = 0; index < rawGhostArrows.length; index++) {
+    if (ghostArrows.length >= MAX_GHOST_ARROWS) {
+      warnings.push(`幽灵箭头数量超过上限 ${MAX_GHOST_ARROWS}，其余已忽略。`);
+      break;
+    }
+    const parsed = parseGhostArrow(rawGhostArrows[index], index, noteIds, warnings);
+    if (parsed) {
+      ghostArrows.push(parsed);
+    }
+  }
   for (let index = 0; index < rawInk.length; index++) {
     if (ink.length >= MAX_INK_STROKES) {
       warnings.push(`手绘笔画超过上限 ${MAX_INK_STROKES}，其余已忽略。`);
@@ -603,7 +643,7 @@ export function parseBoard(text: string): ParseResult {
 
   return {
     ok: true,
-    board: { version, camera, title, description, notes, pins, ropes, ink, legend, icons },
+    board: { version, camera, title, description, notes, pins, ropes, ghostArrows, ink, legend, icons },
     warnings,
   };
 }
@@ -815,6 +855,7 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
               ? 'shader'
               : 'text';
 
+  const image = parseImage(value.image, warnings, index);
   return {
     id: typeof value.id === 'string' && value.id ? value.id : `note-${index + 1}`,
     x: value.x,
@@ -826,7 +867,7 @@ function parseNote(value: unknown, index: number, warnings: string[]): BoardNote
     text: typeof value.text === 'string' ? value.text : '',
     title: typeof value.title === 'string' ? value.title : '',
     caption: typeof value.caption === 'string' ? value.caption : '',
-    image: parseImage(value.image, warnings, index),
+    ...(image ? { image } : {}),
     tags: parseTags(value.tags, index, warnings),
     kind,
     ...(() => {
@@ -1179,6 +1220,31 @@ function parseRope(value: unknown, index: number, warnings: string[]): BoardRope
     tail: ROPE_ENDS.includes(value.tail as RopeEnd) ? (value.tail as RopeEnd) : 'none',
     accent: typeof value.accent === 'string' && value.accent ? value.accent : DEFAULT_ROPE_ACCENT,
     width,
+  };
+}
+
+function parseGhostArrow(
+  value: unknown,
+  index: number,
+  noteIds: Set<string>,
+  warnings: string[],
+): BoardGhostArrow | undefined {
+  if (!isRecord(value)) {
+    warnings.push(`ghostArrows[${index}] 不是对象，已跳过。`);
+    return undefined;
+  }
+  const from = typeof value.from === 'string' ? value.from : '';
+  const to = typeof value.to === 'string' ? value.to : '';
+  if (!from || !to || from === to || !noteIds.has(from) || !noteIds.has(to)) {
+    warnings.push(`ghostArrows[${index}] 的 from/to 必须指向两张不同的便签，已跳过。`);
+    return undefined;
+  }
+  const shape: GhostArrowShape = value.shape === 'polyline' ? 'polyline' : 'straight';
+  return {
+    id: typeof value.id === 'string' && value.id ? value.id : `ghost-arrow-${index + 1}`,
+    from,
+    to,
+    shape,
   };
 }
 

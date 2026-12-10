@@ -1513,6 +1513,21 @@
           "scope": "application",
           "description": "箭头绳子的粗细。"
         },
+        "nickelCodeNotes.ghostArrow.color": {
+          "type": "string",
+          "default": "#8b5cf6",
+          "scope": "application",
+          "description": "幽灵箭头的颜色（不进外观面板，只在灯泡打开时显示）。"
+        },
+        "nickelCodeNotes.ghostArrow.width": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 40,
+          "multipleOf": 1,
+          "default": 10,
+          "scope": "application",
+          "description": "幽灵箭头的线宽（不进外观面板，只在灯泡打开时显示）。"
+        },
         "nickelCodeNotes.arrow.head": {
           "type": "string",
           "default": "triangleFill",
