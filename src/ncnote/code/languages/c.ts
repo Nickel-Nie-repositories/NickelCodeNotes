@@ -1,5 +1,6 @@
 import type { LanguageAdapter } from '../types';
 import { C_LEX, C_KEYWORDS } from './c.lex';
+import { C_FEATURES } from './c.features';
 import { analyzeCLine } from './c.analyze';
 
 /**
@@ -14,4 +15,5 @@ export { C_LEX, C_KEYWORDS } from './c.lex';
 export const cAdapter: LanguageAdapter = {
   languageIds: ['c'],
   analyzeLine: (line, context) => analyzeCLine(line, context),
+  features: C_FEATURES,
 };

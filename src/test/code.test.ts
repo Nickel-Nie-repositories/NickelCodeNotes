@@ -1,6 +1,10 @@
 import * as assert from 'node:assert/strict';
 import { CONFIDENCE } from '../ncnote/code/confidence';
+import { buildFeatureActions, featuresForSymbolKind } from '../ncnote/code/features';
 import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/code/engine';
+import { C_FEATURES } from '../ncnote/code/languages/c.features';
+import { CPP_FEATURES } from '../ncnote/code/languages/cpp.features';
+import { buildLanguageFeatureActions } from '../ncnote/code/languages';
 import { analyzeCDeclaration, isCDeclarationStart } from '../ncnote/code/languages/c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from '../ncnote/code/languages/c.preprocessor';
 import { classifyLocally } from '../ncnote/code/local';
@@ -190,6 +194,32 @@ suite('code 分析框架', () => {
     assert.ok(refs.some((ref) => ref.name === 'Red' && ref.kind === 'enumMember'));
     refs = await analyzeLine('using Vec2f = geometry::Vec2;', 'cpp', context(documentText, 8));
     assert.ok(refs.some((ref) => ref.name === 'Vec2f' && ref.kind === 'typeAlias'));
+  });
+
+  test('功能表：函数/变量 × 符号生成右键动作', () => {
+    const actions = buildLanguageFeatureActions('c', [
+      { name: 'f', kind: 'function', refType: 'call' },
+      { name: 'a', kind: 'variable', refType: 'argument' },
+      { name: 'b', kind: 'variable', refType: 'argument' },
+    ]);
+    const labels = actions.map((action) => action.label);
+    assert.ok(labels.includes('查找函数 f 引用'), JSON.stringify(labels));
+    assert.ok(labels.includes('查找函数 f 被引用'), JSON.stringify(labels));
+    assert.ok(labels.includes('追溯变量 a') && labels.includes('跟踪变量 a'), JSON.stringify(labels));
+    assert.ok(labels.includes('追溯变量 b') && labels.includes('跟踪变量 b'), JSON.stringify(labels));
+  });
+
+  test('功能表：unknown kind 按 refType 兜底', () => {
+    const actions = buildFeatureActions(C_FEATURES, [
+      { name: 'f', kind: 'unknown', refType: 'call' },
+    ]);
+    assert.ok(actions.some((action) => action.label === '查找函数 f 引用'), JSON.stringify(actions));
+  });
+
+  test('功能表：C++ 类/方法有对应功能', () => {
+    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'class').some((feature) => feature.id === 'cpp.type.members'));
+    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.function.incoming'));
+    assert.ok(featuresForSymbolKind(C_FEATURES, 'variable').some((feature) => feature.id === 'c.variable.tracePrevious'));
   });
 
   test('外层作用域：类/方法/block', () => {

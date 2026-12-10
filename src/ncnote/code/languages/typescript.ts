@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { CSTYLE_LEX, tokenizeLine } from '../tokenize';
 import { lineIsIncomplete } from '../utils';
+import { TS_FEATURES } from './typescript.features';
 
 /**
  * TypeScript 的语言入口。
@@ -46,4 +47,5 @@ export async function analyzeTypeScriptLine(
 export const typescriptAdapter: LanguageAdapter = {
   languageIds: ['typescript'],
   analyzeLine: (line, context) => analyzeTypeScriptLine(line, context),
+  features: TS_FEATURES,
 };
