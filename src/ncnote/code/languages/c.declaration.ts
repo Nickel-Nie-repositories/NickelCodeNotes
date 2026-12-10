@@ -242,10 +242,10 @@ function parseDeclaratorSegment(
   let kind: SymbolKind;
   if (context.typedef) {
     kind = 'typeAlias';
-  } else if (context.field) {
-    kind = 'field';
   } else if (parsed.isFunction && !(parsed.parenthesized && parsed.pointer)) {
     kind = 'function';
+  } else if (context.field) {
+    kind = 'field';
   } else if (context.parameter) {
     kind = 'variable';
   } else if ((context.baseConst && !parsed.pointer) || parsed.pointerConst) {

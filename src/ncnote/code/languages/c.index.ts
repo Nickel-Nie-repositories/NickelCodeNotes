@@ -1,6 +1,9 @@
 import type { Node, TokenNode } from '../nodes';
 import { buildNodeTree } from '../nodes';
 import { createRefSink } from '../refs';
+import { registerFileSymbols } from '../projectIndex';
+import type { ProjectSymbol } from '../projectIndex';
+import { findEnclosingScopes, isContainerScope } from '../scope';
 import { tokenizeLine } from '../tokenize';
 import type { AnalyzedLineRef } from '../types';
 import type { SymbolKind } from '../kinds';
@@ -57,6 +60,7 @@ function indexLine(
   lineNumber: number,
   index: CFileIndex,
   knownTypes: Set<string>,
+  field: boolean,
 ): void {
   const tokens = tokenizeLine(lineText, { ...C_LEX, keywords: C_KEYWORDS });
   const tree = buildNodeTree(tokens);
@@ -86,7 +90,7 @@ function indexLine(
   }
 
   const refs: AnalyzedLineRef[] = [];
-  analyzeCDeclaration(tree.children, createRefSink(refs));
+  analyzeCDeclaration(tree.children, createRefSink(refs), { field });
   for (const ref of collectDeclarationRefs(refs)) {
     index.entries.set(ref.name, {
       name: ref.name,
@@ -108,7 +112,10 @@ export function indexCText(text: string): CFileIndex {
   const knownTypes = new Set<string>();
   const lines = text.split(/\r?\n/);
   for (let line = 0; line < lines.length; line += 1) {
-    indexLine(lines[line] ?? '', line, index, knownTypes);
+    const scopes = findEnclosingScopes(text, line);
+    const nearest = [...scopes].reverse().find((scope) => scope.kind !== 'block');
+    const field = Boolean(nearest && isContainerScope(nearest.kind));
+    indexLine(lines[line] ?? '', line, index, knownTypes, field);
   }
   return index;
 }
@@ -127,6 +134,18 @@ export function getCFileIndex(
     return cached.index;
   }
   const index = indexCText(text);
+  if (documentKey) {
+    const symbols: ProjectSymbol[] = [...index.entries.values()].map((entry) => ({
+      name: entry.name,
+      kind: entry.kind,
+      uri: documentKey,
+      line: entry.line,
+      start: entry.start,
+      end: entry.end,
+      language: 'c',
+    }));
+    registerFileSymbols(documentKey, symbols);
+  }
   indexCache.set(documentKey, { version, index });
   return index;
 }

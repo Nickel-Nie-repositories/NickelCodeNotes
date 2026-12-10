@@ -136,8 +136,60 @@ suite('code 分析框架', () => {
 
   test('C 完整入口：成员访问', async () => {
     const refs = await analyzeLine('obj.method();', 'c', context('obj.method();'));
-    assert.ok(refs.some((ref) => ref.name === 'method' && ref.refType === 'access'));
+    assert.ok(refs.some((ref) => ref.name === 'obj' && ref.refType === 'access'));
     assert.ok(refs.some((ref) => ref.name === 'method' && ref.refType === 'call'));
+    assert.ok(!refs.some((ref) => ref.name === 'method' && ref.refType === 'access'));
+  });
+
+  test('C 完整入口：结构体字段写', async () => {
+    const documentText = [
+      'struct Point { int x; int y; };',
+      'struct Point pts[3];',
+      'pts[0].x = 1;',
+    ].join('\n');
+    const refs = await analyzeLine('pts[0].x = 1;', 'c', context(documentText, 2));
+    assert.ok(refs.some((ref) => ref.name === 'x' && ref.kind === 'field' && ref.refType === 'write'), JSON.stringify(refs));
+    assert.ok(!refs.some((ref) => ref.name === 'x' && ref.refType === 'access'), JSON.stringify(refs));
+  });
+
+  test('C 成员作为参数/运算：容器 access，成员 argument/read', async () => {
+    let refs = await analyzeLine('f(s.value);', 'c', context('f(s.value);'));
+    assert.ok(refs.some((ref) => ref.name === 's' && ref.refType === 'access'), JSON.stringify(refs));
+    assert.ok(refs.some((ref) => ref.name === 'value' && ref.refType === 'argument'), JSON.stringify(refs));
+
+    refs = await analyzeLine('s.value + 1;', 'c', context('s.value + 1;'));
+    assert.ok(refs.some((ref) => ref.name === 's' && ref.refType === 'access'), JSON.stringify(refs));
+    assert.ok(refs.some((ref) => ref.name === 'value' && ref.refType === 'read'), JSON.stringify(refs));
+  });
+
+  test('C++ 入口：class/namespace/enum/using/字段/方法', async () => {
+    assert.ok(supportsLanguage('cpp'));
+    const documentText = [
+      'class Shape {',
+      'public:',
+      '  int id_ = 0;',
+      '  void setName(const std::string& name) { }',
+      '};',
+      'namespace geometry {',
+      '  enum class Color : int { Red, Green };',
+      '}',
+      'using Vec2f = geometry::Vec2;',
+      'struct Vec2 { double x; double y; };',
+    ].join('\n');
+
+    let refs = await analyzeLine('class Shape {', 'cpp', context(documentText, 0));
+    assert.ok(refs.some((ref) => ref.name === 'Shape' && ref.kind === 'class'));
+    refs = await analyzeLine('  int id_ = 0;', 'cpp', context(documentText, 2));
+    assert.ok(refs.some((ref) => ref.name === 'id_' && ref.kind === 'field'));
+    refs = await analyzeLine('  void setName(const std::string& name) { }', 'cpp', context(documentText, 3));
+    assert.ok(refs.some((ref) => ref.name === 'setName' && ref.kind === 'method'));
+    refs = await analyzeLine('namespace geometry {', 'cpp', context(documentText, 5));
+    assert.ok(refs.some((ref) => ref.name === 'geometry' && ref.kind === 'namespace'));
+    refs = await analyzeLine('  enum class Color : int { Red, Green };', 'cpp', context(documentText, 6));
+    assert.ok(refs.some((ref) => ref.name === 'Color' && ref.kind === 'enum'));
+    assert.ok(refs.some((ref) => ref.name === 'Red' && ref.kind === 'enumMember'));
+    refs = await analyzeLine('using Vec2f = geometry::Vec2;', 'cpp', context(documentText, 8));
+    assert.ok(refs.some((ref) => ref.name === 'Vec2f' && ref.kind === 'typeAlias'));
   });
 
   test('外层作用域：类/方法/block', () => {

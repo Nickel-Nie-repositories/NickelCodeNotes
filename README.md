@@ -321,7 +321,7 @@
 
 ### 代码分析框架（开发中）
 
-`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架。L0/L1 已实现；C 走全量递归下降（不再使用 L2 规则表），L2/L3 规则框架保留给其他语言/局部结构：
+`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架。L0/L1 已实现；C/C++ 走全量递归下降（不再使用 L2 规则表），L2/L3 规则框架保留给其他语言/局部结构：
 
 - `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
 - `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
@@ -348,8 +348,13 @@
 - `languages/c.declaration.ts`：C 的 L3 声明解析（类型说明符、typedef、struct/union/enum、多声明符、指针/数组/函数声明符、函数指针、参数、字段、位域；初始化器只跳过不分析）。
 - `languages/c.preprocessor.ts`：C 预处理行分析（`#include` → import file、`#define` → macro；预处理不是符号中心的 L2，单列一层）。
 - `languages/c.analyze.ts`：C 的唯一入口 `analyzeCLine`——词法 → 预处理 / 表达式 / 声明，全量递归下降；声明解析产出 declaration/type/field/constant/macro，表达式解析产出 call/argument/operand/access。
-- `languages/c.expression.ts`：C 表达式 refs 识别（调用、参数、operand、成员 access，不计算优先级）。
+- `languages/c.expression.ts`：C 表达式 refs 识别（调用、参数、operand；成员访问的容器/接收者标 `access`，成员本身按 call/argument/write/read 标注，不计算优先级）。
 - `languages/c.index.ts`：C 文件级声明索引（typedef/struct/enum/macro/function/variable），按 uri+version 缓存；声明解析用它回答“这个名字是什么类型”。
+- `languages/cpp.lex.ts`：C++ 关键字表（C 关键字 + C++ 关键字），词法沿用 C 的注释/字符串规则。
+- `languages/cpp.analyze.ts`：C++ 第一版解析——class/struct/union/enum/namespace/using、构造/析构、`template` 参数、class 头部只到 `{`；成员由后续行按作用域解析。
+- `languages/cpp.declaration.ts`：C++ 声明归一化（constexpr → const、virtual/explicit/friend 去掉、引用 & → 指针、std:: 前缀去掉），再复用 C 的声明解析；不改 C 解析器。
+- `projectIndex.ts`：项目级共享符号表（.c / .cpp 共用），按 uri 登记，查询时优先当前文件；C 文件索引整文件登记，C++ 逐行登记声明。
+- `languages/cpp.ts`：C++ 适配器，语言 id `cpp`，已注册到入口表。
 - `REF_KINDS` 新增 `argument`（作为实参传入）和 `operand`（参与运算），`read` 保留为通用读取。
 
 加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。

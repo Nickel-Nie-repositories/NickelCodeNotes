@@ -24,6 +24,7 @@ export const SYMBOL_KINDS = [
   'function',
   'method',
   'constructor',
+  'destructor',
   'property',
   'field',
   'variable',
@@ -49,6 +50,7 @@ export const REF_KINDS = [
   'extends',
   'implements',
   'read',
+  // 作为成员访问的容器/接收者被访问（s.value 里的 s），不是成员本身的操作
   'access',
   'argument',
   'operand',

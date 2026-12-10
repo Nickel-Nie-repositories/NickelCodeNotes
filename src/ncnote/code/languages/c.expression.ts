@@ -64,6 +64,16 @@ function emitAccess(node: TokenNode, sink: RefSink, options: CExpressionOptions)
   );
 }
 
+function emitRead(node: TokenNode, sink: RefSink, options: CExpressionOptions): void {
+  sink.emit(
+    nodeRef(node, {
+      refType: 'read',
+      kind: options.symbolKind?.(node.token.value) ?? 'unknown',
+      confidence: CONFIDENCE.structure,
+    }),
+  );
+}
+
 function emitOperand(node: TokenNode, sink: RefSink, options: CExpressionOptions): void {
   sink.emit(
     nodeRef(node, {
@@ -74,18 +84,82 @@ function emitOperand(node: TokenNode, sink: RefSink, options: CExpressionOptions
   );
 }
 
+const ASSIGNMENT_OPERATORS = new Set([
+  '=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', '&&=', '||=', '??=',
+]);
+
+function isAssignmentOperator(node: Node | undefined): boolean {
+  return Boolean(
+    node &&
+      node.kind === 'token' &&
+      node.token.kind === 'operator' &&
+      ASSIGNMENT_OPERATORS.has(node.token.value),
+  );
+}
+
+function emitWrite(node: TokenNode, sink: RefSink, options: CExpressionOptions): void {
+  sink.emit(
+    nodeRef(node, {
+      refType: 'write',
+      kind: options.symbolKind?.(node.token.value) ?? 'unknown',
+      confidence: CONFIDENCE.local,
+    }),
+  );
+}
+
 function emitType(node: TokenNode, kind: SymbolKind, sink: RefSink): void {
   sink.emit(nodeRef(node, { refType: 'type', kind, confidence: CONFIDENCE.structure }));
 }
 
 function analyzeArguments(group: GroupNode, sink: RefSink, options: CExpressionOptions): void {
   for (const argument of splitArgs(group)) {
+    if (analyzeSimpleMemberChain(argument, sink, options)) {
+      continue;
+    }
     if (argument.length === 1 && isIdentifier(argument[0])) {
       emitArgument(argument[0], sink, options);
       continue;
     }
     analyzeCExpression(argument, sink, options);
   }
+}
+
+/**
+ * 单个成员访问表达式作为参数：
+ *   f(s.value)      → s: access, value: argument
+ *   f(s.getValue()) → s: access, getValue: call
+ */
+function analyzeSimpleMemberChain(
+  nodes: Node[],
+  sink: RefSink,
+  options: CExpressionOptions,
+): boolean {
+  if (nodes.length !== 3 && nodes.length !== 4) {
+    return false;
+  }
+  const base = nodes[0];
+  const operator = nodes[1];
+  const member = nodes[2];
+  if (!isIdentifier(base) || !isIdentifier(member)) {
+    return false;
+  }
+  if (!isToken(operator, '.') && !isToken(operator, '->')) {
+    return false;
+  }
+
+  emitAccess(base, sink, options);
+  if (nodes.length === 3) {
+    emitArgument(member, sink, options);
+    return true;
+  }
+
+  const call = nodes[3];
+  if (!isGroup(call, '(')) {
+    return false;
+  }
+  emitCall(member, sink, options);
+  analyzeArguments(call, sink, options);
+  return true;
 }
 
 export function analyzeCExpression(
@@ -125,26 +199,38 @@ export function analyzeCExpression(
     const prev = nodes[index - 1];
     const next = nodes[index + 1];
     const isMember = isToken(prev, '.') || isToken(prev, '->');
+    const isReceiver = isToken(next, '.') || isToken(next, '->');
     const isCall = isGroup(next, '(');
 
-    if (isMember) {
+    // 成员访问的“容器/接收者”：s.value 里的 s
+    if (isReceiver) {
       emitAccess(node, sink, options);
+      continue;
+    }
+
+    if (isMember) {
       if (isCall) {
         emitCall(node, sink, options);
         analyzeArguments(next, sink, options);
+        index += 1;
+      } else if (isAssignmentOperator(next)) {
+        emitWrite(node, sink, options);
       } else {
-        // 成员参与运算时也带一个 operand 角色；单独访问则只有 access
-        const after = nodes[index + 1];
-        if (after?.kind === 'token' && after.token.kind === 'operator') {
-          emitOperand(node, sink, options);
-        }
+        // 成员本身的普通读/运算
+        emitRead(node, sink, options);
       }
+      continue;
+    }
+
+    if (isAssignmentOperator(next)) {
+      emitWrite(node, sink, options);
       continue;
     }
 
     if (isCall) {
       emitCall(node, sink, options);
       analyzeArguments(next, sink, options);
+      index += 1;
       continue;
     }
 

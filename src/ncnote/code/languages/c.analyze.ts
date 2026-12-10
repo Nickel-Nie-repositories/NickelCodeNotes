@@ -9,6 +9,7 @@ import { C_KEYWORDS, C_LEX } from './c.lex';
 import { analyzeCDeclaration, isCDeclarationStart } from './c.declaration';
 import { analyzeCExpression } from './c.expression';
 import { getCFileIndex } from './c.index';
+import { lookupProjectKind } from '../projectIndex';
 import { analyzeCPreprocessor, isCPreprocessorLine } from './c.preprocessor';
 
 /**
@@ -66,9 +67,13 @@ export async function analyzeCLine(
   const index = getCFileIndex(context.documentKey, context.documentVersion, context.documentText);
   const typeKind = (name: string) => {
     const entry = index.entries.get(name);
-    return entry && TYPE_KINDS.has(entry.kind) ? entry.kind : undefined;
+    if (entry && TYPE_KINDS.has(entry.kind)) {
+      return entry.kind;
+    }
+    const projectKind = lookupProjectKind(name, context.documentKey);
+    return projectKind && TYPE_KINDS.has(projectKind) ? projectKind : undefined;
   };
-  const symbolKind = (name: string) => index.entries.get(name)?.kind;
+  const symbolKind = (name: string) => index.entries.get(name)?.kind ?? lookupProjectKind(name, context.documentKey);
 
   const scope = nearestSymbolScope(context, context.documentText);
   const fieldScope = Boolean(scope && isContainerScope(scope.kind));
@@ -80,7 +85,9 @@ export async function analyzeCLine(
   };
 
   const first = firstIdentifier(tree.children);
-  const firstKind = first ? index.entries.get(first.token.value)?.kind : undefined;
+  const firstKind = first
+    ? (index.entries.get(first.token.value)?.kind ?? lookupProjectKind(first.token.value, context.documentKey))
+    : undefined;
   const looksLikeDeclaration =
     isCDeclarationStart(tree.children) ||
     Boolean(firstKind && TYPE_KINDS.has(firstKind));
