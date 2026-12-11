@@ -3073,12 +3073,16 @@ body.is-dragging * {
 #ghost-arrow-layer.is-visible .ghost-arrow.is-active .ghost-arrow__ink {
   opacity: 0.8;
 }
-#viewport.is-prune-mode #ghost-arrow-layer.is-visible .ghost-arrow path,
-#viewport.is-prune-mode #ghost-arrow-layer.is-visible .ghost-arrow polygon {
+#viewport.is-pipe-mode #ghost-arrow-layer.is-visible .ghost-arrow path,
+#viewport.is-pipe-mode #ghost-arrow-layer.is-visible .ghost-arrow polygon {
   cursor: inherit;
 }
 .confirm-dialog__message {
   margin: 0 0 4px;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+#viewport.is-pipe-mode .note,
+#viewport.is-pipe-mode .note * {
+  cursor: inherit;
 }

@@ -348,6 +348,7 @@
 - 便签分析完成时 provider 用菜单声明 + 当前语言能力生成动作并回传 webview；右键菜单按功能分组，组内列符号，语句级「展开下一步骤」单独一项。
 - 执行菜单时 provider 负责反复调用语言功能、逐个算位置、写便签/幽灵箭头；语言层不负责递归展开或布局。
 - 由「展开下一步骤」生成的便签会自动与来源便签之间写入一条幽灵箭头，这是幽灵箭头唯一的产生方式。
+- 剪断/固化：点击幽灵箭头删除它并重算森林（树自动分裂）；固化还会在两端建裸图钉，用剪贴板里的箭头样式（没有则用默认箭头外观）放一条普通绳子。
 - `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
 - `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；
 - `pending.ts`：待填符号表（`Map<string, PendingSymbol>`），支持加入（重复不重置）、标记 kind/refType、按插入顺序 pop、填一个删一个、判空；用 Map 而非 Set，因为每个符号还要带 `TokenNode`、阶段、已试规则等元数据。

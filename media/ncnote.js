@@ -2217,6 +2217,37 @@ let confirmAction = null;
         vscode.postMessage({ type: 'pruneGhostArrow', id: arrow.dataset.id });
         return;
       }
+      if (activePipeTool === 'cut') {
+        vscode.postMessage({ type: 'cutGhostArrow', id: arrow.dataset.id });
+        return;
+      }
+      if (activePipeTool === 'solidify') {
+        const from = {
+          x: Number(arrow.dataset.fromX),
+          y: Number(arrow.dataset.fromY),
+        };
+        const to = {
+          x: Number(arrow.dataset.toX),
+          y: Number(arrow.dataset.toY),
+        };
+        if (
+          Number.isFinite(from.x) &&
+          Number.isFinite(from.y) &&
+          Number.isFinite(to.x) &&
+          Number.isFinite(to.y)
+        ) {
+          vscode.postMessage({
+            type: 'solidifyGhostArrow',
+            id: arrow.dataset.id,
+            from,
+            to,
+          });
+        }
+        return;
+      }
+      if (activePipeTool === 'collapse') {
+        return;
+      }
       arrow.classList.toggle('is-active');
     });
   }
@@ -2251,6 +2282,10 @@ let confirmAction = null;
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('class', 'ghost-arrow');
       svg.dataset.id = arrow.id;
+      svg.dataset.fromX = String(fromPoint.x);
+      svg.dataset.fromY = String(fromPoint.y);
+      svg.dataset.toX = String(toPoint.x);
+      svg.dataset.toY = String(toPoint.y);
       svg.setAttribute('viewBox', `${left} ${top} ${right - left} ${bottom - top}`);
       svg.style.left = `${left}px`;
       svg.style.top = `${top}px`;
@@ -2681,6 +2716,8 @@ let confirmAction = null;
   }
 
   function enterRopeMode() {
+    ensureExclusiveMode('rope');
+    refreshCursorMode();
     hideMenu();
     ropeMode = { from: null, targets: collectAnchors(), draft: null };
     viewportEl.classList.add('is-rope-mode');
@@ -4200,6 +4237,8 @@ let confirmAction = null;
   }
 
   function enterLegendStamp(sample) {
+    ensureExclusiveMode('legend');
+    refreshCursorMode();
     legendStamp = sample;
     exitLegendGhost();
     legendGhostEl = buildLegendGhost(sample);
@@ -4912,6 +4951,8 @@ let confirmAction = null;
   }
 
   function enterInkTool(tool) {
+    ensureExclusiveMode('ink');
+    refreshCursorMode();
     inkTool = tool;
     renderInkSelectionBox();
     if (tool !== 'eraser') {
@@ -5016,18 +5057,55 @@ let confirmAction = null;
     }
   }
 
-  function updatePruneCursor() {
-    const active = activePipeTool === 'prune';
-    viewportEl.classList.toggle('is-prune-mode', active);
+  function refreshCursorMode() {
+    const active = Boolean(activePipeTool);
+    viewportEl.classList.toggle('is-pipe-mode', active);
     if (!active) {
       viewportEl.style.cursor = '';
       return;
     }
-    const button = document.querySelector('.pipe-tool[data-tool="prune"]');
+    const button = document.querySelector(
+      `.pipe-tool[data-tool="${activePipeTool}"]`,
+    );
     const icon = button
       ? getComputedStyle(button).getPropertyValue('--pipe-icon').trim()
       : '';
     viewportEl.style.cursor = icon ? `${icon} 12 12, crosshair` : 'crosshair';
+  }
+
+  function exitPipeTool() {
+    activePipeTool = null;
+    for (const button of Array.from(document.querySelectorAll('.pipe-tool'))) {
+      button.classList.remove('is-active');
+    }
+    refreshCursorMode();
+  }
+
+  function ensureExclusiveMode(mode) {
+    if (mode !== 'pipe' && activePipeTool) {
+      exitPipeTool();
+    }
+    if (mode !== 'ink' && inkTool) {
+      exitInkTool();
+    }
+    if (mode !== 'rope' && ropeMode) {
+      exitRopeMode();
+    }
+    if (mode !== 'legend' && legendStamp) {
+      exitLegendStamp();
+    }
+  }
+
+  function setActivePipeTool(tool) {
+    const next = activePipeTool === tool ? null : tool;
+    if (next) {
+      ensureExclusiveMode('pipe');
+    }
+    activePipeTool = next;
+    for (const button of Array.from(document.querySelectorAll('.pipe-tool'))) {
+      button.classList.toggle('is-active', button.dataset.tool === next);
+    }
+    refreshCursorMode();
   }
 
   function wirePipeToolbar() {
@@ -5056,15 +5134,7 @@ let confirmAction = null;
           );
           return;
         }
-        const wasActive = button.classList.contains('is-active');
-        for (const other of Array.from(document.querySelectorAll('.pipe-tool'))) {
-          other.classList.remove('is-active');
-        }
-        activePipeTool = wasActive ? null : button.dataset.tool || null;
-        if (!wasActive) {
-          button.classList.add('is-active');
-        }
-        updatePruneCursor();
+        setActivePipeTool(button.dataset.tool || null);
       });
     }
   }
@@ -6187,6 +6257,13 @@ let confirmAction = null;
       return;
     }
 
+    // 烟斗工具模式：Esc 退出
+    if (activePipeTool) {
+      event.preventDefault();
+      exitPipeTool();
+      return;
+    }
+
     // 标签小弹窗：Esc 先关它
     if (tagDialogEl && !tagDialogEl.hidden) {
       event.preventDefault();
@@ -6433,6 +6510,11 @@ let confirmAction = null;
       exitInkTool();
       return;
     }
+    if (activePipeTool) {
+      event.preventDefault();
+      exitPipeTool();
+      return;
+    }
     event.preventDefault();
 
     if (dialogOpen) {
@@ -6666,6 +6748,16 @@ let confirmAction = null;
         ) {
           return;
         }
+
+    // 塌缩模式：左键点便签不进入拖拽，交给 click 处理
+    if (activePipeTool === 'collapse' && event.button === 0) {
+      const noteEl = event.target?.closest?.('.note');
+      if (noteEl) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
 
     // 手绘模式：画线 / 擦除；右键退出
     if (inkTool) {
@@ -7079,6 +7171,18 @@ let confirmAction = null;
 
   // 便签里的链接：不在 webview 内导航，交给扩展用系统方式打开
   viewportEl.addEventListener('click', (event) => {
+    // 塌缩模式：只处理便签
+    if (activePipeTool === 'collapse') {
+      const noteEl = event.target?.closest?.('.note');
+      const id = noteEl?.dataset?.id;
+      if (id) {
+        event.preventDefault();
+        event.stopPropagation();
+        vscode.postMessage({ type: 'collapseGhostNote', id });
+        return;
+      }
+    }
+
     // 语法结果按钮：有缓存直接开弹窗，没有就先请求一次单行分析
     const syntaxButton = event.target?.closest?.('.note__syntax-button');
     if (syntaxButton) {

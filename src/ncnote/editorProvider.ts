@@ -17,6 +17,7 @@ import {
   ROPE_END_LABELS,
   ROPE_ENDS,
   ROPE_STYLES,
+  createPin,
   expandClipboardPayload,
   buildLegendSample,
   DEFAULT_NOTE_WIDTH,
@@ -821,6 +822,30 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 剪枝：从一条幽灵箭头开始删掉整棵生成分支
         if (message?.type === 'pruneGhostArrow') {
           void pruneGhostArrow(document, panel, message.id);
+          return;
+        }
+
+        // 剪断：只删除幽灵箭头，让生成树分成两棵
+        if (message?.type === 'cutGhostArrow') {
+          void cutGhostArrow(document, panel, message.id);
+          return;
+        }
+
+        // 固化：删除幽灵箭头，在原位置放一条普通箭头
+        if (message?.type === 'solidifyGhostArrow') {
+          void solidifyGhostArrow(
+            document,
+            panel,
+            message.id,
+            (message as { from?: unknown }).from,
+            (message as { to?: unknown }).to,
+          );
+          return;
+        }
+
+        // 塌缩：删除便签，把父节点和子节点接起来
+        if (message?.type === 'collapseGhostNote') {
+          void collapseGhostNote(document, panel, message.id);
           return;
         }
 
@@ -3118,6 +3143,279 @@ export async function pruneGhostArrow(
     type: 'toast',
     text: `已剪枝：删除 ${branchNotes.size} 张便签`,
   });
+}
+
+/** 删除一条幽灵箭头并重算生成森林；返回是否真的删掉了 */
+function detachGhostArrow(record: Record<string, unknown>, arrowId: string): boolean {
+  if (!Array.isArray(record.ghostArrows)) {
+    return false;
+  }
+  const arrows = record.ghostArrows as BoardGhostArrow[];
+  const kept = arrows.filter((arrow) => arrow.id !== arrowId);
+  if (kept.length === arrows.length) {
+    return false;
+  }
+
+  if (kept.length > 0) {
+    record.ghostArrows = kept;
+    const notes = Array.isArray(record.notes)
+      ? (record.notes as Array<Record<string, unknown>>)
+      : [];
+    const noteIds = new Set(
+      notes
+        .map((note) => (typeof note.id === 'string' ? note.id : ''))
+        .filter(Boolean),
+    );
+    const trees = rebuildGhostTrees(kept, noteIds);
+    if (trees.length > 0) {
+      record.ghostTrees = trees;
+    } else {
+      delete record.ghostTrees;
+    }
+  } else {
+    delete record.ghostArrows;
+    delete record.ghostTrees;
+  }
+  return true;
+}
+
+/** 塌缩：删除便签，用父节点/子节点重新连接；歧义时只提示不写板 */
+export async function collapseGhostNote(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  noteId: unknown,
+): Promise<void> {
+  if (typeof noteId !== 'string') {
+    return;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.notes) || !Array.isArray(record.ghostArrows)) {
+    return;
+  }
+  const notes = record.notes as Array<Record<string, unknown>>;
+  if (!notes.some((note) => note && typeof note === 'object' && note.id === noteId)) {
+    return;
+  }
+
+  const arrows = record.ghostArrows as BoardGhostArrow[];
+  const incoming = arrows.filter((arrow) => arrow.to === noteId);
+  const outgoing = arrows.filter((arrow) => arrow.from === noteId);
+
+  const toast = (text: string): void => {
+    void panel.webview.postMessage({ type: 'toast', text });
+  };
+
+  // 只有两侧都分叉时才无法无歧义地选择连接对象；单父/单子都允许
+  if (incoming.length > 1 && outgoing.length > 1) {
+    toast('无法塌缩：该便签的父节点和子节点都不止一个');
+    return;
+  }
+  if (incoming.length === 0 && outgoing.length > 1) {
+    toast('无法塌缩：该根便签有多个子节点，移除后树会分裂');
+    return;
+  }
+
+  const parentIds = incoming.map((arrow) => arrow.from);
+  const keptArrows = arrows.filter(
+    (arrow) => arrow.from !== noteId && arrow.to !== noteId,
+  );
+  if (parentIds.length > 0) {
+    const existing = new Set(
+      keptArrows.map((arrow) => `${arrow.from}\u0000${arrow.to}`),
+    );
+    for (const parentId of parentIds) {
+      for (const child of outgoing) {
+        const key = `${parentId}\u0000${child.to}`;
+        if (existing.has(key)) {
+          continue;
+        }
+        existing.add(key);
+        keptArrows.push({
+          id:
+            globalThis.crypto?.randomUUID?.() ??
+            `ghost-arrow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          from: parentId,
+          to: child.to,
+          shape: child.shape ?? 'straight',
+        });
+      }
+    }
+  }
+
+  record.notes = notes.filter((note) => !(note && typeof note === 'object' && note.id === noteId));
+  if (keptArrows.length > 0) {
+    record.ghostArrows = keptArrows;
+    const keptNoteIds = new Set(
+      (record.notes as Array<Record<string, unknown>>)
+        .map((note) => (note && typeof note === 'object' && typeof note.id === 'string' ? note.id : ''))
+        .filter(Boolean),
+    );
+    record.ghostTrees = rebuildGhostTrees(keptArrows, keptNoteIds);
+  } else {
+    delete record.ghostArrows;
+    delete record.ghostTrees;
+  }
+
+  await replaceRaw(document, record);
+  toast('已塌缩便签');
+}
+
+/** 剪断：只删幽灵箭头，便签保留；森林自动分裂 */
+export async function cutGhostArrow(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  arrowId: unknown,
+): Promise<void> {
+  if (typeof arrowId !== 'string') {
+    return;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (!detachGhostArrow(record, arrowId)) {
+    return;
+  }
+  await replaceRaw(document, record);
+  void panel.webview.postMessage({ type: 'toast', text: '已剪断幽灵箭头' });
+}
+
+function numberPoint(value: unknown): { x: number; y: number } | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  const point = value as { x?: unknown; y?: unknown };
+  if (typeof point.x !== 'number' || typeof point.y !== 'number') {
+    return null;
+  }
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return null;
+  }
+  return { x: point.x, y: point.y };
+}
+
+function validHex(value: unknown): string | undefined {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+    ? value.toLowerCase()
+    : undefined;
+}
+
+/** 固化：删幽灵箭头，在原端点建裸图钉并放一条普通箭头 */
+export async function solidifyGhostArrow(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+  arrowId: unknown,
+  fromRaw: unknown,
+  toRaw: unknown,
+): Promise<void> {
+  if (typeof arrowId !== 'string') {
+    return;
+  }
+  const from = numberPoint(fromRaw);
+  const to = numberPoint(toRaw);
+  if (!from || !to) {
+    return;
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    return;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (!detachGhostArrow(record, arrowId)) {
+    return;
+  }
+
+  const appearance = readAppearance();
+  const clipRope = clipboardPayload?.ropes[0] ?? {};
+  const style = ROPE_STYLES.includes(clipRope.style as RopeStyle)
+    ? (clipRope.style as RopeStyle)
+    : ROPE_STYLES.includes(appearance.arrowStyle as RopeStyle)
+      ? (appearance.arrowStyle as RopeStyle)
+      : DEFAULT_ROPE_STYLE;
+  const color =
+    validHex(clipRope.color) ??
+    validHex(appearance.arrowColor) ??
+    DEFAULT_ROPE_COLOR;
+  const accent =
+    validHex(clipRope.accent) ??
+    validHex(appearance.arrowAccent) ??
+    DEFAULT_ROPE_ACCENT;
+  const width = Math.round(
+    Math.min(
+      MAX_ROPE_WIDTH,
+      Math.max(
+        MIN_ROPE_WIDTH,
+        typeof clipRope.width === 'number' && Number.isFinite(clipRope.width)
+          ? clipRope.width
+          : typeof appearance.arrowWidth === 'number'
+            ? appearance.arrowWidth
+            : DEFAULT_ROPE_WIDTH,
+      ),
+    ),
+  );
+  const head = ROPE_ENDS.includes(clipRope.head as RopeEnd)
+    ? (clipRope.head as RopeEnd)
+    : ROPE_ENDS.includes(appearance.arrowHead as RopeEnd)
+      ? (appearance.arrowHead as RopeEnd)
+      : 'none';
+  const tail = ROPE_ENDS.includes(clipRope.tail as RopeEnd)
+    ? (clipRope.tail as RopeEnd)
+    : ROPE_ENDS.includes(appearance.arrowTail as RopeEnd)
+      ? (appearance.arrowTail as RopeEnd)
+      : 'none';
+
+  const fromPin = createPin(from);
+  const toPin = createPin(to);
+  if (!Array.isArray(record.pins)) {
+    record.pins = [];
+  }
+  if (!Array.isArray(record.ropes)) {
+    record.ropes = [];
+  }
+  const pins = record.pins as Array<Record<string, unknown>>;
+  const ropes = record.ropes as Array<Record<string, unknown>>;
+  pins.push({ id: fromPin.id, x: fromPin.x, y: fromPin.y });
+  pins.push({ id: toPin.id, x: toPin.x, y: toPin.y });
+  ropes.push({
+    id:
+      globalThis.crypto?.randomUUID?.() ??
+      `rope-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    from: { kind: 'pin', id: fromPin.id },
+    to: { kind: 'pin', id: toPin.id },
+    style,
+    color,
+    accent,
+    width,
+    head,
+    tail,
+  });
+
+  await replaceRaw(document, record);
+  void panel.webview.postMessage({ type: 'toast', text: '已固化幽灵箭头' });
 }
 
 /**
