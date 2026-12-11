@@ -282,6 +282,7 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         <button class="pipe-tool" type="button" data-tool="cut" title="剪断" style="--pipe-icon:url('${iconUri('cut')}')"></button>
         <button class="pipe-tool" type="button" data-tool="collapse" title="塌缩" style="--pipe-icon:url('${iconUri('collapse')}')"></button>
         <button class="pipe-tool" type="button" data-tool="solidify" title="固化" style="--pipe-icon:url('${iconUri('solidify')}')"></button>
+        <button class="pipe-tool" type="button" data-tool="reanalyzeAll" title="全部重新分析" style="--pipe-icon:url('${iconUri('reanalyze')}')"></button>
       </div>
     </div>
     <button id="pipe-entry" class="pipe-entry" type="button" title="烟斗工具" style="--pipe-icon:url('${iconUri('pipe')}')"></button>
@@ -392,6 +393,19 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         <button id="code-link-save" class="dialog__button dialog__button--primary" type="button">保存</button>
         <button id="code-link-clear" class="dialog__button" type="button">清除</button>
         <button id="code-link-cancel" class="dialog__button" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全部重新分析二次确认 -->
+  <div id="confirm-dialog" class="dialog" hidden>
+    <div id="confirm-dialog-backdrop" class="dialog__backdrop"></div>
+    <div class="dialog__card" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+      <h2 id="confirm-dialog-title" class="dialog__title">全部重新分析</h2>
+      <p id="confirm-dialog-message" class="confirm-dialog__message"></p>
+      <div class="dialog__actions">
+        <button id="confirm-dialog-ok" class="dialog__button dialog__button--primary" type="button">确定</button>
+        <button id="confirm-dialog-cancel" class="dialog__button" type="button">取消</button>
       </div>
     </div>
   </div>
@@ -843,6 +857,12 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
         // 重新分析便签指向的代码行
         if (message?.type === 'reanalyzeNote') {
           void reanalyzeNote(document, panel, message.id);
+          return;
+        }
+
+        // 全部重新分析
+        if (message?.type === 'reanalyzeAllNotes') {
+          void reanalyzeAllNotes(document, panel);
           return;
         }
 
@@ -2048,9 +2068,12 @@ export async function reanalyzeNote(
   document: BoardDocument,
   panel: vscode.WebviewPanel,
   id: unknown,
+  silent = false,
 ): Promise<void> {
   const toast = (text: string): void => {
-    void panel.webview.postMessage({ type: 'toast', text });
+    if (!silent) {
+      void panel.webview.postMessage({ type: 'toast', text });
+    }
   };
 
   if (typeof id !== 'string') {
@@ -2108,10 +2131,53 @@ export async function reanalyzeNote(
       refs: analysis.refs,
       incomplete: analysis.incomplete,
       actions,
+      silent,
     });
   } catch (error) {
     toast('分析失败：' + String(error));
   }
+}
+
+/** 对所有带 codeLink 的便签各做一次单行分析 */
+export async function reanalyzeAllNotes(
+  document: BoardDocument,
+  panel: vscode.WebviewPanel,
+): Promise<void> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(document.getText());
+  } catch {
+    void panel.webview.postMessage({ type: 'toast', text: '画板内容不是合法 JSON' });
+    return;
+  }
+  const notes = Array.isArray((raw as { notes?: unknown })?.notes)
+    ? ((raw as { notes: Array<Record<string, unknown>> }).notes)
+    : [];
+  const ids: string[] = [];
+  for (const note of notes) {
+    if (!note || typeof note !== 'object' || typeof note.id !== 'string') {
+      continue;
+    }
+    if (normalizeCodeLink((note as { codeLink?: unknown }).codeLink)) {
+      ids.push(note.id);
+    }
+  }
+
+  if (ids.length === 0) {
+    void panel.webview.postMessage({
+      type: 'toast',
+      text: '没有带代码链接的便签',
+    });
+    return;
+  }
+
+  for (const id of ids) {
+    await reanalyzeNote(document, panel, id, true);
+  }
+  void panel.webview.postMessage({
+    type: 'toast',
+    text: `已重新分析 ${ids.length} 张便签`,
+  });
 }
 
 /** 执行便签右键菜单：provider 负责反复调语言功能、算位置、写板 */

@@ -3077,3 +3077,8 @@ body.is-dragging * {
 #viewport.is-prune-mode #ghost-arrow-layer.is-visible .ghost-arrow polygon {
   cursor: inherit;
 }
+.confirm-dialog__message {
+  margin: 0 0 4px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}

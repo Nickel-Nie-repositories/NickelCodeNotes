@@ -98,6 +98,11 @@ const syntaxDialogEl = /** @type {HTMLElement} */ (document.getElementById('synt
 const syntaxDialogOutputEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-output'));
 const syntaxDialogCloseEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-close'));
 const syntaxDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('syntax-dialog-backdrop'));
+const confirmDialogEl = /** @type {HTMLElement} */ (document.getElementById('confirm-dialog'));
+const confirmDialogMessageEl = /** @type {HTMLElement} */ (document.getElementById('confirm-dialog-message'));
+const confirmDialogOkEl = /** @type {HTMLElement} */ (document.getElementById('confirm-dialog-ok'));
+const confirmDialogCancelEl = /** @type {HTMLElement} */ (document.getElementById('confirm-dialog-cancel'));
+const confirmDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('confirm-dialog-backdrop'));
   const tagDialogEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog'));
   const tagDialogBackdropEl = /** @type {HTMLElement} */ (document.getElementById('tag-dialog-backdrop'));
   const tagDialogTextEl = /** @type {HTMLInputElement} */ (document.getElementById('tag-dialog-text'));
@@ -278,6 +283,7 @@ const noteAnalyses = new Map();
 /** 分析完成时生成的功能菜单：noteId → FeatureAction[] */
 const noteFeatureActions = new Map();
 let pendingSyntaxNoteId = null;
+let confirmAction = null;
   /** @type {{kind:'note', el:HTMLElement} | {kind:'title'} | null} */
   let dialogTarget = null;
   /** 右键菜单是否打开 */
@@ -5043,6 +5049,13 @@ let pendingSyntaxNoteId = null;
           setGhostArrowVisibility(button.classList.contains('is-on'));
           return;
         }
+        if (button.dataset.tool === 'reanalyzeAll') {
+          openConfirmDialog(
+            '确定要重新分析所有带代码链接的便签吗？',
+            () => vscode.postMessage({ type: 'reanalyzeAllNotes' }),
+          );
+          return;
+        }
         const wasActive = button.classList.contains('is-active');
         for (const other of Array.from(document.querySelectorAll('.pipe-tool'))) {
           other.classList.remove('is-active');
@@ -5864,6 +5877,31 @@ let pendingSyntaxNoteId = null;
     pendingSyntaxNoteId = null;
   }
 
+  function openConfirmDialog(message, action) {
+    confirmAction = action;
+    if (confirmDialogMessageEl) {
+      confirmDialogMessageEl.textContent = message;
+    }
+    if (confirmDialogEl) {
+      confirmDialogEl.hidden = false;
+    }
+  }
+
+  function closeConfirmDialog() {
+    confirmAction = null;
+    if (confirmDialogEl) {
+      confirmDialogEl.hidden = true;
+    }
+  }
+
+  function confirmDialogOk() {
+    const action = confirmAction;
+    closeConfirmDialog();
+    if (action) {
+      action();
+    }
+  }
+
   function saveCodeLinkEditor() {
     const raw = String(codeLinkInputEl?.value ?? '').trim();
     if (!raw) {
@@ -6001,6 +6039,9 @@ let pendingSyntaxNoteId = null;
   codeLinkSaveEl?.addEventListener('click', () => saveCodeLinkEditor());
   syntaxDialogCloseEl?.addEventListener('click', () => closeSyntaxDialog());
   syntaxDialogBackdropEl?.addEventListener('click', () => closeSyntaxDialog());
+  confirmDialogOkEl?.addEventListener('click', () => confirmDialogOk());
+  confirmDialogCancelEl?.addEventListener('click', () => closeConfirmDialog());
+  confirmDialogBackdropEl?.addEventListener('click', () => closeConfirmDialog());
   codeLinkClearEl?.addEventListener('click', () => {
     dialogCodeLink = null;
     updateCodeLinkSummary();
@@ -6116,6 +6157,13 @@ let pendingSyntaxNoteId = null;
       event.preventDefault();
       event.stopPropagation();
       closeSyntaxDialog();
+      return;
+    }
+
+    if (confirmDialogEl && !confirmDialogEl.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeConfirmDialog();
       return;
     }
 
@@ -7522,7 +7570,7 @@ let pendingSyntaxNoteId = null;
       );
       if (pendingSyntaxNoteId === payload.id) {
         openSyntaxDialog(payload.id);
-      } else {
+      } else if (payload.silent !== true) {
         const count = Array.isArray(payload.refs) ? payload.refs.length : 0;
         showToast(`已重新分析：${count} 个符号`);
       }
