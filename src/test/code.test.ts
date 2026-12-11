@@ -1,10 +1,10 @@
 import * as assert from 'node:assert/strict';
 import { CONFIDENCE } from '../ncnote/code/confidence';
-import { buildFeatureActions, featuresForSymbolKind } from '../ncnote/code/features';
+import { buildMenuActions } from '../ncnote/menuFeatures';
 import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/code/engine';
 import { C_FEATURES } from '../ncnote/code/languages/c.features';
 import { CPP_FEATURES } from '../ncnote/code/languages/cpp.features';
-import { buildLanguageFeatureActions, runLanguageFeature } from '../ncnote/code/languages';
+import { runLanguageFeature } from '../ncnote/code/languages';
 import { placeRelative } from '../ncnote/placement';
 import { analyzeCDeclaration, isCDeclarationStart } from '../ncnote/code/languages/c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from '../ncnote/code/languages/c.preprocessor';
@@ -197,42 +197,56 @@ suite('code 分析框架', () => {
     assert.ok(refs.some((ref) => ref.name === 'Vec2f' && ref.kind === 'typeAlias'));
   });
 
-  test('功能表：函数/变量 × 符号生成右键动作', () => {
-    const actions = buildLanguageFeatureActions('c', [
+  test('菜单声明：按功能分组，语言功能可用才生成', () => {
+    const actions = buildMenuActions(C_FEATURES, [
       { name: 'f', kind: 'function', refType: 'call' },
       { name: 'a', kind: 'variable', refType: 'argument' },
       { name: 'b', kind: 'variable', refType: 'argument' },
     ]);
-    const labels = actions.map((action) => action.label);
-    assert.ok(labels.includes('展开函数 f 引用'), JSON.stringify(labels));
-    assert.ok(labels.includes('展开函数 f 内部引用'), JSON.stringify(labels));
-    assert.ok(labels.includes('追溯变量 a') && labels.includes('跟踪变量 a'), JSON.stringify(labels));
-    assert.ok(labels.includes('追溯变量 b') && labels.includes('跟踪变量 b'), JSON.stringify(labels));
-    assert.ok(labels.includes('展开下一步骤'), JSON.stringify(labels));
-    assert.equal(labels.includes('展开变量 a 引用'), false, JSON.stringify(labels));
+    const groups = new Set(actions.filter((action) => action.symbol).map((action) => action.featureLabel));
+    assert.ok(groups.has('展开引用'), JSON.stringify([...groups]));
+    assert.ok(groups.has('展开内部引用'), JSON.stringify([...groups]));
+    assert.ok(groups.has('追溯变量'), JSON.stringify([...groups]));
+    assert.ok(groups.has('跟踪变量'), JSON.stringify([...groups]));
+    assert.equal(groups.has('展开变量引用'), false, JSON.stringify([...groups]));
+
+    const fActions = actions.filter((action) => action.symbol?.name === 'f');
+    assert.deepEqual(fActions.map((action) => action.symbolLabel), ['函数 f', '函数 f']);
+    const aActions = actions.filter((action) => action.symbol?.name === 'a');
+    assert.deepEqual(aActions.map((action) => action.symbolLabel), ['变量 a', '变量 a']);
+
+    const statement = actions.find((action) => !action.symbol);
+    assert.equal(statement?.label, '展开下一步骤');
+    assert.equal(statement?.menuId, 'menu.expandNext');
     assert.equal(C_FEATURES.length, 5);
-    assert.equal(
-      actions.find((action) => action.featureId === 'c.references.expand')?.featureLabel,
-      '展开引用',
+  });
+
+  test('菜单声明：unknown kind 按 refType 兜底', () => {
+    const actions = buildMenuActions(C_FEATURES, [
+      { name: 'f', kind: 'unknown', refType: 'call' },
+    ]);
+    assert.ok(
+      actions.some(
+        (action) =>
+          action.menuId === 'menu.references' && action.symbolLabel === '函数 f',
+      ),
+      JSON.stringify(actions),
     );
   });
 
-  test('功能表：unknown kind 按 refType 兜底', () => {
-    const actions = buildFeatureActions(C_FEATURES, [
-      { name: 'f', kind: 'unknown', refType: 'call' },
+  test('菜单声明：C++ 方法与 C 变量各自匹配语言能力', () => {
+    const cppActions = buildMenuActions(CPP_FEATURES, [
+      { name: 'm', kind: 'method' },
     ]);
-    assert.ok(actions.some((action) => action.label === '展开函数 f 引用'), JSON.stringify(actions));
-  });
-
-  test('功能表：C++ 方法有对应功能', () => {
-    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.references.expand'));
-    assert.ok(featuresForSymbolKind(CPP_FEATURES, 'method').some((feature) => feature.id === 'cpp.references.internal'));
-    assert.ok(featuresForSymbolKind(C_FEATURES, 'variable').some((feature) => feature.id === 'c.variable.tracePrevious'));
+    assert.ok(cppActions.some((action) => action.menuId === 'menu.references'));
+    assert.ok(cppActions.some((action) => action.menuId === 'menu.internalReferences'));
+    const cActions = buildMenuActions(C_FEATURES, [{ name: 'a', kind: 'variable' }]);
+    assert.ok(cActions.some((action) => action.menuId === 'menu.tracePrevious'));
   });
 
   test('展开下一步骤：C 语言从分号后找下一句', async () => {
     const text = 'int x = 1;\nint y = 2;\n';
-    const result = await runLanguageFeature('c', 'c.statement.expandNext', undefined, {
+    const result = await runLanguageFeature('c', 'expandNext', undefined, {
       location: { path: 'a.c', line: 1, column: 1, language: 'c' },
       text,
     });
@@ -255,7 +269,7 @@ suite('code 分析框架', () => {
 
   test('功能返回值：没有 handler 时返回空 CodeLocation[]', async () => {
     assert.deepEqual(
-      await runLanguageFeature('c', 'c.references.expand', { name: 'f', kind: 'function' }),
+      await runLanguageFeature('c', 'references', { name: 'f', kind: 'function' }),
       [],
     );
   });

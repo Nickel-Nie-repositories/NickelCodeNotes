@@ -18,6 +18,6 @@ export const cAdapter: LanguageAdapter = {
   analyzeLine: (line, context) => analyzeCLine(line, context),
   features: C_FEATURES,
   featureHandlers: {
-    'c.statement.expandNext': expandNextStatement,
+    expandNext: expandNextStatement,
   },
 };

@@ -12,6 +12,6 @@ export const cppAdapter: LanguageAdapter = {
   analyzeLine: (line, context) => analyzeCppLine(line, context),
   features: CPP_FEATURES,
   featureHandlers: {
-    'cpp.statement.expandNext': expandNextStatement,
+    expandNext: expandNextStatement,
   },
 };

@@ -38,8 +38,9 @@ import { sampleBoard } from './sample';
 import { BoardDocument, type WorkingDocument } from './boardDocument';
 import { buildWebviewHtml } from './webview';
 import { analyzeLineWithSemantics } from './code/semantic';
-import { buildLanguageFeatureActions, runLanguageFeature } from './code/languages';
+import { getLanguageAdapter, runLanguageFeature } from './code/languages';
 import type { FeatureSymbol } from './code/features';
+import { MENU_FEATURES, buildMenuActions } from './menuFeatures';
 import { placeRelative } from './placement';
 import { readNotePlacement } from './placementSettings';
 
@@ -845,14 +846,14 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
           return;
         }
 
-        // 执行便签右键里的语言功能
+        // 执行便签右键里的菜单功能
         if (message?.type === 'runNoteFeature') {
-          const featureMessage = message as { featureId?: unknown; symbol?: unknown };
+          const featureMessage = message as { menuId?: unknown; symbol?: unknown };
           void runNoteFeature(
             document,
             panel,
             message.id,
-            featureMessage.featureId,
+            featureMessage.menuId,
             featureMessage.symbol,
           );
           return;
@@ -2095,7 +2096,8 @@ export async function reanalyzeNote(
       lineIndex,
       textDocument.languageId,
     );
-    const actions = buildLanguageFeatureActions(textDocument.languageId, analysis.refs);
+    const adapter = getLanguageAdapter(textDocument.languageId);
+    const actions = adapter ? buildMenuActions(adapter.features, analysis.refs) : [];
     void panel.webview.postMessage({
       type: 'noteAnalysis',
       id,
@@ -2112,15 +2114,19 @@ export async function reanalyzeNote(
   }
 }
 
-/** 执行便签右键里的语言功能；未实现的 handler 直接静默返回 */
+/** 执行便签右键菜单：provider 负责反复调语言功能、算位置、写板 */
 export async function runNoteFeature(
   document: BoardDocument,
   panel: vscode.WebviewPanel,
   id: unknown,
-  featureId: unknown,
+  menuId: unknown,
   symbolRaw: unknown,
 ): Promise<void> {
-  if (typeof id !== 'string' || typeof featureId !== 'string') {
+  if (typeof id !== 'string' || typeof menuId !== 'string') {
+    return;
+  }
+  const menu = MENU_FEATURES.find((item) => item.id === menuId);
+  if (!menu) {
     return;
   }
 
@@ -2146,8 +2152,15 @@ export async function runNoteFeature(
     return;
   }
 
-  const textDocument = await resolveCodePath(document, link.path);
-  if (!textDocument) {
+  const sourceDocument = await resolveCodePath(document, link.path);
+  if (!sourceDocument) {
+    return;
+  }
+  const adapter = getLanguageAdapter(sourceDocument.languageId);
+  const languageFeature = adapter?.features.find(
+    (feature) => feature.id === menu.languageFeature,
+  );
+  if (!languageFeature) {
     return;
   }
 
@@ -2155,28 +2168,86 @@ export async function runNoteFeature(
     symbolRaw && typeof symbolRaw === 'object'
       ? (symbolRaw as FeatureSymbol)
       : undefined;
+  if (menu.scope === 'symbol' && !symbol) {
+    return;
+  }
 
-  const locations = await runLanguageFeature(textDocument.languageId, featureId, symbol, {
-    documentUri: textDocument.uri.toString(),
-    location: {
-      path: link.path,
-      line: link.line,
-      column: link.column,
-      language: textDocument.languageId,
+  const sourceLocation = {
+    path: link.path,
+    line: link.line,
+    column: link.column,
+    language: sourceDocument.languageId,
+  };
+  const firstLocations = await runLanguageFeature(
+    sourceDocument.languageId,
+    menu.languageFeature,
+    symbol,
+    {
+      documentUri: sourceDocument.uri.toString(),
+      location: sourceLocation,
+      text: sourceDocument.getText(),
     },
-    text: textDocument.getText(),
-  });
+  );
 
-  if (locations.length > 0) {
-    const location = locations[0];
-    const lineIndex = Math.max(0, Math.min(textDocument.lineCount - 1, location.line - 1));
-    const lineText = textDocument.lineAt(lineIndex).text;
-    const settings = readNotePlacement();
-    const sourceX = Number(note.x) || 0;
-    const sourceY = Number(note.y) || 0;
-    const sourceW = Number(note.w) || DEFAULT_NOTE_WIDTH;
+  if (firstLocations.length === 0) {
+    return;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.notes)) {
+    record.notes = [];
+  }
+  if (!Array.isArray(record.ghostArrows)) {
+    record.ghostArrows = [];
+  }
+  const boardNotes = record.notes as Array<Record<string, unknown>>;
+  const boardArrows = record.ghostArrows as Array<Record<string, unknown>>;
+  const settings = readNotePlacement();
+
+  let anchor = {
+    x: Number(note.x) || 0,
+    y: Number(note.y) || 0,
+    w: Number(note.w) || DEFAULT_NOTE_WIDTH,
+    h: 160,
+  };
+  const queue: Array<{ location: (typeof firstLocations)[number]; parentId: string }> =
+    firstLocations.map((location) => ({ location, parentId: id }));
+  const visited = new Set<string>();
+  const createdIds: string[] = [];
+  const documentCache = new Map<string, vscode.TextDocument>([[link.path, sourceDocument]]);
+  const maxNotes = 64;
+
+  while (queue.length > 0 && createdIds.length < maxNotes) {
+    const item = queue.shift();
+    if (!item) {
+      break;
+    }
+    const location = item.location;
+    const key = `${location.path}:${location.line}:${location.column}`;
+    if (visited.has(key)) {
+      continue;
+    }
+    visited.add(key);
+
+    const locationPath = location.path || link.path;
+    let targetDocument = documentCache.get(locationPath);
+    if (!targetDocument) {
+      targetDocument = (await resolveCodePath(document, locationPath)) ?? undefined;
+      if (targetDocument) {
+        documentCache.set(locationPath, targetDocument);
+      }
+    }
+    if (!targetDocument) {
+      continue;
+    }
+
+    const lineIndex = Math.max(
+      0,
+      Math.min(targetDocument.lineCount - 1, location.line - 1),
+    );
+    const lineText = targetDocument.lineAt(lineIndex).text;
     const position = placeRelative(
-      { x: sourceX, y: sourceY, w: sourceW, h: 160 },
+      anchor,
       { w: DEFAULT_NOTE_WIDTH, h: 160 },
       settings.processDirection,
       settings.spacing,
@@ -2185,15 +2256,7 @@ export async function runNoteFeature(
       globalThis.crypto?.randomUUID?.() ??
       `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-    const record = raw as Record<string, unknown>;
-    if (!Array.isArray(record.notes)) {
-      record.notes = [];
-    }
-    if (!Array.isArray(record.ghostArrows)) {
-      record.ghostArrows = [];
-    }
-    const notes = record.notes as Array<Record<string, unknown>>;
-    notes.push({
+    boardNotes.push({
       id: newId,
       x: round1(position.x),
       y: round1(position.y),
@@ -2205,45 +2268,80 @@ export async function runNoteFeature(
       caption: '',
       tags: [],
       codeLink: {
-        path: location.path || link.path,
+        path: locationPath,
         line: location.line,
         column: location.column,
-        language: location.language || textDocument.languageId,
+        language: location.language || targetDocument.languageId,
         symbol: '',
         symbols: [],
       },
     });
 
-    // 自动生成的便签与来源便签之间挂一条幽灵箭头；用户没有创建入口
     const ghostArrowId =
       globalThis.crypto?.randomUUID?.() ??
       `ghost-arrow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    (record.ghostArrows as Array<Record<string, unknown>>).push({
+    boardArrows.push({
       id: ghostArrowId,
-      from: id,
+      from: item.parentId,
       to: newId,
       shape: 'straight',
     });
-    const treeNoteIds = new Set(
-      (record.notes as Array<Record<string, unknown>>)
-        .map((item) => (typeof item.id === 'string' ? item.id : ''))
-        .filter(Boolean),
-    );
-    const ghostTrees = rebuildGhostTrees(
-      record.ghostArrows as BoardGhostArrow[],
-      treeNoteIds,
-    );
-    if (ghostTrees.length > 0) {
-      record.ghostTrees = ghostTrees;
-    } else {
-      delete record.ghostTrees;
-    }
+    createdIds.push(newId);
+    anchor = {
+      x: position.x,
+      y: position.y,
+      w: DEFAULT_NOTE_WIDTH,
+      h: 160,
+    };
 
-    await replaceRaw(document, record);
-    void panel.webview.postMessage({ type: 'toast', text: '已生成下一步骤便签和幽灵箭头' });
-    // 新便签生成后自动分析一次，生成它的功能菜单
-    await reanalyzeNote(document, panel, newId);
+    if (menu.repeat) {
+      const nextLocations = await runLanguageFeature(
+        targetDocument.languageId,
+        menu.languageFeature,
+        symbol,
+        {
+          documentUri: targetDocument.uri.toString(),
+          location: {
+            path: locationPath,
+            line: location.line,
+            column: location.column,
+            language: targetDocument.languageId,
+          },
+          text: targetDocument.getText(),
+        },
+      );
+      for (const next of nextLocations) {
+        queue.push({ location: next, parentId: newId });
+      }
+    }
+  }
+
+  if (createdIds.length === 0) {
     return;
+  }
+
+  const treeNoteIds = new Set(
+    boardNotes
+      .map((itemNote) => (typeof itemNote.id === 'string' ? itemNote.id : ''))
+      .filter(Boolean),
+  );
+  const ghostTrees = rebuildGhostTrees(
+    boardArrows as unknown as BoardGhostArrow[],
+    treeNoteIds,
+  );
+  if (ghostTrees.length > 0) {
+    record.ghostTrees = ghostTrees;
+  } else {
+    delete record.ghostTrees;
+  }
+
+  await replaceRaw(document, record);
+  void panel.webview.postMessage({
+    type: 'toast',
+    text: `已生成 ${createdIds.length} 张便签和幽灵箭头`,
+  });
+  for (const newId of createdIds) {
+    await reanalyzeNote(document, panel, newId);
   }
 }
 

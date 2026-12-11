@@ -1,6 +1,5 @@
 import type { LanguageAdapter } from '../types';
-import { buildFeatureActions, buildStatementFeatureActions } from '../features';
-import type { CodeLocation, FeatureAction, FeatureHandlerContext, FeatureSymbol } from '../features';
+import type { CodeLocation, FeatureHandlerContext, FeatureSymbol } from '../features';
 import { cAdapter } from './c';
 import { cppAdapter } from './cpp';
 import { typescriptAdapter } from './typescript';
@@ -23,27 +22,11 @@ export function supportedLanguages(): string[] {
   return Object.keys(LANGUAGE_ADAPTERS);
 }
 
-/** 供 webview/右键菜单使用：语言功能表 × 已分析符号 → 具体动作 */
-export function buildLanguageFeatureActions(
-  languageId: string,
-  symbols: FeatureSymbol[],
-): FeatureAction[] {
-  const adapter = getLanguageAdapter(languageId);
-  if (!adapter) {
-    return [];
-  }
-  return [
-    ...buildFeatureActions(adapter.features, symbols),
-    ...buildStatementFeatureActions(adapter.features),
-  ].map((action) => ({
-    ...action,
-    languageId,
-  }));
-}
-
 /**
  * 执行语言功能：语言自己决定用 VS Code API、本地索引还是文本搜索；
  * 对外统一返回 CodeLocation[]。没有实现的 handler 返回空数组。
+ *
+ * 这里只调用一次；需要“展开全部”时由 provider 层反复调用。
  */
 export async function runLanguageFeature(
   languageId: string,

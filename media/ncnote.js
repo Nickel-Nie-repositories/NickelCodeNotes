@@ -6335,7 +6335,7 @@ let pendingSyntaxNoteId = null;
     const statement = [];
     const groups = new Map();
     for (const action of actions) {
-      if (!action || typeof action.featureId !== 'string') {
+      if (!action || typeof action.menuId !== 'string') {
         continue;
       }
       if (!action.symbol) {
@@ -6345,12 +6345,12 @@ let pendingSyntaxNoteId = null;
             vscode.postMessage({
               type: 'runNoteFeature',
               id,
-              featureId: action.featureId,
+              menuId: action.menuId,
             }),
         });
         continue;
       }
-      const key = String(action.featureLabel || action.featureId);
+      const key = String(action.featureLabel || action.menuId);
       const group = groups.get(key);
       const item = {
         label: String(action.symbolLabel || action.symbol.name || '符号'),
@@ -6358,7 +6358,7 @@ let pendingSyntaxNoteId = null;
           vscode.postMessage({
             type: 'runNoteFeature',
             id,
-            featureId: action.featureId,
+            menuId: action.menuId,
             symbol: action.symbol,
           }),
       };

@@ -340,11 +340,13 @@
 - `nodes.ts`：L1 平衡组树（`buildNodeTree`），把 token 变成 `TokenNode / GroupNode / ReducedNode`，括号配对只需做一次；
 - `refs.ts`：统一的发射器（`RefSink`：call / declaration / type / read / write / argument / operand），规则通过 sink 写结果，不靠返回值穿层；
 - `confidence.ts`：四档置信度（1.0 语义 / 0.9 L2 / 0.6 L3 / 0.3 兜底）；`merge.ts` 负责语义事实合并（语义记录 refType 留空，kind 覆盖结构记录）和同位置同 refType 的取高去重；
-- `features.ts`：语言功能框架（`LanguageFeature` = 符号 kind × 可执行操作），`buildFeatureActions` 生成逐符号动作，`buildStatementFeatureActions` 生成 `appliesTo: []` 的语句级动作；kind 缺失时按 refType 兜底。
-- 功能统一返回 `CodeLocation[]`；`LanguageAdapter.featureHandlers` 提供 featureId → 实现，当前 C/C++ 实现「展开下一步骤」，其余功能静默返回空。
-- `languages/*.features.ts`：C / C++ / TS 各自只暴露五项功能：展开引用、展开内部引用、追溯变量、跟踪变量、展开下一步骤。
+- `features.ts`：语言层能力表（`LanguageFeature` 只有 `id` + `appliesTo`），不含任何菜单文案或注册逻辑；功能统一返回 `CodeLocation[]`。
+- `menuFeatures.ts`：provider 侧的菜单声明（`MENU_FEATURES`：菜单 label、需要的语言功能、符号级/语句级、是否反复展开），并在“符号存在 + 语言能提供该功能”时生成动作；多个菜单项可以复用同一个语言功能。
+- `LanguageAdapter.featureHandlers` 提供功能 id → 实现；当前 C/C++ 只实现 `expandNext`，其余功能静默返回空。
+- `languages/*.features.ts`：C / C++ / TS 各自只暴露能力 id：`references` / `internalReferences` / `tracePrevious` / `traceNext` / `expandNext`。
 - `placement.ts`：`processDirection` / `inheritanceDirection` / `spacing` 来自设置；过程方向默认从左到右，生成下一步骤便签时放在锚点便签右侧，间距取设置值。
-- 便签分析完成时 provider 生成功能动作并回传 webview；右键菜单按功能分组，组内列符号，语句级「展开下一步骤」单独一项。
+- 便签分析完成时 provider 用菜单声明 + 当前语言能力生成动作并回传 webview；右键菜单按功能分组，组内列符号，语句级「展开下一步骤」单独一项。
+- 执行菜单时 provider 负责反复调用语言功能、逐个算位置、写便签/幽灵箭头；语言层不负责递归展开或布局。
 - 由「展开下一步骤」生成的便签会自动与来源便签之间写入一条幽灵箭头，这是幽灵箭头唯一的产生方式。
 - `ruleEngine.ts`：L3 规则框架（`analyzeNodes`）：序列 pattern（token / group / reduced、capture、repeat）、规则优先级、按 `detail` 选择是否递归组内、匹配后压成 reduced 占位节点、`expandAnalysis` 可事后对某个组补跑规则；
 - `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；
