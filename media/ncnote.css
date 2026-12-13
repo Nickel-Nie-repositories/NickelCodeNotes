@@ -3050,10 +3050,6 @@ body.is-dragging * {
   pointer-events: none;
 }
 
-#ghost-arrow-layer.is-visible .ghost-arrow {
-  pointer-events: auto;
-}
-
 #ghost-arrow-layer.is-visible .ghost-arrow path,
 #ghost-arrow-layer.is-visible .ghost-arrow polygon {
   cursor: pointer;
@@ -3061,6 +3057,10 @@ body.is-dragging * {
 
 #ghost-arrow-layer.is-visible .ghost-arrow path {
   pointer-events: stroke;
+}
+
+#ghost-arrow-layer.is-visible .ghost-arrow polygon {
+  pointer-events: fill;
 }
 
 .ghost-arrow__ink {

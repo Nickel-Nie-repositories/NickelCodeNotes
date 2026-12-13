@@ -42,7 +42,7 @@ import { analyzeLineWithSemantics } from './code/semantic';
 import { getLanguageAdapter, runLanguageFeature } from './code/languages';
 import type { FeatureSymbol } from './code/features';
 import { MENU_FEATURES, buildMenuActions } from './menuFeatures';
-import { placeRelative } from './placement';
+import { placeAvoiding, type PlacementNote } from './placement';
 import { readNotePlacement } from './placementSettings';
 
 /** 自定义编辑器的 id，必须与 package.json 的 contributes.customEditors[].viewType 一致 */
@@ -893,13 +893,18 @@ export class BoardEditorProvider implements vscode.CustomEditorProvider<BoardDoc
 
         // 执行便签右键里的菜单功能
         if (message?.type === 'runNoteFeature') {
-          const featureMessage = message as { menuId?: unknown; symbol?: unknown };
+          const featureMessage = message as {
+            menuId?: unknown;
+            symbol?: unknown;
+            layout?: unknown;
+          };
           void runNoteFeature(
             document,
             panel,
             message.id,
             featureMessage.menuId,
             featureMessage.symbol,
+            featureMessage.layout,
           );
           return;
         }
@@ -2212,6 +2217,7 @@ export async function runNoteFeature(
   id: unknown,
   menuId: unknown,
   symbolRaw: unknown,
+  layoutRaw?: unknown,
 ): Promise<void> {
   if (typeof id !== 'string' || typeof menuId !== 'string') {
     return;
@@ -2295,12 +2301,77 @@ export async function runNoteFeature(
   const boardArrows = record.ghostArrows as Array<Record<string, unknown>>;
   const settings = readNotePlacement();
 
-  let anchor = {
-    x: Number(note.x) || 0,
-    y: Number(note.y) || 0,
-    w: Number(note.w) || DEFAULT_NOTE_WIDTH,
-    h: 160,
-  };
+  // 优先用 webview 实测的便签矩形；没有就按模型坐标 + 估高兜底
+  const layout = new Map<string, PlacementNote>();
+  if (Array.isArray(layoutRaw)) {
+    for (const item of layoutRaw) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+      const rect = item as {
+        id?: unknown;
+        x?: unknown;
+        y?: unknown;
+        w?: unknown;
+        h?: unknown;
+      };
+      if (
+        typeof rect.id !== 'string' ||
+        typeof rect.x !== 'number' ||
+        typeof rect.y !== 'number' ||
+        typeof rect.w !== 'number' ||
+        typeof rect.h !== 'number' ||
+        !Number.isFinite(rect.x) ||
+        !Number.isFinite(rect.y) ||
+        !Number.isFinite(rect.w) ||
+        !Number.isFinite(rect.h) ||
+        rect.h <= 0
+      ) {
+        continue;
+      }
+      layout.set(rect.id, {
+        id: rect.id,
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
+      });
+    }
+  }
+  for (const boardNote of boardNotes) {
+    const noteId = typeof boardNote.id === 'string' ? boardNote.id : '';
+    if (!noteId || layout.has(noteId)) {
+      continue;
+    }
+    layout.set(noteId, {
+      id: noteId,
+      x: Number(boardNote.x) || 0,
+      y: Number(boardNote.y) || 0,
+      w: Number(boardNote.w) || DEFAULT_NOTE_WIDTH,
+      h: 160,
+    });
+  }
+
+  const parentOf = new Map<string, string>();
+  const ambiguousParents = new Set<string>();
+  for (const arrow of boardArrows) {
+    const from = typeof arrow.from === 'string' ? arrow.from : '';
+    const to = typeof arrow.to === 'string' ? arrow.to : '';
+    if (!from || !to) {
+      continue;
+    }
+    const previous = parentOf.get(to);
+    if (previous && previous !== from) {
+      ambiguousParents.add(to);
+    } else {
+      parentOf.set(to, from);
+    }
+  }
+  // 多入度时没有唯一的“父便签”，方向选择回退默认向下
+  for (const ambiguous of ambiguousParents) {
+    parentOf.delete(ambiguous);
+  }
+
   const queue: Array<{ location: (typeof firstLocations)[number]; parentId: string }> =
     firstLocations.map((location) => ({ location, parentId: id }));
   const visited = new Set<string>();
@@ -2337,11 +2408,22 @@ export async function runNoteFeature(
       Math.min(targetDocument.lineCount - 1, location.line - 1),
     );
     const lineText = targetDocument.lineAt(lineIndex).text;
-    const position = placeRelative(
-      anchor,
+    const parentRect =
+      layout.get(item.parentId) ??
+      layout.get(id) ?? {
+        id: item.parentId,
+        x: Number(note.x) || 0,
+        y: Number(note.y) || 0,
+        w: Number(note.w) || DEFAULT_NOTE_WIDTH,
+        h: 160,
+      };
+    const position = placeAvoiding(
+      parentRect,
       { w: DEFAULT_NOTE_WIDTH, h: 160 },
       settings.processDirection,
       settings.spacing,
+      [...layout.values()],
+      parentOf,
     );
     const newId =
       globalThis.crypto?.randomUUID?.() ??
@@ -2378,12 +2460,14 @@ export async function runNoteFeature(
       shape: 'straight',
     });
     createdIds.push(newId);
-    anchor = {
+    layout.set(newId, {
+      id: newId,
       x: position.x,
       y: position.y,
       w: DEFAULT_NOTE_WIDTH,
       h: 160,
-    };
+    });
+    parentOf.set(newId, item.parentId);
 
     if (menu.repeat) {
       const nextLocations = await runLanguageFeature(

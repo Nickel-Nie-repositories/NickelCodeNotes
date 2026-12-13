@@ -6454,6 +6454,23 @@ let confirmAction = null;
     vscode.postMessage({ type: 'deleteItems', ids: list });
   }
 
+  /** 当前画布上所有便签的真实 DOM 矩形，供 provider 做避让 */
+  function collectNoteLayout() {
+    const layout = [];
+    for (const el of Array.from(notesLayerEl?.querySelectorAll('.note') ?? [])) {
+      const id = el.dataset.id ?? '';
+      const x = parseFloat(el.style.left);
+      const y = parseFloat(el.style.top);
+      const w = Number(el.offsetWidth) || parseFloat(el.style.width) || 220;
+      const h = Number(el.offsetHeight) || 0;
+      if (!id || !Number.isFinite(x) || !Number.isFinite(y) || h <= 0) {
+        continue;
+      }
+      layout.push({ id, x, y, w, h });
+    }
+    return layout;
+  }
+
   /** 分析完成后的菜单：按功能分组，组内列出符号；语句级功能直接一行 */
   function noteFeatureMenuItems(id) {
     const actions = noteFeatureActions.get(id) ?? [];
@@ -6471,6 +6488,7 @@ let confirmAction = null;
               type: 'runNoteFeature',
               id,
               menuId: action.menuId,
+              layout: collectNoteLayout(),
             }),
         });
         continue;
@@ -6485,6 +6503,7 @@ let confirmAction = null;
             id,
             menuId: action.menuId,
             symbol: action.symbol,
+            layout: collectNoteLayout(),
           }),
       };
       if (group) {

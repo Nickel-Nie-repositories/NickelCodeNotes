@@ -5,7 +5,7 @@ import { analyzeLine, analyzeLineWithMeta, supportsLanguage } from '../ncnote/co
 import { C_FEATURES } from '../ncnote/code/languages/c.features';
 import { CPP_FEATURES } from '../ncnote/code/languages/cpp.features';
 import { runLanguageFeature } from '../ncnote/code/languages';
-import { placeRelative } from '../ncnote/placement';
+import { placeAvoiding, placeRelative } from '../ncnote/placement';
 import { analyzeCDeclaration, isCDeclarationStart } from '../ncnote/code/languages/c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from '../ncnote/code/languages/c.preprocessor';
 import { classifyLocally } from '../ncnote/code/local';
@@ -264,6 +264,127 @@ suite('code 分析框架', () => {
         40,
       ),
       { x: 360, y: 50 },
+    );
+  });
+
+  test('向右主方向撞到便签时默认向下避让到整列最下方', () => {
+    const anchor = { id: 'a', x: 0, y: 0, w: 200, h: 100 };
+    const blocker = { id: 'b', x: 240, y: 0, w: 200, h: 100 };
+    assert.deepEqual(
+      placeAvoiding(anchor, { w: 220, h: 160 }, 'leftToRight', 40, [anchor, blocker], new Map()),
+      { x: 240, y: 140 },
+    );
+  });
+
+  test('向右时空位没被占就不避让，即使同列更远处有便签', () => {
+    const anchor = { id: 'a', x: 0, y: 0, w: 200, h: 100 };
+    const farBelow = { id: 'b', x: 240, y: 600, w: 200, h: 100 };
+    assert.deepEqual(
+      placeAvoiding(anchor, { w: 220, h: 160 }, 'leftToRight', 40, [anchor, farBelow], new Map()),
+      { x: 240, y: 0 },
+    );
+  });
+
+  test('右侧占位便签的父便签更靠下时改为向上避让', () => {
+    const anchor = { id: 'a', x: 0, y: 100, w: 200, h: 100 };
+    const blocker = { id: 'b', x: 240, y: 100, w: 200, h: 100 };
+    const ownParent = { id: 'ap', x: 0, y: 0, w: 200, h: 100 };
+    const blockerParent = { id: 'bp', x: 240, y: 300, w: 200, h: 100 };
+    const parents = new Map([
+      ['a', 'ap'],
+      ['b', 'bp'],
+    ]);
+    assert.deepEqual(
+      placeAvoiding(
+        anchor,
+        { w: 220, h: 160 },
+        'leftToRight',
+        40,
+        [anchor, blocker, ownParent, blockerParent],
+        parents,
+      ),
+      { x: 240, y: -100 },
+    );
+  });
+
+  test('比较父便签中心而不是顶边，避免高便签误判为更靠下', () => {
+    const anchor = { id: 'a', x: 0, y: 100, w: 200, h: 100 };
+    const blocker = { id: 'b', x: 240, y: 100, w: 200, h: 100 };
+    const ownParent = { id: 'ap', x: -300, y: 0, w: 200, h: 600 };
+    const blockerParent = { id: 'bp', x: 600, y: 200, w: 200, h: 100 };
+    const parents = new Map([
+      ['a', 'ap'],
+      ['b', 'bp'],
+    ]);
+    assert.deepEqual(
+      placeAvoiding(
+        anchor,
+        { w: 220, h: 160 },
+        'leftToRight',
+        40,
+        [anchor, blocker, ownParent, blockerParent],
+        parents,
+      ),
+      { x: 240, y: 240 },
+    );
+  });
+
+  test('右侧阻挡便签是自己的直接子便签时默认向下', () => {
+    const anchor = { id: 'a', x: 0, y: 100, w: 200, h: 100 };
+    const child = { id: 'b', x: 240, y: 100, w: 200, h: 100 };
+    assert.deepEqual(
+      placeAvoiding(
+        anchor,
+        { w: 220, h: 160 },
+        'leftToRight',
+        40,
+        [anchor, child],
+        new Map([['b', 'a']]),
+      ),
+      { x: 240, y: 240 },
+    );
+  });
+
+  test('多个右侧占位便签时优先最靠左的那个，避免方向抖动', () => {
+    const anchor = { id: 'a', x: 0, y: 100, w: 200, h: 100 };
+    const left = { id: 'left', x: 240, y: 50, w: 200, h: 100 };
+    const right = { id: 'right', x: 300, y: 120, w: 200, h: 100 };
+    const ownParent = { id: 'ap', x: -300, y: 0, w: 200, h: 100 };
+    const leftParent = { id: 'lp', x: -300, y: 0, w: 200, h: 100 };
+    const rightParent = { id: 'rp', x: 600, y: 400, w: 200, h: 100 };
+    const parents = new Map([
+      ['a', 'ap'],
+      ['left', 'lp'],
+      ['right', 'rp'],
+    ]);
+    assert.deepEqual(
+      placeAvoiding(
+        anchor,
+        { w: 220, h: 160 },
+        'leftToRight',
+        40,
+        [anchor, left, right, ownParent, leftParent, rightParent],
+        parents,
+      ),
+      { x: 240, y: 260 },
+    );
+  });
+
+  test('向下主方向撞到便签时向右避让到整行最右侧', () => {
+    const anchor = { id: 'a', x: 0, y: 0, w: 200, h: 100 };
+    const blocker = { id: 'b', x: 0, y: 140, w: 200, h: 100 };
+    assert.deepEqual(
+      placeAvoiding(anchor, { w: 220, h: 160 }, 'topToBottom', 40, [anchor, blocker], new Map()),
+      { x: 240, y: 140 },
+    );
+  });
+
+  test('向下时空位没被占就不避让，即使同行更远处有便签', () => {
+    const anchor = { id: 'a', x: 0, y: 0, w: 200, h: 100 };
+    const farRight = { id: 'b', x: 600, y: 140, w: 200, h: 100 };
+    assert.deepEqual(
+      placeAvoiding(anchor, { w: 220, h: 160 }, 'topToBottom', 40, [anchor, farRight], new Map()),
+      { x: 0, y: 140 },
     );
   });
 

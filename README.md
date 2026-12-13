@@ -345,6 +345,7 @@
 - `LanguageAdapter.featureHandlers` 提供功能 id → 实现；当前 C/C++ 只实现 `expandNext`，其余功能静默返回空。
 - `languages/*.features.ts`：C / C++ / TS 各自只暴露能力 id：`references` / `internalReferences` / `tracePrevious` / `traceNext` / `expandNext`。
 - `placement.ts`：`processDirection` / `inheritanceDirection` / `spacing` 来自设置；过程方向默认从左到右，生成下一步骤便签时放在锚点便签右侧，间距取设置值。
+- 位置避让：向右时默认向下避让，右侧占位便签的父便签比自己的父便签更靠下时改向上；向下时向右避让。按候选整列/整行的已有便签取最外沿，不填空穴；webview 会把 DOM 实测便签矩形一起发给 provider。
 - 便签分析完成时 provider 用菜单声明 + 当前语言能力生成动作并回传 webview；右键菜单按功能分组，组内列符号，语句级「展开下一步骤」单独一项。
 - 执行菜单时 provider 负责反复调用语言功能、逐个算位置、写便签/幽灵箭头；语言层不负责递归展开或布局。
 - 由「展开下一步骤」生成的便签会自动与来源便签之间写入一条幽灵箭头，这是幽灵箭头唯一的产生方式。
