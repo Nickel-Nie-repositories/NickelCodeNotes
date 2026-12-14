@@ -14,19 +14,25 @@ import { buildNodeTree } from '../ncnote/code/nodes';
 import type { TokenNode } from '../ncnote/code/nodes';
 import { addPending, createPendingTable, fillPending, pendingEmpty, pendingSize, takePending } from '../ncnote/code/pending';
 import { createRefSink } from '../ncnote/code/refs';
-import { analyzeNodes } from '../ncnote/code/ruleEngine';
+import { parseGrammar } from '../ncnote/code/ruleEngine';
+import type { GrammarDefinition } from '../ncnote/code/ruleEngine';
+import {
+  parseTypeScriptExpression,
+  typeScriptExpressionPattern,
+} from '../ncnote/code/languages/ts.expression';
 import { findEnclosingScopes, hasFunctionScope } from '../ncnote/code/scope';
 import { REF_KINDS, SYMBOL_KINDS } from '../ncnote/code/kinds';
 import { tokenizeLine } from '../ncnote/code/tokenize';
 import type { LanguageLineContext } from '../ncnote/code/types';
 
 const lex = (line: string): ReturnType<typeof tokenizeLine> =>
-  tokenizeLine(line, {
-    lineComments: ['//'],
+  tokenizeLine(line, {    lineComments: ['//'],
     blockComments: [['/*', '*/']],
     strings: [{ open: '"', close: '"' }],
     keywords: ['typedef', 'struct', 'int', 'function', 'return', 'const', 'void'],
   });
+
+const nodes = (line: string) => buildNodeTree(lex(line)).children;
 
 const context = (documentText: string, line = 0): LanguageLineContext => ({
   line,
@@ -463,24 +469,161 @@ suite('code 分析框架', () => {
     assert.equal(takePending(table), undefined);
   });
 
-  test('L3 规则框架产出结构记录', () => {
-    const result = analyzeNodes(
-      lex('foo(bar)'),
-      [
-        {
-          id: 'call',
-          match: [
-            { tokenKind: 'identifier', capture: 'callee' },
-            { kind: 'group', open: '(', capture: 'args' },
+  test('文法组合子：choice/reference/sequence/group/repeat/expression', () => {
+    const grammar: GrammarDefinition = {
+      rules: {
+        start: {
+          kind: 'choice',
+          alternatives: [
+            { kind: 'reference', rule: 'call' },
+            { kind: 'token', tokenKind: 'keyword' },
           ],
-          onMatch: (bindings, ctx) => ctx.sink.emitCall(bindings.callee as never),
         },
-      ],
-      { detail: 0 },
-    );
-    assert.equal(result.refs.length, 1);
-    assert.equal(result.refs[0]?.refType, 'call');
-    assert.equal(result.refs[0]?.confidence, CONFIDENCE.structure);
+        call: {
+          kind: 'sequence',
+          parts: [
+            { kind: 'token', tokenKind: 'identifier', capture: 'callee' },
+            {
+              kind: 'group',
+              open: '(',
+              children: {
+                kind: 'repeat',
+                min: 0,
+                pattern: { kind: 'expression' },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const result = parseGrammar(grammar, 'start', nodes('foo(bar)'), { detail: 0 });
+    assert.ok(result);
+    if (!result) {
+      return;
+    }
+    assert.equal(result.value.rule, 'start');
+    const call = result.value.children[0];
+    assert.equal(call?.rule, 'call');
+    assert.equal(call?.children[0]?.value, 'foo');
+    const group = call?.children[1];
+    assert.equal(group?.kind, 'group');
+    assert.equal(group?.children[0]?.kind, 'expression');
+    assert.equal(group?.children[0]?.opaque, true);
+  });
+
+  test('文法组合子：detail 不展开时 expression 只 opaque 消费', () => {
+    const grammar: GrammarDefinition = {
+      rules: {
+        start: {
+          kind: 'sequence',
+          parts: [
+            { kind: 'token', tokenKind: 'identifier', capture: 'callee' },
+            { kind: 'group', open: '(', children: { kind: 'expression' } },
+          ],
+        },
+      },
+    };
+
+    let calls = 0;
+    const parsed = parseGrammar(grammar, 'start', nodes('foo(bar)'), {
+      detail: 1,
+      parseExpression: () => {
+        calls += 1;
+        return {
+          value: {
+            id: 'e1',
+            kind: 'expression',
+            start: 0,
+            end: 1,
+            children: [],
+            value: 'bar',
+          },
+          next: 1,
+        };
+      },
+    });
+    assert.equal(parsed?.value.rule, 'start');
+    assert.equal(calls, 1);
+
+    calls = 0;
+    const opaque = parseGrammar(grammar, 'start', nodes('foo(bar)'), {
+      detail: 0,
+      parseExpression: () => {
+        calls += 1;
+        return null;
+      },
+    });
+    assert.equal(opaque?.value.rule, 'start');
+    assert.equal(calls, 0);
+  });
+
+  test('文法组合子：repeat 支持连续 token', () => {
+    const grammar: GrammarDefinition = {
+      rules: {
+        start: {
+          kind: 'repeat',
+          min: 1,
+          max: 3,
+          pattern: { kind: 'token', tokenKind: 'identifier' },
+        },
+      },
+    };
+    const parsed = parseGrammar(grammar, 'start', nodes('a b c'), { detail: 0 });
+    assert.equal(parsed?.value.children.length, 3);
+  });
+
+  test('Pratt：TS 操作符优先级右结合', () => {
+    const result = parseTypeScriptExpression(nodes('a + b * c'), 0, 1);
+    assert.ok(result);
+    if (!result) {
+      return;
+    }
+    assert.equal(result.value.kind, 'binary');
+    assert.equal(result.value.value, '+');
+    assert.equal(result.value.children[1]?.value, '*');
+  });
+
+  test('Pratt：成员 / 调用 / 参数链', () => {
+    const result = parseTypeScriptExpression(nodes('foo(a, b).getValue()'), 0, 1);
+    assert.ok(result);
+    if (!result) {
+      return;
+    }
+    assert.equal(result.value.kind, 'call');
+    assert.equal(result.value.children[0]?.kind, 'member');
+    assert.equal(result.value.children[0]?.value, 'getValue');
+    const firstCall = result.value.children[0]?.children[0];
+    assert.equal(firstCall?.kind, 'call');
+    assert.equal(firstCall?.children.length, 3);
+  });
+
+  test('Pratt：可选调用 / 构造 / 三元', () => {
+    const optional = parseTypeScriptExpression(nodes('a?.()'), 0, 1);
+    assert.equal(optional?.value.kind, 'call');
+    assert.equal(optional?.value.operator, '?.');
+
+    const constructed = parseTypeScriptExpression(nodes('new Vector2(2, 2)'), 0, 1);
+    assert.ok(constructed);
+    assert.equal(constructed?.value.kind, 'unary');
+
+    const ternary = parseTypeScriptExpression(nodes('a ? b : c'), 0, 1);
+    assert.ok(ternary);
+    assert.equal(ternary?.value.kind, 'conditional');
+    assert.equal(ternary?.value.children.length, 3);
+  });
+
+  test('Pratt：作为 ExpressionPattern 的回调接入文法', () => {
+    const grammar: GrammarDefinition = {
+      rules: {
+        start: { kind: 'expression' },
+      },
+    };
+    const parsed = parseGrammar(grammar, 'start', nodes('a + b * c'), {
+      detail: 1,
+      parseExpression: typeScriptExpressionPattern,
+    });
+    assert.equal(parsed?.value.children[0]?.kind, 'binary');
   });
 
   test('语义事实合并：unknown 声明可被补全，已知声明不被覆盖', () => {

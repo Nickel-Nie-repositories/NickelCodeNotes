@@ -211,6 +211,8 @@ All notable changes to the "NickelCodeNotes" extension will be documented in thi
 - 烟斗工具条新增「全部重新分析」：点击弹二次确认，确认后对所有带 codeLink 的便签逐张调用 `reanalyzeNote`，批量扫描期间单张结果不刷 toast，最后汇总一张提示。
 - 工具光标状态修正：烟斗工具（剪枝/剪断/塌缩/固化）使用各自图标作为画布光标；进入手绘、结绳、图章、烟斗工具时自动退出其余模式；右键或 Esc 退出当前光标模式并吞掉该次菜单。
 - 位置策略增加避让：向右默认向下避让，并依据右侧占位便签及其父便签的相对位置决定是否改向上；向下默认向右避让。按候选整列/整行取最外沿，不填空穴；webview 把便签 DOM 实测矩形随生成命令传给 provider。
+- L3 规则引擎改为文法引擎：`ruleEngine.ts` 现在暴露 `GrammarPattern`（token / group / reduced / choice / reference / sequence / repeat / expression）与 `compileGrammar` / `parseGrammar`；静态规则编译成 `(nodes, index, ctx) -> { node, next }` 的解析函数，index 直接透传；`ExpressionPattern` 支持 detail 不足时 opaque 消费，detail 足够时调用语言层 Pratt 回调；C/C++ 语言入口不受影响。
+- 新增通用 Pratt 内核与 TS 操作符表：`pratt.ts` 提供 prefix/infix/postfix、结合性、自定义 handler、type 钩子；`languages/ts.expression.ts` 定义 TS 操作符优先级并实现基础表达式解析（成员、调用、索引、可选链、三元、赋值、构造、as/satisfies 的入口）。
 - 修正避让触发条件和幽灵箭头命中盒：只有候选便签矩形本身与已有便签相交才避让，同列/同行的远处便签不再触发；幽灵箭头 SVG 不再接管整个包围盒，只有线条 stroke 和箭头多边形 fill 可点击。
 - 修正向上避让抖动：多个右侧占位便签时固定取最靠左的 blocker；父便签上下关系改为比较矩形中心。多入度时没有唯一父便签，位置决策不再猜父节点，回退默认向下；blocker 是自己的直接子便签时在读取自己的父节点之前就直接向下。
 - 新增编辑器右键「复制位置（路径:行号）」命令：工作区内输出相对项目根的路径（多根带文件夹名），工作区外输出绝对路径，untitled 文件会提示先保存；设置 `nickelCodeNotes.codeLink.includeColumn` 可切换是否附带列号。

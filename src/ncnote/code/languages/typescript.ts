@@ -9,6 +9,8 @@ import { CSTYLE_LEX, tokenizeLine } from '../tokenize';
 import { lineIsIncomplete } from '../utils';
 import { TS_FEATURES } from './typescript.features';
 
+export { TS_OPERATOR_TABLE, parseTypeScriptExpression, typeScriptExpressionPattern } from './ts.expression';
+
 /**
  * TypeScript 的语言入口。
  *
