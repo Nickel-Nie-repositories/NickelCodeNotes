@@ -626,6 +626,32 @@ suite('code 分析框架', () => {
     assert.equal(parsed?.value.children[0]?.kind, 'binary');
   });
 
+  test('Pratt：泛型调用 f<T>(x) 与嵌套 >>', () => {
+    const generic = parseTypeScriptExpression(nodes('f<T>(x)'), 0, 1);
+    assert.equal(generic?.value.kind, 'call');
+    assert.equal(generic?.value.children[0]?.value, 'f');
+    assert.equal(
+      Array.isArray(generic?.value.meta?.typeArguments)
+        ? (generic?.value.meta?.typeArguments as unknown[]).length
+        : 0,
+      1,
+    );
+
+    const nested = parseTypeScriptExpression(nodes('f<A<B>>(x)'), 0, 1);
+    assert.equal(nested?.value.kind, 'call');
+    assert.ok(nested?.value.meta?.typeArguments);
+  });
+
+  test('Pratt：普通比较仍回退为二元运算', () => {
+    const comparison = parseTypeScriptExpression(nodes('a < b > c'), 0, 1);
+    assert.equal(comparison?.value.kind, 'binary');
+    assert.equal(comparison?.value.value, '>');
+
+    const as = parseTypeScriptExpression(nodes('value as Foo<Bar>'), 0, 1);
+    assert.equal(as?.value.kind, 'binary');
+    assert.equal(as?.value.value, 'as');
+  });
+
   test('语义事实合并：unknown 声明可被补全，已知声明不被覆盖', () => {
     const refs = [
       {

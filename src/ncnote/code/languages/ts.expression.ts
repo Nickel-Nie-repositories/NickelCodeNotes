@@ -5,11 +5,14 @@ import {
   type InfixOperator,
   type PostfixOperator,
   type PrattContext,
+  type PrattNode,
   type PrattParser,
+  type PrattPostfixHook,
   type PrattResult,
   type PrattTable,
   type PrefixOperator,
 } from '../pratt';
+import { parseTypeScriptType, tryParseTypeScriptTypeArguments } from './ts.types';
 
 /** TS 语言层自己的操作符优先级表；核心 Pratt 不认识任何 TS 关键字 */
 export const TS_OPERATOR_TABLE: PrattTable = {
@@ -334,44 +337,45 @@ function parseTypeScriptAtom(
   return null;
 }
 
-/** 暂时的最小类型解析：一个标识符/关键字或一个组；正式类型 parser 后续替换。 */
-function parseTypeLite(
+const typeScriptPratt: PrattParser = createPrattParser({
+  table: TS_OPERATOR_TABLE,
+  parseAtom: parseTypeScriptAtom,
+  parseType: parseTypeScriptType,
+  tryParsePostfix: tryParseGenericCall,
+});
+
+function tryParseGenericCall(
+  left: PrattNode,
   nodes: Node[],
   index: number,
   ctx: PrattContext,
 ): PrattResult | null {
   const node = nodes[index];
-  if (!node) {
+  if (!node || node.kind !== 'token' || node.token.value !== '<') {
     return null;
   }
-  if (node.kind === 'token' && (node.token.kind === 'identifier' || node.token.kind === 'keyword')) {
-    let cursor = index + 1;
-    while (nodes[cursor]?.kind === 'token' && (nodes[cursor] as TokenNode).token.value === '.') {
-      const next = nodes[cursor + 1];
-      if (!next || next.kind !== 'token' || next.token.kind !== 'identifier') {
-        break;
-      }
-      cursor += 2;
-    }
-    return {
-      value: makeNode(ctx, 'type', node.start, nodes[cursor - 1]?.end ?? node.end, [], undefined),
-      next: cursor,
-    };
+  const typeArgs = tryParseTypeScriptTypeArguments(nodes, index, ctx);
+  if (!typeArgs) {
+    return null;
   }
-  if (node.kind === 'group' && (node.open.value === '{' || node.open.value === '[' || node.open.value === '(')) {
-    return {
-      value: makeNode(ctx, 'type', node.start, node.end, [], undefined),
-      next: index + 1,
-    };
+  const group = nodes[typeArgs.next];
+  if (!group || group.kind !== 'group' || group.open.value !== '(') {
+    return null;
   }
-  return null;
+  const args = parseArguments(group.children, ctx);
+  if (!args) {
+    return null;
+  }
+  const value = makeNode(
+    ctx,
+    'call',
+    left.start,
+    group.end,
+    [left, ...args],
+  );
+  value.meta = { typeArguments: typeArgs.types };
+  return { value, next: typeArgs.next + 1 };
 }
-
-const typeScriptPratt: PrattParser = createPrattParser({
-  table: TS_OPERATOR_TABLE,
-  parseAtom: parseTypeScriptAtom,
-  parseType: parseTypeLite,
-});
 
 export function parseTypeScriptExpression(
   nodes: Node[],

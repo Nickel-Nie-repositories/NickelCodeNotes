@@ -1,10 +1,20 @@
-import { buildNodeTree } from './nodes';
-import type { GrammarAstNode, GrammarCaptureBase, GrammarChoicePattern, GrammarContext, GrammarDefinition, GrammarExpressionParser, GrammarGroupPattern, GrammarParseOptions, GrammarParseResult, GrammarPattern, GrammarReferencePattern, GrammarRepeatPattern, GrammarSequencePattern, GrammarTokenPattern, GrammarReducedPattern } from './grammarTypes';
+import type { Node } from './nodes';
+import type { AstNode, ParseResult } from './syntax/ast';
+import type { GrammarCaptureBase, GrammarChoicePattern, GrammarContext, GrammarDefinition, GrammarExpressionParser, GrammarGroupPattern, GrammarParseOptions, GrammarPattern, GrammarReferencePattern, GrammarRepeatPattern, GrammarSequencePattern, GrammarTokenPattern, GrammarReducedPattern } from './grammarTypes';
+
+type RuleParser = (
+  nodes: Node[],
+  index: number,
+  ctx: GrammarContext,
+) => ParseResult<AstNode> | null;
 
 /**
  * 语法规则由 Pattern 组合子描述；这里把规则编译成
  * (nodes, index, ctx) -> { node, next } 的解析函数。
  * index 是唯一的游标参数，不做独立的 Cursor 对象。
+ *
+ * 同一次 parse 内按 rule@index 做 packrat 缓存；左递归仍然显式拒绝，
+ * 在拿到确定结果之前不会写入缓存。
  *
  * 语法层只产出 AST；语义 refs 由语言入口/AST visitor 负责。
  */
@@ -14,10 +24,10 @@ export function compileGrammar(definition: GrammarDefinition): {
     nodes: import('./nodes').Node[],
     options?: GrammarParseOptions,
     index?: number,
-  ) => GrammarParseResult<GrammarAstNode> | null;
+  ) => ParseResult<AstNode> | null;
 } {
   const patterns = definition.rules;
-  const parsers = new Map<string, (nodes: import('./nodes').Node[], index: number, ctx: GrammarContext) => GrammarParseResult<GrammarAstNode> | null>();
+  const parsers = new Map<string, RuleParser>();
 
   for (const name of Object.keys(patterns)) {
     parsers.set(name, (nodes, index, ctx) => {
@@ -29,32 +39,38 @@ export function compileGrammar(definition: GrammarDefinition): {
       if (ctx.active.has(key)) {
         return null;
       }
+      const cached = ctx.memo.get(key);
+      if (cached !== undefined) {
+        return cached;
+      }
+
       ctx.active.add(key);
-      let result: PatternResult | null = null;
+      let result: ParseResult<AstNode> | null = null;
       try {
-        result = parsePattern(pattern, nodes, index, ctx, parsers);
+        const parsed = parsePattern(pattern, nodes, index, ctx, parsers);
+        if (parsed) {
+          const start = nodes[index]?.start ?? 0;
+          const end = parsed.next > index
+            ? (nodes[parsed.next - 1]?.end ?? start)
+            : start;
+          result = {
+            value: {
+              id: ctx.nextId(),
+              kind: 'rule',
+              rule: name,
+              start,
+              end,
+              children: parsed.values,
+              fields: parsed.fields,
+            },
+            next: parsed.next,
+          };
+        }
       } finally {
         ctx.active.delete(key);
       }
-      if (!result) {
-        return null;
-      }
-      const start = nodes[index]?.start ?? 0;
-      const end = result.next > index
-        ? (nodes[result.next - 1]?.end ?? start)
-        : start;
-      return {
-        value: {
-          id: ctx.nextId(),
-          kind: 'rule',
-          rule: name,
-          start,
-          end,
-          children: result.values,
-          bindings: result.bindings,
-        },
-        next: result.next,
-      };
+      ctx.memo.set(key, result);
+      return result;
     });
   }
 
@@ -77,7 +93,7 @@ export function parseGrammar(
   nodes: import('./nodes').Node[],
   options: GrammarParseOptions = {},
   index = 0,
-): GrammarParseResult<GrammarAstNode> | null {
+): ParseResult<AstNode> | null {
   return compileGrammar(definition).parse(ruleName, nodes, options, index);
 }
 
@@ -88,19 +104,20 @@ export function createGrammarContext(options: GrammarParseOptions = {}): Grammar
     parseExpression: options.parseExpression,
     trace: options.trace,
     active: new Set(),
+    memo: new Map(),
     nextId: () => `grammar-${++counter}`,
   };
 }
 
 interface PatternResult {
-  values: GrammarAstNode[];
-  bindings: Record<string, GrammarAstNode | GrammarAstNode[]>;
+  values: AstNode[];
+  fields: Record<string, AstNode | AstNode[]>;
   next: number;
 }
 
-function mergeBindings(
-  target: Record<string, GrammarAstNode | GrammarAstNode[]>,
-  source: Record<string, GrammarAstNode | GrammarAstNode[]>,
+function mergeFields(
+  target: Record<string, AstNode | AstNode[]>,
+  source: Record<string, AstNode | AstNode[]>,
 ): void {
   for (const [key, value] of Object.entries(source)) {
     target[key] = value;
@@ -111,12 +128,12 @@ function applyCapture(pattern: GrammarCaptureBase, result: PatternResult): Patte
   if (!pattern.capture) {
     return result;
   }
-  result.bindings[pattern.capture] =
+  result.fields[pattern.capture] =
     result.values.length === 1 ? result.values[0] : result.values;
   return result;
 }
 
-function nodeToAst(node: import('./nodes').Node): GrammarAstNode {
+function nodeToAst(node: Node): AstNode {
   if (node.kind === 'token') {
     return {
       id: node.id,
@@ -148,7 +165,7 @@ function nodeToAst(node: import('./nodes').Node): GrammarAstNode {
   };
 }
 
-function tokenMatches(node: import('./nodes').Node, pattern: GrammarTokenPattern): boolean {
+function tokenMatches(node: Node, pattern: GrammarTokenPattern): boolean {
   if (node.kind !== 'token') {
     return false;
   }
@@ -168,7 +185,7 @@ function tokenMatches(node: import('./nodes').Node, pattern: GrammarTokenPattern
 }
 
 function opaqueExpression(
-  nodes: import('./nodes').Node[],
+  nodes: Node[],
   index: number,
   pattern: GrammarPattern,
 ): PatternResult | null {
@@ -208,17 +225,17 @@ function opaqueExpression(
         children: nodes.slice(index, end).map(nodeToAst),
       },
     ],
-    bindings: {},
+    fields: {},
     next: end,
   };
 }
 
 function parsePattern(
   pattern: GrammarPattern,
-  nodes: import('./nodes').Node[],
+  nodes: Node[],
   index: number,
   ctx: GrammarContext,
-  parsers: Map<string, (nodes: import('./nodes').Node[], index: number, ctx: GrammarContext) => GrammarParseResult<GrammarAstNode> | null>,
+  parsers: Map<string, RuleParser>,
 ): PatternResult | null {
   switch (pattern.kind) {
     case 'token': {
@@ -226,7 +243,7 @@ function parsePattern(
       if (!node || !tokenMatches(node, pattern)) {
         return null;
       }
-      return applyCapture(pattern, { values: [nodeToAst(node)], bindings: {}, next: index + 1 });
+      return applyCapture(pattern, { values: [nodeToAst(node)], fields: {}, next: index + 1 });
     }
     case 'group': {
       const node = nodes[index];
@@ -239,8 +256,8 @@ function parsePattern(
       if (open && !open.includes(node.open.value)) {
         return null;
       }
-      let children: GrammarAstNode[] = node.children.map(nodeToAst);
-      let next = index + 1;
+      let children: AstNode[] = node.children.map(nodeToAst);
+      const next = index + 1;
       if (pattern.children) {
         const inner = parsePattern(pattern.children, node.children, 0, ctx, parsers);
         if (!inner || inner.next !== node.children.length) {
@@ -257,7 +274,7 @@ function parsePattern(
           value: node.open.value,
           children,
         }],
-        bindings: {},
+        fields: {},
         next,
       });
     }
@@ -272,7 +289,7 @@ function parsePattern(
           return null;
         }
       }
-      return applyCapture(pattern, { values: [nodeToAst(node)], bindings: {}, next: index + 1 });
+      return applyCapture(pattern, { values: [nodeToAst(node)], fields: {}, next: index + 1 });
     }
     case 'choice': {
       for (const alternative of pattern.alternatives) {
@@ -294,29 +311,29 @@ function parsePattern(
       }
       return applyCapture(pattern, {
         values: [result.value],
-        bindings: {},
+        fields: {},
         next: result.next,
       });
     }
     case 'sequence': {
       let cursor = index;
-      const values: GrammarAstNode[] = [];
-      const bindings: Record<string, GrammarAstNode | GrammarAstNode[]> = {};
+      const values: AstNode[] = [];
+      const fields: Record<string, AstNode | AstNode[]> = {};
       for (const part of pattern.parts) {
         const result = parsePattern(part, nodes, cursor, ctx, parsers);
         if (!result) {
           return null;
         }
         values.push(...result.values);
-        mergeBindings(bindings, result.bindings);
+        mergeFields(fields, result.fields);
         cursor = result.next;
       }
-      return applyCapture(pattern, { values, bindings, next: cursor });
+      return applyCapture(pattern, { values, fields, next: cursor });
     }
     case 'repeat': {
       let cursor = index;
-      const values: GrammarAstNode[] = [];
-      const bindings: Record<string, GrammarAstNode | GrammarAstNode[]> = {};
+      const values: AstNode[] = [];
+      const fields: Record<string, AstNode | AstNode[]> = {};
       const min = pattern.min ?? 0;
       const max = pattern.max ?? Number.POSITIVE_INFINITY;
       let count = 0;
@@ -326,16 +343,16 @@ function parsePattern(
           break;
         }
         values.push(...result.values);
-        mergeBindings(bindings, result.bindings);
+        mergeFields(fields, result.fields);
         cursor = result.next;
         count += 1;
       }
       if (count < min) {
         return null;
       }
-      const out = applyCapture(pattern, { values, bindings, next: cursor });
+      const out = applyCapture(pattern, { values, fields, next: cursor });
       if (pattern.capture) {
-        out.bindings[pattern.capture] = values;
+        out.fields[pattern.capture] = values;
       }
       return out;
     }
@@ -355,7 +372,7 @@ function parsePattern(
       }
       return applyCapture(pattern, {
         values: [parsed.value],
-        bindings: {},
+        fields: {},
         next: parsed.next,
       });
     }

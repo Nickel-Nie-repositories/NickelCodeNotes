@@ -351,8 +351,9 @@
 - 由「展开下一步骤」生成的便签会自动与来源便签之间写入一条幽灵箭头，这是幽灵箭头唯一的产生方式。
 - 剪断/固化：点击幽灵箭头删除它并重算森林（树自动分裂）；固化还会在两端建裸图钉，用剪贴板里的箭头样式（没有则用默认箭头外观）放一条普通绳子。
 - `ruleEngine.ts`：L3 文法引擎入口（旧 `analyzeNodes` 局部匹配器已移除）；`grammarTypes.ts` 提供 `choice / reference / sequence / repeat / expression` 等 GrammarPattern 与 AST 节点，`grammarParser.ts` 负责把静态规则编译成 `(nodes, index, ctx) -> { node, next }` 解析函数；index 直接透传，不使用独立 Cursor 对象。
-- `pratt.ts`：通用 Pratt 内核（prefix / infix / postfix 表、左右结合、自定义 handler、`parseType` 钩子）；不包含任何语言关键字。
-- `languages/ts.expression.ts`：TS 自己的操作符优先级表与表达式解析器；成员、调用、索引、可选链、三元、赋值、`as`/`satisfies` 等由 TS 层提供 handler。
+- `pratt.ts`：通用 Pratt 内核（prefix / infix / postfix 表、左右结合、自定义 handler、`parseType` 钩子、`tryParsePostfix` 歧义回退）；不包含任何语言关键字。
+- `languages/ts.expression.ts`：TS 自己的操作符优先级表与表达式解析器；成员、调用、索引、可选链、三元、赋值、`as`/`satisfies` 等由 TS 层提供 handler；`tryParsePostfix` 在 `<...>` 后确认调用结构时提交泛型调用。
+- `languages/ts.types.ts`：TS 类型表达式 parser；条件/union/intersection/泛型实参/`keyof`/`typeof`/`infer`/`[]` 等；类型流中处理 `>>` 拆分，不修改全局 lexer。
 - `ExpressionPattern`：`mode: 'full' | 'opaque'`、`minDetail`、`stop`；detail 不够时只 opaque 消费完整表达式区间，不静默跳过位置；detail 足够时调用语言传入的 Pratt 回调。语法层只产 AST，不写 refs。
 - `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；
 - `pending.ts`：待填符号表（`Map<string, PendingSymbol>`），支持加入（重复不重置）、标记 kind/refType、按插入顺序 pop、填一个删一个、判空；用 Map 而非 Set，因为每个符号还要带 `TokenNode`、阶段、已试规则等元数据。

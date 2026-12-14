@@ -10,6 +10,7 @@ import { lineIsIncomplete } from '../utils';
 import { TS_FEATURES } from './typescript.features';
 
 export { TS_OPERATOR_TABLE, parseTypeScriptExpression, typeScriptExpressionPattern } from './ts.expression';
+export { parseTypeScriptType, tryParseTypeScriptTypeArguments } from './ts.types';
 
 /**
  * TypeScript 的语言入口。

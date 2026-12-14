@@ -1,5 +1,6 @@
 import type { Node } from './nodes';
 import type { TokenKind } from './types';
+import type { AstNode, ParseResult } from './syntax/ast';
 
 export type GrammarDetail = 0 | 1 | 2;
 
@@ -67,23 +68,10 @@ export type GrammarPattern =
   | GrammarRepeatPattern
   | GrammarExpressionPattern;
 
-export interface GrammarAstNode {
-  id: string;
-  kind: string;
-  rule?: string;
-  start: number;
-  end: number;
-  tokenKind?: TokenKind;
-  value?: string;
-  opaque?: boolean;
-  children: GrammarAstNode[];
-  bindings?: Record<string, GrammarAstNode | GrammarAstNode[]>;
-}
+/** 语法 AST 与 Pratt AST 共用同一个节点类型 */
+export type GrammarAstNode = AstNode;
 
-export interface GrammarParseResult<T> {
-  value: T;
-  next: number;
-}
+export type GrammarParseResult<T> = ParseResult<T>;
 
 export interface GrammarExpressionParser {
   (
@@ -105,6 +93,8 @@ export interface GrammarContext {
   trace?: (message: string) => void;
   /** 防止左递归死循环：key 是 rule@index */
   active: Set<string>;
+  /** 同一次 parse 内的 packrat 缓存 */
+  memo: Map<string, GrammarParseResult<GrammarAstNode> | null>;
   nextId: () => string;
 }
 

@@ -1,15 +1,10 @@
-import type { GrammarDetail, GrammarAstNode } from './grammarTypes';
+import type { GrammarDetail } from './grammarTypes';
+import type { AstNode, ParseResult } from './syntax/ast';
 import type { Node, TokenNode } from './nodes';
 
-export interface PrattNode extends GrammarAstNode {
-  operator?: string;
-  meta?: Record<string, unknown>;
-}
-
-export interface PrattResult {
-  value: PrattNode;
-  next: number;
-}
+/** Pratt 与文法共用同一个 AST 节点类型 */
+export type PrattNode = AstNode;
+export type PrattResult = ParseResult<AstNode>;
 
 export interface PrefixOperator {
   tokens: string[];
@@ -80,6 +75,17 @@ export type PrattTypeParser = (
   ctx: PrattContext,
 ) => PrattResult | null;
 
+/**
+ * 在普通 postfix / infix 之前尝试的泛型/特殊后缀。
+ * 返回 null 表示不匹配，继续按普通操作符处理（例如回退到 < 比较）。
+ */
+export type PrattPostfixHook = (
+  left: PrattNode,
+  nodes: Node[],
+  index: number,
+  ctx: PrattContext,
+) => PrattResult | null;
+
 export interface PrattContext {
   detail: GrammarDetail;
   table: PrattTable;
@@ -98,6 +104,7 @@ export interface PrattParserOptions {
   table: PrattTable;
   parseAtom: PrattAtomParser;
   parseType?: PrattTypeParser;
+  tryParsePostfix?: PrattPostfixHook;
   detail?: GrammarDetail;
   trace?: (message: string) => void;
 }
@@ -105,6 +112,7 @@ export interface PrattParserOptions {
 export interface PrattParseOptions {
   detail?: GrammarDetail;
   parseType?: PrattTypeParser;
+  tryParsePostfix?: PrattPostfixHook;
   trace?: (message: string) => void;
 }
 
@@ -196,18 +204,20 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
     parseOptions: PrattParseOptions = {},
   ): PrattResult | null => {
     let counter = 0;
+    const tryParsePostfix =
+      parseOptions.tryParsePostfix ?? options.tryParsePostfix;
     const ctx: PrattContext = {
       detail: parseOptions.detail ?? options.detail ?? 0,
       table: options.table,
       parseExpression: (innerNodes, innerIndex, minBp, innerCtx) =>
-        parseInternal(innerNodes, innerIndex, minBp, innerCtx),
+        parseInternal(innerNodes, innerIndex, minBp, innerCtx, tryParsePostfix),
       ...(parseOptions.parseType ?? options.parseType
         ? { parseType: parseOptions.parseType ?? options.parseType }
         : {}),
       nextId: () => `pratt-${++counter}`,
       trace: parseOptions.trace ?? options.trace,
     };
-    return parseInternal(nodes, index, 0, ctx);
+    return parseInternal(nodes, index, 0, ctx, tryParsePostfix);
   };
 
   const parseInternal = (
@@ -215,12 +225,13 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
     index: number,
     minBp: number,
     ctx: PrattContext,
+    tryParsePostfix?: PrattPostfixHook,
   ): PrattResult | null => {
     if (index >= nodes.length) {
       return null;
     }
 
-    let left: PrattNode | null = null;
+    let left: PrattNode;
     const current = nodes[index];
     const prefix = findPrefix(ctx.table, current);
     if (prefix) {
@@ -236,7 +247,7 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
         left = parsed.value;
         index = parsed.next;
       } else {
-        const rhs = parseInternal(nodes, index + 1, prefix.precedence, ctx);
+        const rhs = parseInternal(nodes, index + 1, prefix.precedence, ctx, tryParsePostfix);
         if (!rhs) {
           return null;
         }
@@ -264,6 +275,12 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
 
     while (index < nodes.length) {
       const node = nodes[index];
+      const hooked = tryParsePostfix?.(left, nodes, index, ctx);
+      if (hooked && hooked.next > index) {
+        left = hooked.value;
+        index = hooked.next;
+        continue;
+      }
       const postfix = findPostfix(ctx.table, node);
       if (postfix && postfix.precedence > minBp) {
         if (postfix.parse) {
@@ -316,7 +333,7 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
           infix.associativity === 'right'
             ? infix.precedence - 1
             : infix.precedence;
-        right = parseInternal(nodes, index + 1, rhsBp, ctx);
+        right = parseInternal(nodes, index + 1, rhsBp, ctx, tryParsePostfix);
       }
       if (!right) {
         return null;
@@ -329,8 +346,8 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
             left.start,
             right.value.end,
             [left, right.value],
-            infix.tokens[0],
-            infix.tokens[0],
+            operatorValue(node) ?? infix.tokens[0],
+            operatorValue(node) ?? infix.tokens[0],
           );
       index = right.next;
     }
