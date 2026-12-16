@@ -66,7 +66,7 @@
 - 声明类节点可以把主名字放在第一个位置，例如 `FuncDecl("settleInvoice", params=[...], returns=[...], body=...)`；参数节点可写 `Param("invoice", ...)`。
 - `TypeName` 的简单路径在显示时可简写为 `TypeName("Invoice")`，等价于结构上的 `TypeName(path=[Name("Invoice")])`；字段定义仍以 `path` 为准。
 - `Name` 在需要强调节点类型时可显示为 `Name("x")`，在简写位置可显示为 `"x"`；两种显示对应同一个 `Name` 节点。
-- 可选字段、空列表、默认值通常省略；`id`、`span`、`origin`、注解、原始修饰符等元信息可以省略（本文有些示例为了展示字段会显式写出修饰符）。实际节点里的字段仍然保留。
+- 可选字段、空列表、默认值通常省略；`id`、`span`、`origin`、注解、原始修饰符等元信息可以省略。实际节点里的字段仍然保留。
 - 局部语法 `LocalSyntax` 由所属语言提供自己的 `ToString`，可能显示它自己的节点结构；共享层不解释其结构。
 - `ToString` 不读取派生索引或反向关系，不能因为环境不同而产生不同结果。
 - 本文示例中的省略号 `...` 表示“省略了与本条无关的子树”，不是节点字段。
@@ -221,27 +221,67 @@ IfStmt(
 
 #### `Annotation`
 
-注解、装饰器或属性标记。
+注解、装饰器或特性标记。Python 的装饰器（decorator）、C# 的特性（attribute）、Java 的注解（annotation）在 Source IR 中都通过 `Annotation` 表示，原写法类别保留在 `sourceKind` 中。
 
-- `expression: Expr | LocalSyntax`：能表达成表达式的装饰器/属性标记（例如调用 `@retry(attempts=3)`）；不能自然表达为表达式的语言语法用 `LocalSyntax`。
+- `expression: Expr | LocalSyntax`：承载标注名字和实参的表达式形式（如 `@retry(attempts=3)` 或 `[Obsolete("...")]` 的名字与实参）；不能自然表达成表达式的语言语法用 `LocalSyntax`。这里的 `CallExpr` 只是语法承载，不代表标注被作为普通函数调用执行。
 - `sourceKind?: string`：原写法标识（如 `decorator`、`attribute`、`annotation`）。
+
+Python 装饰器：
 
 ```python
 @retry(attempts=3)
-def post_invoice(invoice):
-    ...
+def post_invoice(invoice: Invoice) -> Receipt:
+    return ledger.post(invoice)
 ```
 
 ```text
-FuncDecl("post_invoice", annotations=[
-  Annotation(expression=CallExpr(
-    callee=Name("retry"),
-    args=[CallArg(name=Name("attempts"), value=Literal(literalKind="number", text="3"))]
-  ))
-])
+FuncDecl("post_invoice", role=function,
+  params=[Param("invoice", type=TypeName("Invoice"))],
+  returns=[TypeName("Receipt")],
+  body=Block([ReturnStmt(values=[
+    CallExpr(
+      callee=MemberExpr(object=Name("ledger"), property=Name("post"), operator="."),
+      args=[CallArg(value=Name("invoice"))]
+    )
+  ])]),
+  annotations=[
+    Annotation(sourceKind="decorator", expression=CallExpr(
+      callee=Name("retry"),
+      args=[CallArg(name=Name("attempts"), value=Literal(literalKind="number", text="3"))]
+    ))
+  ]
+)
 ```
 
-装饰器在 Source IR 中不执行，也不假设其效果；引用/调用图可以记录其中的名字和表达式。
+C# 特性：
+
+```csharp
+[Obsolete("Use PostAsync instead.")]
+public Receipt Post(Invoice invoice) {
+    return ledger.Append(invoice);
+}
+```
+
+```text
+FuncDecl("Post", role=method, modifiers=["public"],
+  params=[Param("invoice", type=TypeName("Invoice"))],
+  returns=[TypeName("Receipt")],
+  body=Block([ReturnStmt(values=[
+    CallExpr(
+      callee=MemberExpr(object=Name("ledger"), property=Name("Append"), operator="."),
+      args=[CallArg(value=Name("invoice"))]
+    )
+  ])]),
+  annotations=[
+    Annotation(sourceKind="attribute", expression=CallExpr(
+      callee=Name("Obsolete"),
+      args=[CallArg(value=Literal(literalKind="string", text="\"Use PostAsync instead.\""))]
+    ))
+  ]
+)
+```
+
+装饰器、特性、注解在 Source IR 中都不执行，也不假设其效果；引用/调用图可以记录其中的名字和表达式。`FuncDecl` 以及其他声明节点都持有 `annotations` 字段，用于放置这些 `Annotation` 节点。
 
 #### `Param`
 
@@ -271,7 +311,13 @@ Param("attempts", type=TypeName("Int"), default=Literal(literalKind="number", te
 
 #### `TypeParam`
 
-类型参数、const 参数、生命周期参数。
+类型参数、const 参数、生命周期参数。以 Rust 为例：
+
+- `T: Payload` 是**类型参数**，记录为 `TypeParam(name=Name("T"), bounds=[TypeName("Payload")])`。
+- `const N: usize` 是 **const 泛型参数**：`N` 是编译期值，类型为 `usize`；记录为 `TypeParam(name=Name("N"), isConst=true, type=TypeName("usize"))`。它的使用位置（如数组长度）保留同名的 `Name("N")` 引用，按 const 泛型作用域解析，不是运行期变量。
+- `'a` 是**生命周期参数（lifetime parameter）**，不是“周期”参数，也不是运行期值或普通类型。它表示一次借用的有效范围/作用域，用于 Rust 的借用检查；例如 `&'a [u8]` 中的 `'a` 约束这个引用/切片能存活多久。记录为 `TypeParam(name=Name("'a"), isLifetime=true)`。
+
+字段：
 
 - `name: Name`：参数名。
 - `variance?: string`：源码中的变型标记（如 `in`、`out`、`+`、`-`）；Source IR 保留原文。
@@ -282,17 +328,72 @@ Param("attempts", type=TypeName("Int"), default=Literal(literalKind="number", te
 - `type?: TypeExpr`：const 参数的值的类型（如 `usize`）。
 - `modifiers?: string[]`：`reified` 等原始修饰。
 
+`&'a [u8]` 和 `[T; N]` 都由 `TypeOperator` 表示：前者用 `lifetime` 字段记录 `'a`，后者用 `length` 字段记录 const 长度 `N`。
+
 ```rust
-fn decode<'a, T: Payload, const N: usize>(input: &'a [u8]) -> Result<[T; N], DecodeError>
+fn decode<'a, T: Payload, const N: usize>(
+    input: &'a [u8],
+) -> Result<[T; N], DecodeError> {
+    return Err(DecodeError::Unsupported);
+}
 ```
 
 ```text
-FuncDecl("decode", typeParams=[
-  TypeParam("'a", isLifetime=true),
-  TypeParam("T", bounds=[TypeName("Payload")]),
-  TypeParam("N", isConst=true, type=TypeName("usize"))
-], ...)
+FuncDecl("decode", role=function,
+  typeParams=[
+    TypeParam(name=Name("'a"), isLifetime=true),
+    TypeParam(name=Name("T"), bounds=[TypeName("Payload")]),
+    TypeParam(name=Name("N"), isConst=true, type=TypeName("usize"))
+  ],
+  params=[
+    Param(
+      binding=Name("input"),
+      type=TypeOperator(
+        operator="&",
+        form="prefix",
+        lifetime=Name("'a"),
+        operands=[
+          TypeOperator(
+            operator="[]",
+            form="postfix",
+            operands=[TypeName("u8")]
+          )
+        ]
+      )
+    )
+  ],
+  returns=[
+    TypeName("Result", typeArguments=[
+      TypeOperator(
+        operator="[]",
+        form="postfix",
+        operands=[TypeName("T")],
+        length=Name("N")
+      ),
+      TypeName("DecodeError")
+    ])
+  ],
+  body=Block([ReturnStmt(values=[
+    CallExpr(
+      callee=Name("Err"),
+      args=[CallArg(value=MemberExpr(
+        object=Name("DecodeError"),
+        property=Name("Unsupported"),
+        operator="::"
+      ))]
+    )
+  ])]))
 ```
+
+联动记录方式：
+
+- `typeParams` 中的三个 `TypeParam` 是声明。
+- `'a` 的使用出现在 `input` 类型的 `TypeOperator.lifetime=Name("'a")` 中。
+- `T` 的使用出现在返回类型里数组元素 `operands=[TypeName("T")]` 中。
+- `N` 的使用出现在返回类型里数组长度的 `length=Name("N")` 中；它属于值表达式（const 语义），不是 `TypeName`。
+- 这些都是不同的源 `Name` 出现；Source IR 不存指向 `TypeParam` 的直接指针，归一化/绑定解析阶段按函数签名的类型参数作用域关联到对应声明。这样 IR 仍是无环树，且每个名字出现都有 span。
+
+生命周期不是普通类型，所以放在 `TypeOperator.lifetime` 里，不要写成 `TypeName("'a")`；`T` 是普通类型参数引用，写在 `TypeName("T")` 中；`N` 是 const 参数引用，放在类型里的值表达式字段 `length` 中。
 
 #### `Heritage`
 
@@ -918,7 +1019,49 @@ IfStmt(
 )
 ```
 
-`if let Some(entry) = ledger.next_entry()` 的 `condition` 使用 `PatternCondition`；`else if` 的 `else` 字段嵌套另一个 `IfStmt`。三元/Python 条件表达式不是 `IfStmt`，见 `ConditionalExpr`。
+`if let` 与 `else if`：
+
+```rust
+if let Some(entry) = ledger.next_entry() {
+    post(entry);
+} else if ledger.is_drained() {
+    finish();
+} else {
+    retry();
+}
+```
+
+```text
+IfStmt(
+  condition=PatternCondition(
+    pattern=LocalPattern(rust, Some(IdentifierPattern("entry"))),
+    value=CallExpr(
+      callee=MemberExpr(object=Name("ledger"), property=Name("next_entry"), operator="."),
+      args=[]
+    )
+  ),
+  then=Block([ExprStmt(expression=CallExpr(
+    callee=Name("post"),
+    args=[CallArg(value=Name("entry"))]
+  ))]),
+  else=IfStmt(
+    condition=CallExpr(
+      callee=MemberExpr(object=Name("ledger"), property=Name("is_drained"), operator="."),
+      args=[]
+    ),
+    then=Block([ExprStmt(expression=CallExpr(
+      callee=Name("finish"),
+      args=[]
+    ))]),
+    else=Block([ExprStmt(expression=CallExpr(
+      callee=Name("retry"),
+      args=[]
+    ))])
+  )
+)
+```
+
+三元/Python 条件表达式不是 `IfStmt`，见 `ConditionalExpr`。
 
 #### `LoopStmt`
 
@@ -935,6 +1078,8 @@ IfStmt(
 - `else?: Block`：循环正常结束后的分支（Python/Ruby `for ... else` 等）。
 - `modifiers?: string[]`：原始循环修饰（如 JS `for await` 的 `await`、C# 的 `await` 等）。
 
+for-in/foreach 式（含循环 `else`）：
+
 ```python
 for invoice_id, amount in receivables:
     post_if_positive(invoice_id, amount)
@@ -948,6 +1093,54 @@ LoopStmt(sourceKind="for",
   iterable=Name("receivables"),
   body=Block([...]),
   else=Block([...]))
+```
+
+C 风格 `for`：
+
+```c
+for (int attempt = 0; attempt < max_attempts; attempt++) {
+    if (retryable(attempt)) {
+        settle_invoice(invoice);
+        break;
+    }
+}
+```
+
+```text
+LoopStmt(sourceKind="for",
+  init=DeclStmt(declarations=[
+    ValueDecl(
+      binding=Name("attempt"),
+      type=TypeName("int"),
+      initializer=Literal(literalKind="number", text="0")
+    )
+  ]),
+  condition=BinaryExpr(
+    operator="<",
+    left=Name("attempt"),
+    right=Name("max_attempts")
+  ),
+  conditionPosition="before",
+  update=ExprStmt(expression=UnaryExpr(
+    operator="++",
+    position="postfix",
+    operand=Name("attempt")
+  )),
+  body=Block([
+    IfStmt(
+      condition=CallExpr(
+        callee=Name("retryable"),
+        args=[CallArg(value=Name("attempt"))]
+      ),
+      then=Block([
+        ExprStmt(expression=CallExpr(
+          callee=Name("settle_invoice"),
+          args=[CallArg(value=Name("invoice"))]
+        )),
+        BreakStmt()
+      ])
+    )
+  ]))
 ```
 
 循环标签放在外层 `LabeledStmt`，循环内的 `break`/`continue` 通过 `label` 引用它。
@@ -1177,7 +1370,7 @@ FuncDecl("reset_retries", role=function, body=Block([
 
 `Name` 在表达式位置就是名字表达式；不再为它建 `NameExpr` 包装节点。成员名、类型名等也复用 `Name`，角色由父字段和语义决定。
 
-表达式是这里最容易出现“只举一个 a+b 不够”的部分。下面先给一个综合表达式示例，展示名字、成员访问、调用、二元运算、条件表达式和两个不同的子表达式；后续节点条目再按语言差异补充例子。
+表达式示例（同时包含名字、成员访问、调用、二元运算和条件表达式）：
 
 ```ts
 const approved = user.canApprove(invoice) && invoice.total <= user.approvalLimit
@@ -1843,6 +2036,8 @@ ValueDecl(
 - `typeArguments?: TypeExpr[]`：显式类型实参。
 - `sourceKind?: string`
 
+`TypeName` 不区分具体命名类型和类型参数引用；签名/类型声明作用域内的同名类型参数引用，由后续绑定解析关联到对应的 `TypeParam`。生命周期不是普通类型，不写成 `TypeName` 引用；它出现在 `TypeOperator.lifetime` 等引用类型语法中（见 `TypeParam`）。
+
 ```rust
 type RetryResult = Result<Vec<Invoice>, ParseError>;
 ```
@@ -1858,11 +2053,13 @@ TypeDecl("RetryResult", typeKind=typeAlias, aliasType=
 
 #### `TypeOperator`
 
-类型层的普通一元/二元/后缀运算符；原始算符保留在 `operator`，不做跨语言归一。
+类型层的普通一元/二元/后缀运算符；原始算符保留在 `operator`，不做跨语言归一。Rust 的引用和定长数组也复用这个节点。
 
 - `operator: string`：原始算符/关键字（`|`、`&`、`[]`、`?`、`keyof`、`readonly`、`unique`、`*` 等）。
 - `form: 'prefix' | 'infix' | 'postfix'`：操作符位置。
 - `operands: TypeExpr[]`：操作数，按源码顺序；前缀/后缀一个，二元两个。
+- `lifetime?: Name`：可选生命周期标注（如 Rust `&'a T` 的 `'a`）。这是生命周期的名字出现，属于 `Name`，不是普通类型引用；后续按作用域解析到 `TypeParam`。
+- `length?: Expr`：固定长度数组/类型构造的 const 长度（如 Rust `[T; N]` 的 `N`）；这是类型位置里的值表达式，不是 `TypeExpr`。
 - `sourceKind?: string`
 
 ```ts
@@ -1885,7 +2082,37 @@ TypeDecl("ReadonlyLines", typeKind=typeAlias, aliasType=
 )
 ```
 
+Rust 类型片段（完整 `FuncDecl` 见 `TypeParam`）：
+
+```rust
+&'a [u8]
+[T; N]
+```
+
+```text
+TypeOperator(
+  operator="&",
+  form="prefix",
+  lifetime=Name("'a"),
+  operands=[
+    TypeOperator(
+      operator="[]",
+      form="postfix",
+      operands=[TypeName("u8")]
+    )
+  ]
+)
+TypeOperator(
+  operator="[]",
+  form="postfix",
+  operands=[TypeName("T")],
+  length=Name("N")
+)
+```
+
 同一个 `operator` 在不同语言/上下文可以有不同语义（例如 `*` 是 C++ 指针类型还是 Kotlin 星投影，`|` 是联合还是其他），由语言类型层按节点和上下文处理；真正的归一化在后续层。
+
+`lifetime`、`length` 是可选语法字段，只用于支持相应语法的类型运算符；它们是子节点，不是指向声明节点的指针，不会破坏无环树约束。当前 `TypeName.typeArguments` 仍然是 `TypeExpr[]`；如果以后要表达 `Cow<'a, str>`、`Foo<N>` 这种把生命周期或 const 参数放在具名类型实参里的语法，需要再扩展类型实参的表示形式（见第 6 节开放项）。
 
 #### `TypeLiteral`
 
@@ -2105,7 +2332,7 @@ ValueDecl(
 
 ## 4. 归一化层框架（Normalized IR）
 
-> 本节的逐节点字段表仍在细化中。Source IR 的节点和字段已在上文逐项展开；下面先固定归一化层必须满足的语义、树形约束和下降边界。本文用 `Definition`、`Write`、`Call`、`Test`、`Decision`、`YieldEffect`、`SyntheticEntity` 等词描述归一化结果，它们是语义名，**尚不是已经冻结的节点字段表**。后续实现时，每个最终归一化节点仍遵守 `kind`/`id`/`span`、树形、`origin` 和 `ToString` 规则。
+> 本节的逐节点字段表仍在细化中。下面先固定归一化层必须满足的语义、树形约束和下降边界。本文用 `Definition`、`Write`、`Call`、`Test`、`Decision`、`YieldEffect`、`SyntheticEntity` 等词描述归一化结果，它们是语义名，**尚不是已经冻结的节点字段表**。后续实现时，每个最终归一化节点仍遵守 `kind`/`id`/`span`、树形、`origin` 和 `ToString` 规则。
 
 ### 4.1 来源和树形不变量
 
@@ -2162,7 +2389,7 @@ ValueDecl(
 ### 4.7 修饰符、注解、类型与算符
 
 - Source IR 保留原始修饰符和注解；归一化层解析为语义标记。未知修饰、无法确认的作用域/可见性/静态性保留原文和不确定性。
-- 注解/装饰器不是“已执行”的代码；它们可以参与解析和展示，但自动执行语义不能被隐含。`static` 等修饰的含义取决于所在声明/类型以及语言；不能做全局 token 映射。
+- 注解/装饰器/特性不是“已执行”的代码；它们可以参与解析和展示，但自动执行语义不能被隐含。`static` 等修饰的含义取决于所在声明/类型以及语言；不能做全局 token 映射。
 - 类型层继续使用独立的 `TypeExpr` 语义；算符归一按 domain 进行。同一个 token（如 `^`、`*`、`|`、`?`）在不同语言/类型/value 上下文不能统一猜测；可确认时归一，无法确认时保留候选/原形。
 - 类型中可归一的部分（例如联合/交集、可空、数组、函数、条件/映射等）保留来源，方便后续类型分析和显示。
 
@@ -2385,6 +2612,7 @@ DirectiveDecl(directive="#define", name=Name("RETRY_IF"),
 - 各语言局部语法的细节；本版用 `LocalSyntax`/`Unknown*` 保留。
 - 尚未提升为共享节点的语言特性：如 with/using/defer/select、复杂 lambda 捕获、宏/模板展开、更多类型层特殊语法等。它们目前走局部语法，后续按需求决定是否增加共享节点。
 - 修饰符、类型算符、`yield`/`await`/异常等语义标记的具体归一化节点命名与字段。
+- `TypeName.typeArguments` 目前是 `TypeExpr[]`；如果以后需要把生命周期或 const 参数作为具名类型的实参（如 `Cow<'a, str>`、`Foo<N>`），需要扩展统一的类型实参表示。当前 `TypeOperator.lifetime`/`length` 只覆盖 `&'a T`、`[T; N]` 这类引用/定长数组语法。
 - 表达式位置的 `return`/`break`/`continue` 等 abrupt 形式：目前优先用语句或局部语法表达，是否提升为独立 `Expr` 节点待实现时确认。
 - ToString 的省略策略和稳定格式（只要求可读、稳定、非序列化）。
 
