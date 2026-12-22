@@ -7,7 +7,11 @@ import type {
   UnitBoundary,
 } from './types';
 import { getLanguageAdapter } from './languages';
-import { findUnitBoundary } from './unit';
+import {
+  DEFAULT_BOUNDARY_PROFILE,
+  boundaryProfileFor,
+  findUnit,
+} from './boundary';
 import { normalizeRefs } from './utils';
 
 const EMPTY_CONTEXT = (text: string): LanguageLineContext => ({
@@ -58,10 +62,24 @@ export function resolveUnit(
   languageId: string,
 ): UnitBoundary | null {
   const adapter = getLanguageAdapter(languageId);
-  if (!adapter) {
-    return findUnitBoundary(documentText, line);
+  if (adapter?.findUnit) {
+    return adapter.findUnit(documentText, line);
   }
-  return (adapter.findUnit ?? findUnitBoundary)(documentText, line);
+
+  const profile = boundaryProfileFor(languageId) ?? DEFAULT_BOUNDARY_PROFILE;
+  const unit = findUnit(
+    documentText,
+    { path: '', line: line + 1, column: 1 },
+    profile,
+  );
+  if (!unit) {
+    return null;
+  }
+  return {
+    startLine: unit.line - 1,
+    endLine: (unit.endLine ?? unit.line) - 1,
+    incomplete: false,
+  };
 }
 
 /** 判断一行能交给哪个语言适配器（供调用方决定是否分析） */

@@ -1,14 +1,15 @@
+import {
+  DEFAULT_BOUNDARY_PROFILE,
+  findBlocks,
+  type BoundaryProfile,
+} from './boundary';
+
 /**
- * 找“这一行属于哪个外层作用域”。
+ * 作用域分类兼容层。
  *
- * 输入整篇文档 + 行号，输出从外到内的作用域链：
- * - 函数/方法（函数头行号）
- * - 类/结构体/接口/枚举/命名空间/模块
- * - 匿名块/控制块（if/for/while/switch/catch…）
- *
- * 用途：区分 function/method、field/local variable、顶层/成员等。
- *
- * 只处理 C 系花括号；Python 这类缩进作用域需要语言层另行实现。
+ * 结构块扫描已合并到 boundary.ts；这里只负责把块头文本分类成
+ * function/method/class/...，供既有的单行分析使用。
+ * 不再接受 classify 回调，也不再自己扫描花括号。
  */
 
 export type ScopeKind =
@@ -29,34 +30,24 @@ export type ScopeKind =
 export interface EnclosingScope {
   kind: ScopeKind;
   name?: string;
-  /** 声明/函数头的首行（多行签名时取最早一行） */
+  /** 声明/函数头的首行（多行签名时取最早一行，0-based） */
   headerLine: number;
-  /** 开括号 { 所在行 */
+  /** 开括号 { 所在行（0-based） */
   openLine: number;
-  /** 开括号所在列 */
+  /** 开括号所在列（0-based） */
   openColumn: number;
   /** 用于分类的头部文本（可能由多行拼接） */
   headerText: string;
 }
 
 export interface ScopeFindOptions {
-  lineComments?: readonly string[];
-  blockComments?: readonly (readonly [string, string])[];
-  strings?: readonly { open: string; close: string; escape?: boolean }[];
+  /** 与词法层共用的 profile；不传时使用 C 系默认 profile */
+  profile?: BoundaryProfile;
   /** 头部向上回看多少行（多行签名/换行大括号） */
   maxHeaderLookback?: number;
-  /** 自定义分类；不传用内置启发式 */
-  classify?: (headerText: string, stack: EnclosingScope[]) => ScopeKind;
 }
 
 const DEFAULTS = {
-  lineComments: ['//'],
-  blockComments: [['/*', '*/']] as ReadonlyArray<readonly [string, string]>,
-  strings: [
-    { open: '"', close: '"', escape: true },
-    { open: "'", close: "'", escape: true },
-    { open: '`', close: '`', escape: true },
-  ],
   maxHeaderLookback: 5,
 };
 
@@ -76,11 +67,6 @@ const CONTAINER_HEADER_RE =
 const CONTROL_RE =
   /^(?:else\s+)?(if|for|while|switch|catch|else|do|try|finally|lock|synchronized|using|with|unsafe|checked|unchecked)\b/;
 
-interface ScanState {
-  blockEnd: string | null;
-  stringEnd: { close: string; escape: boolean } | null;
-}
-
 interface RawScope {
   kind: ScopeKind;
   name?: string;
@@ -90,110 +76,34 @@ interface RawScope {
   headerText: string;
 }
 
-/** 扫描一行代码中的花括号，跳过注释和字符串 */
-function scanLine(
-  line: string,
-  state: ScanState,
-  options: ScopeFindOptions,
-  onBrace: (char: '{' | '}', column: number) => void,
-): void {
-  const lineComments = options.lineComments ?? DEFAULTS.lineComments;
-  const blockComments = options.blockComments ?? DEFAULTS.blockComments;
-  const strings = options.strings ?? DEFAULTS.strings;
-
-  let index = 0;
-  while (index < line.length) {
-    const rest = line.slice(index);
-
-    if (state.stringEnd) {
-      const string = state.stringEnd;
-      let closed = false;
-      while (index < line.length) {
-        if (string.escape && line[index] === '\\') {
-          index += 2;
-          continue;
-        }
-        if (line.startsWith(string.close, index)) {
-          index += string.close.length;
-          state.stringEnd = null;
-          closed = true;
-          break;
-        }
-        index += 1;
-      }
-      if (!closed) {
-        return;
-      }
-      continue;
-    }
-
-    if (state.blockEnd) {
-      const closeAt = line.indexOf(state.blockEnd, index);
-      if (closeAt < 0) {
-        return;
-      }
-      index = closeAt + state.blockEnd.length;
-      state.blockEnd = null;
-      continue;
-    }
-
-    const lineComment = lineComments.find((prefix) => rest.startsWith(prefix));
-    if (lineComment) {
-      return;
-    }
-
-    const blockComment = blockComments.find(([open]) => rest.startsWith(open));
-    if (blockComment) {
-      const [open, close] = blockComment;
-      const closeAt = line.indexOf(close, index + open.length);
-      if (closeAt < 0) {
-        state.blockEnd = close;
-        return;
-      }
-      index = closeAt + close.length;
-      continue;
-    }
-
-    const stringStart = strings.find((string) => rest.startsWith(string.open));
-    if (stringStart) {
-      const escape = stringStart.escape !== false;
-      let cursor = index + stringStart.open.length;
-      let closed = false;
-      while (cursor < line.length) {
-        if (escape && line[cursor] === '\\') {
-          cursor += 2;
-          continue;
-        }
-        if (line.startsWith(stringStart.close, cursor)) {
-          cursor += stringStart.close.length;
-          closed = true;
-          break;
-        }
-        cursor += 1;
-      }
-      if (!closed) {
-        state.stringEnd = { close: stringStart.close, escape };
-        return;
-      }
-      index = cursor;
-      continue;
-    }
-
-    const char = line[index];
-    if (char === '{' || char === '}') {
-      onBrace(char, index);
-    }
-    index += 1;
+/** 读取指定 0-based 行；不拆分整篇文档。 */
+function lineAtText(text: string, lineIndex: number): string | null {
+  if (lineIndex < 0) {
+    return null;
   }
+  let start = 0;
+  for (let index = 0; index < lineIndex; index += 1) {
+    const newline = text.indexOf('\n', start);
+    if (newline < 0) {
+      return null;
+    }
+    start = newline + 1;
+  }
+  const newline = text.indexOf('\n', start);
+  let line = text.slice(start, newline < 0 ? text.length : newline);
+  if (line.endsWith('\r')) {
+    line = line.slice(0, -1);
+  }
+  return line;
 }
 
 function resolveHeader(
-  lines: string[],
+  text: string,
   lineIndex: number,
   column: number,
   maxLookback: number,
 ): { text: string; line: number } {
-  const current = (lines[lineIndex] ?? '').slice(0, column).trim();
+  const current = (lineAtText(text, lineIndex) ?? '').slice(0, column).trim();
   const parts: Array<{ line: number; text: string }> = [];
   if (current) {
     parts.push({ line: lineIndex, text: current });
@@ -202,16 +112,16 @@ function resolveHeader(
   const needsLookback = !current || /^[)\]]+$/.test(current);
   if (needsLookback) {
     for (let index = lineIndex - 1; index >= 0 && parts.length < maxLookback; index -= 1) {
-      const text = (lines[index] ?? '').trim();
-      if (!text) {
+      const line = (lineAtText(text, index) ?? '').trim();
+      if (!line) {
         continue;
       }
       // 前一行已经带有花括号，说明它是上一层的代码，不是当前 { 的头部
-      if (text.includes('{') || text.includes('}')) {
+      if (line.includes('{') || line.includes('}')) {
         break;
       }
-      parts.unshift({ line: index, text });
-      if (text.includes('(') || CONTAINER_HEADER_RE.test(text)) {
+      parts.unshift({ line: index, text: line });
+      if (line.includes('(') || CONTAINER_HEADER_RE.test(line)) {
         break;
       }
     }
@@ -226,15 +136,7 @@ function resolveHeader(
   };
 }
 
-function classifyScope(
-  headerText: string,
-  stack: RawScope[],
-  custom?: (headerText: string, stack: EnclosingScope[]) => ScopeKind,
-): ScopeKind {
-  if (custom) {
-    return custom(headerText, stack.map(toEnclosingScope));
-  }
-
+function classifyScope(headerText: string, stack: RawScope[]): ScopeKind {
   const text = headerText.trim();
   if (!text) {
     return 'block';
@@ -306,39 +208,38 @@ function toEnclosingScope(scope: RawScope): EnclosingScope {
 
 /**
  * 返回 targetLine 所在的作用域链（外 → 内）。
- * targetLine 本身的花括号不计入（该行视为头部/当前行）。
+ * targetLine 是 0-based；targetLine 本身的 `{` 不计入。
  */
 export function findEnclosingScopes(
   documentText: string,
   targetLine: number,
   options: ScopeFindOptions = {},
 ): EnclosingScope[] {
-  const lines = documentText.split(/\r?\n/);
-  if (targetLine <= 0 || targetLine >= lines.length) {
+  if (targetLine <= 0 || lineAtText(documentText, targetLine) === null) {
     return [];
   }
 
+  const profile = options.profile ?? DEFAULT_BOUNDARY_PROFILE;
   const maxLookback = options.maxHeaderLookback ?? DEFAULTS.maxHeaderLookback;
+  const blocks = findBlocks(
+    documentText,
+    { path: '', line: targetLine + 1, column: 1 },
+    profile,
+  );
   const stack: RawScope[] = [];
-  const state: ScanState = { blockEnd: null, stringEnd: null };
 
-  for (let lineIndex = 0; lineIndex < targetLine; lineIndex += 1) {
-    const line = lines[lineIndex] ?? '';
-    scanLine(line, state, options, (char, column) => {
-      if (char === '{') {
-        const header = resolveHeader(lines, lineIndex, column, maxLookback);
-        const kind = classifyScope(header.text, stack, options.classify);
-        stack.push({
-          kind,
-          name: extractName(header.text, kind),
-          headerLine: header.line,
-          openLine: lineIndex,
-          openColumn: column,
-          headerText: header.text,
-        });
-      } else if (char === '}') {
-        stack.pop();
-      }
+  for (const block of blocks) {
+    const openLine = block.open.line - 1;
+    const openColumn = block.open.column - 1;
+    const header = resolveHeader(documentText, openLine, openColumn, maxLookback);
+    const kind = classifyScope(header.text, stack);
+    stack.push({
+      kind,
+      name: extractName(header.text, kind),
+      headerLine: header.line,
+      openLine,
+      openColumn,
+      headerText: header.text,
     });
   }
 

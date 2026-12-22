@@ -21,6 +21,13 @@ import {
   typeScriptExpressionPattern,
 } from '../ncnote/code/languages/ts.expression';
 import { findEnclosingScopes, hasFunctionScope } from '../ncnote/code/scope';
+import {
+  boundaryProfileFor,
+  findBlocks,
+  findNextLine,
+  findUnit,
+  stripLineComments,
+} from '../ncnote/code/boundary';
 import { REF_KINDS, SYMBOL_KINDS } from '../ncnote/code/kinds';
 import { tokenizeLine } from '../ncnote/code/tokenize';
 import type { LanguageLineContext } from '../ncnote/code/types';
@@ -426,6 +433,90 @@ suite('code 分析框架', () => {
     const functionScopes = findEnclosingScopes(structReturningFunction, 1);
     assert.equal(functionScopes[0]?.kind, 'function');
     assert.equal(functionScopes[0]?.name, 'make_point');
+  });
+
+  test('结构定界：findUnit 返回最小范围，不吞外层闭花括号', () => {
+    const profile = boundaryProfileFor('c')!;
+    const inline = 'int main() { int x = 1; }';
+    assert.deepEqual(
+      findUnit(inline, { path: 'a.c', line: 1, column: 18 }, profile),
+      { path: 'a.c', line: 1, column: 14, endLine: 1, endColumn: 24 },
+    );
+
+    const multiLine = ['int x = foo(', '  a,', '  b', ');', ''].join('\n');
+    assert.deepEqual(
+      findUnit(multiLine, { path: 'a.c', line: 2, column: 3 }, profile),
+      { path: 'a.c', line: 1, column: 1, endLine: 4, endColumn: 3 },
+    );
+  });
+
+  test('结构定界：findBlocks 返回块链，findNextLine 返回下一单元范围', () => {
+    const profile = boundaryProfileFor('c')!;
+    const documentText = [
+      'class A {',
+      '  int field;',
+      '  void m() {',
+      '    if (x) {',
+      '      int local;',
+      '    }',
+      '  }',
+      '};',
+    ].join('\n');
+    const frames = findBlocks(
+      documentText,
+      { path: 'a.c', line: 5, column: 7 },
+      profile,
+    );
+    assert.deepEqual(frames.map((frame) => frame.open), [
+      { line: 1, column: 9 },
+      { line: 3, column: 12 },
+      { line: 4, column: 12 },
+    ]);
+
+    const next = findNextLine(
+      'int x = 1;\nint y = 2;',
+      { path: 'a.c', line: 1, column: 1 },
+      profile,
+    );
+    assert.deepEqual(next, {
+      path: 'a.c',
+      line: 2,
+      column: 1,
+      endLine: 2,
+      endColumn: 11,
+    });
+  });
+
+  test('结构定界：清理本行注释，字符串里的注释样式不参与', () => {
+    const profile = boundaryProfileFor('c')!;
+    const documentText = [
+      '/* start',
+      'middle',
+      'end */ int x = 1; // tail',
+      'const s = "//not comment";',
+    ].join('\n');
+
+    const middle = stripLineComments(
+      documentText,
+      { path: 'a.c', line: 2, column: 1 },
+      profile,
+    );
+    assert.equal(middle?.text, '');
+    assert.equal(middle?.range.line, 2);
+
+    const codeLine = stripLineComments(
+      documentText,
+      { path: 'a.c', line: 3, column: 1 },
+      profile,
+    );
+    assert.equal(codeLine?.text, '       int x = 1;');
+
+    const stringLine = stripLineComments(
+      documentText,
+      { path: 'a.c', line: 4, column: 1 },
+      profile,
+    );
+    assert.equal(stringLine?.text, 'const s = "//not comment";');
   });
 
   test('C 预处理：#include / #define', () => {

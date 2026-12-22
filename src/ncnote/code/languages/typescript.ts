@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { CSTYLE_LEX, tokenizeLine } from '../tokenize';
 import { lineIsIncomplete } from '../utils';
+import { expandNextStatement } from '../boundary';
 import { TS_FEATURES } from './typescript.features';
 
 export { TS_OPERATOR_TABLE, parseTypeScriptExpression, typeScriptExpressionPattern } from './ts.expression';
@@ -51,4 +52,7 @@ export const typescriptAdapter: LanguageAdapter = {
   languageIds: ['typescript'],
   analyzeLine: (line, context) => analyzeTypeScriptLine(line, context),
   features: TS_FEATURES,
+  featureHandlers: {
+    expandNext: expandNextStatement,
+  },
 };

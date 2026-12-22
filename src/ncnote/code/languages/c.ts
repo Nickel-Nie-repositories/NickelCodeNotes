@@ -2,7 +2,7 @@ import type { LanguageAdapter } from '../types';
 import { C_LEX, C_KEYWORDS } from './c.lex';
 import { C_FEATURES } from './c.features';
 import { analyzeCLine } from './c.analyze';
-import { expandNextStatement } from './statement';
+import { expandNextStatement } from '../boundary';
 
 /**
  * C（过程式）的语言入口。
