@@ -68,7 +68,10 @@ export type GrammarPattern =
   | GrammarRepeatPattern
   | GrammarExpressionPattern;
 
-/** 语法 AST 与 Pratt AST 共用同一个节点类型 */
+/**
+ * 过渡期类型：当前 GrammarPattern 仍输出旧 AstNode。
+ * 新语法层目标输出是 `ir/source.ts` 的 SourceIR，等 BNF/动作接入后切换。
+ */
 export type GrammarAstNode = AstNode;
 
 export type GrammarParseResult<T> = ParseResult<T>;

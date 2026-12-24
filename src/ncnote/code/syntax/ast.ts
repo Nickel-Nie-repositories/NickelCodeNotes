@@ -12,7 +12,10 @@ export interface ParseResult<T> {
 }
 
 /**
- * 语法层的唯一节点类型。
+ * 过渡期的旧语法 AST。
+ *
+ * 新语法层的输出是 `ir/source.ts` 中的 SourceIR；这里仍被现有文法/Pratt 使用，
+ * 等新语法链路接通后再删除，不在本轮迁移中提前移除。
  *
  * 不绑定具体解析引擎：自研文法/Pratt、tree-sitter 适配器都应产出这个形状。
  * - children 按源码顺序放全部子节点；
