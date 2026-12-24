@@ -18,4 +18,9 @@ export const C_LEX: TokenizeOptions = {
     { open: '"', close: '"', escape: true },
     { open: "'", close: "'", escape: false },
   ],
+  blockCommentNesting: 'flat',
+  blockStyle: 'brace',
+  indentation: 'none',
+  newline: 'insignificant',
+  semicolonInsertion: 'none',
 };

@@ -1,5 +1,11 @@
 import type { Token, TokenKind } from './types';
 
+export type BlockCommentNesting = 'flat' | 'nested';
+export type BlockStyle = 'brace' | 'indent';
+export type IndentationMode = 'none' | 'python';
+export type NewlineMode = 'insignificant' | 'significant';
+export type SemicolonInsertionMode = 'none' | 'asi' | 'go';
+
 /** 通用 tokenizer 的可配置词法项（语言模块按需覆盖） */
 export interface TokenizeOptions {
   /** 出现即视为关键字 */
@@ -12,6 +18,16 @@ export interface TokenizeOptions {
   blockComments?: readonly (readonly [string, string])[];
   /** 字符串定界符；escape 默认 true（用 \ 转义） */
   strings?: readonly { open: string; close: string; escape?: boolean }[];
+  /** 块注释是否允许嵌套 */
+  blockCommentNesting?: BlockCommentNesting;
+  /** 结构块的形态；python 式缩进块由 indentation 控制 */
+  blockStyle?: BlockStyle;
+  /** 行首缩进是否按 Python 式语义产生布局块 */
+  indentation?: IndentationMode;
+  /** 换行是否参与布局/语句边界判断 */
+  newline?: NewlineMode;
+  /** 分号插入规则：none、JS 风格 ASI 或 Go 式换行分号 */
+  semicolonInsertion?: SemicolonInsertionMode;
 }
 
 const DEFAULT_OPTIONS: Required<Pick<TokenizeOptions, 'lineComments' | 'blockComments' | 'strings'>> = {
@@ -36,6 +52,11 @@ export const CSTYLE_LEX: TokenizeOptions = {
     { open: "'", close: "'", escape: true },
     { open: '`', close: '`', escape: true },
   ],
+  blockCommentNesting: 'flat',
+  blockStyle: 'brace',
+  indentation: 'none',
+  newline: 'significant',
+  semicolonInsertion: 'asi',
 };
 
 /** 标识符首字符 / 后续字符（Unicode + JS 常见的 $ 与连接符） */
@@ -129,8 +150,32 @@ export function tokenizeLine(line: string, options: TokenizeOptions = {}): Token
       if (!rest.startsWith(open)) {
         continue;
       }
-      const closeAt = line.indexOf(close, index + open.length);
-      const end = closeAt >= 0 ? closeAt + close.length : line.length;
+      let end = line.length;
+      if (options.blockCommentNesting === 'nested') {
+        let depth = 1;
+        let cursor = index + open.length;
+        while (cursor < line.length) {
+          const nextOpen = line.indexOf(open, cursor);
+          const nextClose = line.indexOf(close, cursor);
+          if (nextOpen < 0 && nextClose < 0) {
+            break;
+          }
+          if (nextOpen >= 0 && (nextClose < 0 || nextOpen < nextClose)) {
+            depth += 1;
+            cursor = nextOpen + open.length;
+            continue;
+          }
+          depth -= 1;
+          cursor = nextClose + close.length;
+          if (depth === 0) {
+            end = cursor;
+            break;
+          }
+        }
+      } else {
+        const closeAt = line.indexOf(close, index + open.length);
+        end = closeAt >= 0 ? closeAt + close.length : line.length;
+      }
       push('comment', index, end);
       index = end;
       handledBlock = true;

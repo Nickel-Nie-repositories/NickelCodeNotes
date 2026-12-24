@@ -519,6 +519,96 @@ suite('code 分析框架', () => {
     assert.equal(stringLine?.text, 'const s = "//not comment";');
   });
 
+  test('结构定界：嵌套块注释深度与注释清理', () => {
+    const base = boundaryProfileFor('c')!;
+    const nested = {
+      lexical: { ...base.lexical, blockCommentNesting: 'nested' as const },
+    };
+    const documentText = [
+      '/* outer',
+      '  /* inner */',
+      '  still outer',
+      '*/',
+      'int y = 2;',
+    ].join('\n');
+
+    const inside = stripLineComments(
+      documentText,
+      { path: 'a.c', line: 3, column: 1 },
+      nested,
+    );
+    assert.equal(inside?.text, '');
+    assert.equal(findUnit(documentText, { path: 'a.c', line: 5, column: 3 }, nested)?.line, 5);
+  });
+
+  test('结构定界：ASI 与换行布局的单元边界', () => {
+    const base = boundaryProfileFor('c')!;
+    const asi = {
+      lexical: {
+        ...base.lexical,
+        newline: 'significant' as const,
+        semicolonInsertion: 'asi' as const,
+      },
+    };
+    const text = ['const x = 1', 'const y = 2'].join('\n');
+    assert.deepEqual(
+      findUnit(text, { path: 'a.ts', line: 2, column: 7 }, asi),
+      { path: 'a.ts', line: 2, column: 1, endLine: 2, endColumn: 12 },
+    );
+
+    const call = ['foo', '(bar)'].join('\n');
+    assert.deepEqual(
+      findUnit(call, { path: 'a.ts', line: 2, column: 2 }, asi),
+      { path: 'a.ts', line: 1, column: 1, endLine: 2, endColumn: 6 },
+    );
+
+    const go = {
+      lexical: {
+        ...base.lexical,
+        newline: 'significant' as const,
+        semicolonInsertion: 'go' as const,
+      },
+    };
+    const loop = ['x++', 'y = 2'].join('\n');
+    assert.equal(findUnit(loop, { path: 'a.go', line: 2, column: 1 }, go)?.line, 2);
+    const continued = ['x = 1 +', 'y = 2'].join('\n');
+    assert.equal(
+      findUnit(continued, { path: 'a.go', line: 2, column: 1 }, go)?.line,
+      1,
+    );
+  });
+
+  test('结构定界：Python 式缩进块与换行语句', () => {
+    const base = boundaryProfileFor('c')!;
+    const python = {
+      lexical: {
+        ...base.lexical,
+        blockStyle: 'indent' as const,
+        indentation: 'python' as const,
+        newline: 'significant' as const,
+        semicolonInsertion: 'none' as const,
+      },
+    };
+    const documentText = [
+      'def f():',
+      '    x = 1',
+      '    if x:',
+      '        y = 2',
+      '    z = 3',
+    ].join('\n');
+
+    assert.equal(
+      findUnit(documentText, { path: 'a.py', line: 1, column: 1 }, python)?.endLine,
+      5,
+    );
+    assert.deepEqual(
+      findBlocks(documentText, { path: 'a.py', line: 4, column: 9 }, python).map(
+        (block) => block.open.line,
+      ),
+      [1, 3],
+    );
+  });
+
   test('C 预处理：#include / #define', () => {
     const includeTree = buildNodeTree(lex('#include <stdio.h>'));
     assert.equal(isCPreprocessorLine(includeTree.children), true);
