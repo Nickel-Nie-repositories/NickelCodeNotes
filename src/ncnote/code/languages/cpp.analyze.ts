@@ -15,7 +15,7 @@ import { isCDeclarationStart } from './c.declaration';
 import { analyzeCppDeclaration } from './cpp.declaration';
 import { analyzeCExpression } from './c.expression';
 import { analyzeCPreprocessor, isCPreprocessorLine } from './c.preprocessor';
-import { CPP_KEYWORDS, CPP_LEX } from './cpp.lex';
+import { CPP_LEX } from './cpp.lex';
 import { lookupProjectKind, upsertProjectSymbol } from '../projectIndex';
 
 /**
@@ -393,7 +393,12 @@ export async function analyzeCppLine(
   lineText: string,
   context: LanguageLineContext,
 ): Promise<LineAnalysis> {
-  const tokens = tokenizeLine(lineText, { ...CPP_LEX, keywords: CPP_KEYWORDS });
+  const tokens = tokenizeLine(lineText, CPP_LEX, {
+    path: context.documentKey ?? '',
+    line: context.line + 1,
+    column: 1,
+    language: 'cpp',
+  });
   const tree = buildNodeTree(tokens);
   const incomplete = lineIsIncomplete(tokens);
 

@@ -15,4 +15,7 @@ export const CPP_KEYWORDS = [
 ];
 
 /** C++ 词法：沿用 C 的注释/字符串规则；raw string 等后续扩展 */
-export const CPP_LEX: TokenizeOptions = { ...C_LEX };
+export const CPP_LEX: TokenizeOptions = {
+  ...C_LEX,
+  keywords: CPP_KEYWORDS,
+};

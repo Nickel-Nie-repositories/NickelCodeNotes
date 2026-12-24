@@ -1,7 +1,10 @@
 import type { RefKind, SymbolKind } from './kinds';
-import type { FeatureHandler, LanguageFeature } from './features';
+import type { CodeLocation, FeatureHandler, LanguageFeature } from './features';
 
-/** 词法 token 的种类（注释/字符串保留下来，但不参与符号识别） */
+/**
+ * 词法 token 的种类。
+ * 注释和字符串保留下来；newline/indent/dedent 是语句级 tokenizer 产出的布局 token。
+ */
 export type TokenKind =
   | 'identifier'
   | 'keyword'
@@ -9,7 +12,10 @@ export type TokenKind =
   | 'string'
   | 'comment'
   | 'operator'
-  | 'punctuation';
+  | 'punctuation'
+  | 'newline'
+  | 'indent'
+  | 'dedent';
 
 /** 语义解析结果：kind + 是否声明位置（定义目标就是自身） */
 export interface ResolvedSymbolInfo {
@@ -21,9 +27,14 @@ export interface Token {
   kind: TokenKind;
   /** 原始文本（字符串含引号） */
   value: string;
-  /** 行内 0-based 起止偏移，[start, end) */
+  /**
+   * 相对本次 tokenizer 输入文本的 0-based 起止偏移，[start, end)。
+   * 行级 tokenizer 是行内偏移；语句级 tokenizer 是 BoundaryUnit.text 内偏移。
+   */
   start: number;
   end: number;
+  /** 文档内 1-based 范围；结束位置为半开区间 */
+  range: CodeLocation;
 }
 
 /** 单行分析结果里的一条记录 */

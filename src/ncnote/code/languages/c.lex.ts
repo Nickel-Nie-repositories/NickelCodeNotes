@@ -12,6 +12,7 @@ export const C_KEYWORDS = [
 
 /** C 的词法：//、块注释、双引号字符串、单引号字符 */
 export const C_LEX: TokenizeOptions = {
+  keywords: C_KEYWORDS,
   lineComments: ['//'],
   blockComments: [['/*', '*/']],
   strings: [

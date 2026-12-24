@@ -1,8 +1,9 @@
 import type { CodeLocation, FeatureHandlerContext } from './features';
 import type { TokenizeOptions } from './tokenize';
-import { CSTYLE_LEX, tokenizeLine } from './tokenize';
+import { tokenizeLine } from './tokenize';
 import { C_LEX } from './languages/c.lex';
 import { CPP_LEX } from './languages/cpp.lex';
+import { TS_LEX } from './languages/typescript.lex';
 
 /**
  * 结构定界引擎。
@@ -30,7 +31,7 @@ const CPP_BOUNDARY_PROFILE: BoundaryProfile = {
 };
 
 const TS_BOUNDARY_PROFILE: BoundaryProfile = {
-  lexical: CSTYLE_LEX,
+  lexical: TS_LEX,
 };
 
 export const DEFAULT_BOUNDARY_PROFILE = C_BOUNDARY_PROFILE;
@@ -58,6 +59,23 @@ export interface LineCleanup {
   range: CodeLocation;
   text: string;
   removed: CodeLocation[];
+}
+
+/**
+ * 一个完整语句边界及其去注释文本，作为语句级 tokenizer 的输入。
+ *
+ * text 和 source 等长：注释字符被替换为空格，换行原样保留，因此 token 位置可以
+ * 直接映射回原文。lexical 是生成这个单元时使用的词法配置。
+ */
+export interface BoundaryUnit {
+  range: CodeLocation;
+  /** 原语句文本（含注释） */
+  source: string;
+  /** 去注释文本，注释位置替换为空格，换行保留 */
+  text: string;
+  /** 被清除的注释范围 */
+  removed: CodeLocation[];
+  lexical: LexicalProfile;
 }
 
 interface NormalizedRange {
@@ -1170,6 +1188,33 @@ export function findUnit(
   return rangeAt(input, text, start, end);
 }
 
+/** 找到一个完整语句，并返回同样长度的去注释文本，供语句级 tokenizer 使用。 */
+export function readUnit(
+  text: string,
+  input: CodeLocation,
+  profile: BoundaryProfile = DEFAULT_BOUNDARY_PROFILE,
+): BoundaryUnit | null {
+  const range = normalizeRange(text, input);
+  if (!range) {
+    return null;
+  }
+  const start = findStatementStart(text, range.start, profile);
+  if (start >= text.length || start > range.start) {
+    return null;
+  }
+  const end = findUnitEnd(text, start, profile);
+  const cleaned = stripCommentsInRange(text, start, end, profile);
+  return {
+    range: rangeAt(input, text, start, end),
+    source: text.slice(start, end),
+    text: cleaned.text,
+    removed: cleaned.removed.map(([commentStart, commentEnd]) =>
+      rangeAt(input, text, commentStart, commentEnd),
+    ),
+    lexical: profile.lexical,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 所在块
 // ---------------------------------------------------------------------------
@@ -1322,6 +1367,142 @@ function firstCodeInLine(
 // ---------------------------------------------------------------------------
 // 行注释清理
 // ---------------------------------------------------------------------------
+
+function stripCommentsInRange(
+  text: string,
+  start: number,
+  end: number,
+  profile: BoundaryProfile,
+): { text: string; removed: Array<[number, number]> } {
+  const removed: Array<[number, number]> = [];
+  const state: ScanState = {
+    block: blockStateBefore(text, start, profile),
+  };
+  const nested = profile.lexical.blockCommentNesting === 'nested';
+  let commentStart: number | null = state.block ? start : null;
+  let index = start;
+
+  while (index < end) {
+    if (state.block) {
+      if (nested) {
+        const openAtRaw = text.indexOf(state.block.open, index);
+        const closeAtRaw = text.indexOf(state.block.close, index);
+        const openAt = openAtRaw >= 0 && openAtRaw < end ? openAtRaw : -1;
+        const closeAt = closeAtRaw >= 0 && closeAtRaw < end ? closeAtRaw : -1;
+        if (openAt < 0 && closeAt < 0) {
+          index = end;
+          break;
+        }
+        if (openAt >= 0 && (closeAt < 0 || openAt < closeAt)) {
+          state.block.depth += 1;
+          index = openAt + state.block.open.length;
+          continue;
+        }
+        state.block.depth -= 1;
+        index = closeAt + state.block.close.length;
+        if (state.block.depth === 0) {
+          if (commentStart !== null) {
+            removed.push([commentStart, index]);
+            commentStart = null;
+          }
+          state.block = null;
+        }
+        continue;
+      }
+
+      const closeAt = text.indexOf(state.block.close, index);
+      if (closeAt < 0 || closeAt >= end) {
+        index = end;
+        break;
+      }
+      const closeEnd = closeAt + state.block.close.length;
+      if (commentStart !== null) {
+        removed.push([commentStart, closeEnd]);
+        commentStart = null;
+      }
+      state.block = null;
+      index = closeEnd;
+      continue;
+    }
+
+    const lineComment = profile.lexical.lineComments?.find(
+      (prefix) => index + prefix.length <= end && text.startsWith(prefix, index),
+    );
+    if (lineComment) {
+      const nextLine = text.indexOf('\n', index);
+      const lineEnd = nextLine < 0 || nextLine > end ? end : nextLine;
+      if (lineEnd > index) {
+        removed.push([index, lineEnd]);
+      }
+      index = lineEnd;
+      continue;
+    }
+
+    const block = profile.lexical.blockComments?.find(
+      ([open]) => index + open.length <= end && text.startsWith(open, index),
+    );
+    if (block) {
+      state.block = { open: block[0], close: block[1], depth: 1 };
+      commentStart = index;
+      index += block[0].length;
+      continue;
+    }
+
+    const string = profile.lexical.strings?.find(
+      (candidate) =>
+        index + candidate.open.length <= end &&
+        text.startsWith(candidate.open, index),
+    );
+    if (string) {
+      const escape = string.escape !== false;
+      let cursor = index + string.open.length;
+      while (cursor < end) {
+        if (text[cursor] === '\n' || text[cursor] === '\r') {
+          break;
+        }
+        if (escape && text[cursor] === '\\') {
+          if (
+            text[cursor + 1] === '\n' ||
+            text[cursor + 1] === '\r'
+          ) {
+            cursor += 1;
+            break;
+          }
+          cursor += 2;
+          continue;
+        }
+        if (text.startsWith(string.close, cursor)) {
+          cursor += string.close.length;
+          break;
+        }
+        cursor += 1;
+      }
+      index = cursor;
+      continue;
+    }
+
+    index += 1;
+  }
+
+  if (commentStart !== null) {
+    removed.push([commentStart, end]);
+  }
+
+  const source = text.slice(start, end);
+  const chars = source.split('');
+  for (const [commentStartOffset, commentEndOffset] of removed) {
+    const from = Math.max(start, commentStartOffset) - start;
+    const to = Math.min(end, commentEndOffset) - start;
+    for (let cursor = from; cursor < to; cursor += 1) {
+      const char = chars[cursor];
+      if (char !== '\n' && char !== '\r') {
+        chars[cursor] = ' ';
+      }
+    }
+  }
+
+  return { text: chars.join(''), removed };
+}
 
 function lineString(text: string, line: number): { start: number; end: number; value: string } | null {
   const start = lineStartOffset(text, line);

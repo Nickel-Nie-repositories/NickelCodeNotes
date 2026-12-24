@@ -7,7 +7,7 @@ import { findEnclosingScopes, isContainerScope } from '../scope';
 import { tokenizeLine } from '../tokenize';
 import type { AnalyzedLineRef } from '../types';
 import type { SymbolKind } from '../kinds';
-import { C_KEYWORDS, C_LEX } from './c.lex';
+import { C_LEX } from './c.lex';
 import { analyzeCDeclaration, isCDeclarationStart } from './c.declaration';
 import { analyzeCPreprocessor, isCPreprocessorLine } from './c.preprocessor';
 
@@ -62,7 +62,12 @@ function indexLine(
   knownTypes: Set<string>,
   field: boolean,
 ): void {
-  const tokens = tokenizeLine(lineText, { ...C_LEX, keywords: C_KEYWORDS });
+  const tokens = tokenizeLine(lineText, C_LEX, {
+    path: '',
+    line: lineNumber + 1,
+    column: 1,
+    language: 'c',
+  });
   const tree = buildNodeTree(tokens);
   if (tree.children.length === 0) {
     return;

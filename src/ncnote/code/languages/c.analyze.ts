@@ -5,7 +5,7 @@ import { findEnclosingScopes, isContainerScope } from '../scope';
 import { tokenizeLine } from '../tokenize';
 import type { AnalyzedLineRef, LanguageLineContext, LineAnalysis } from '../types';
 import { lineIsIncomplete, normalizeRefs } from '../utils';
-import { C_KEYWORDS, C_LEX } from './c.lex';
+import { C_LEX } from './c.lex';
 import { analyzeCDeclaration, isCDeclarationStart } from './c.declaration';
 import { analyzeCExpression } from './c.expression';
 import { getCFileIndex } from './c.index';
@@ -52,7 +52,12 @@ export async function analyzeCLine(
   lineText: string,
   context: LanguageLineContext,
 ): Promise<LineAnalysis> {
-  const tokens = tokenizeLine(lineText, { ...C_LEX, keywords: C_KEYWORDS });
+  const tokens = tokenizeLine(lineText, C_LEX, {
+    path: context.documentKey ?? '',
+    line: context.line + 1,
+    column: 1,
+    language: 'c',
+  });
   const tree = buildNodeTree(tokens);
   const incomplete = lineIsIncomplete(tokens);
 

@@ -26,10 +26,11 @@ import {
   findBlocks,
   findNextLine,
   findUnit,
+  readUnit,
   stripLineComments,
 } from '../ncnote/code/boundary';
 import { REF_KINDS, SYMBOL_KINDS } from '../ncnote/code/kinds';
-import { tokenizeLine } from '../ncnote/code/tokenize';
+import { tokenizeLine, tokenizeUnit } from '../ncnote/code/tokenize';
 import type { LanguageLineContext } from '../ncnote/code/types';
 
 const lex = (line: string): ReturnType<typeof tokenizeLine> =>
@@ -607,6 +608,151 @@ suite('code 分析框架', () => {
       ),
       [1, 3],
     );
+  });
+
+  test('语句输出：完整语句、去注释文本和原文对齐', () => {
+    const profile = boundaryProfileFor('c')!;
+    const source = [
+      'int x = foo(',
+      '  1, // note',
+      '  2',
+      ');',
+    ].join('\n');
+    const unit = readUnit(source, { path: 'a.c', line: 2, column: 3 }, profile);
+    assert.ok(unit);
+    assert.equal(unit.range.line, 1);
+    assert.equal(unit.range.endLine, 4);
+    assert.equal(unit.text.length, unit.source.length);
+    assert.ok(unit.source.includes('// note'));
+    assert.ok(!unit.text.includes('// note'));
+    assert.equal(unit.removed.length, 1);
+
+    const stringSource = 'const char *s = "//not /* comment */";';
+    const stringUnit = readUnit(
+      stringSource,
+      { path: 'a.c', line: 1, column: 1 },
+      profile,
+    );
+    assert.ok(stringUnit);
+    assert.equal(stringUnit.text, stringUnit.source);
+    assert.equal(stringUnit.removed.length, 0);
+  });
+
+  test('语句 tokenizer：多行语句位置、去注释和关键字', () => {
+    const profile = boundaryProfileFor('c')!;
+    const unit = readUnit(
+      ['int x = foo(', '  1, // note', '  2', ');'].join('\n'),
+      { path: 'a.c', line: 2, column: 3 },
+      profile,
+    );
+    assert.ok(unit);
+    const tokens = tokenizeUnit(unit);
+    assert.equal(tokens[0]?.kind, 'keyword');
+    assert.equal(tokens[0]?.value, 'int');
+    assert.equal(tokens.some((token) => token.kind === 'comment'), false);
+
+    const one = tokens.find((token) => token.value === '1');
+    assert.ok(one);
+    assert.deepEqual(one.range, {
+      path: 'a.c',
+      line: 2,
+      column: 3,
+      endLine: 2,
+      endColumn: 4,
+    });
+  });
+
+  test('语句 tokenizer：ASI 语言输出换行 token', () => {
+    const profile = boundaryProfileFor('typescript')!;
+    const unit = readUnit(
+      ['const x = foo(', '  1', ');'].join('\n'),
+      { path: 'a.ts', line: 2, column: 3 },
+      profile,
+    );
+    assert.ok(unit);
+    const tokens = tokenizeUnit(unit);
+    assert.equal(
+      tokens.filter((token) => token.kind === 'newline').length,
+      2,
+    );
+  });
+
+  test('语句 tokenizer：软关键字仍为 identifier', () => {
+    const profile = boundaryProfileFor('typescript')!;
+    const unit = readUnit(
+      'const as = 1;',
+      { path: 'a.ts', line: 1, column: 7 },
+      profile,
+    );
+    assert.ok(unit);
+    const tokens = tokenizeUnit(unit);
+    assert.equal(tokens[0]?.kind, 'keyword');
+    assert.equal(tokens[1]?.kind, 'identifier');
+    assert.equal(tokens[1]?.value, 'as');
+  });
+
+  test('语句 tokenizer：Python 布局 token', () => {
+    const base = boundaryProfileFor('c')!;
+    const python = {
+      lexical: {
+        ...base.lexical,
+        keywords: [...(base.lexical.keywords ?? []), 'def'],
+        blockStyle: 'indent' as const,
+        indentation: 'python' as const,
+        newline: 'significant' as const,
+        semicolonInsertion: 'none' as const,
+      },
+    };
+    const unit = readUnit(
+      ['def f():', '    x = 1', '    if x:', '        y = 2', '    z = 3'].join('\n'),
+      { path: 'a.py', line: 1, column: 1 },
+      python,
+    );
+    assert.ok(unit);
+    const tokens = tokenizeUnit(unit);
+    assert.ok(tokens.some((token) => token.kind === 'indent'));
+    assert.ok(tokens.some((token) => token.kind === 'dedent'));
+    assert.ok(tokens.some((token) => token.kind === 'newline'));
+    assert.equal(
+      tokens.find((token) => token.value === 'y')?.range.line,
+      4,
+    );
+  });
+
+  test('语句 tokenizer：Go 分号插入', () => {
+    const base = boundaryProfileFor('c')!;
+    const go = {
+      lexical: {
+        ...base.lexical,
+        newline: 'significant' as const,
+        semicolonInsertion: 'go' as const,
+      },
+    };
+    const unit = readUnit(
+      ['func f() {', '    x++', '}'].join('\n'),
+      { path: 'a.go', line: 1, column: 1 },
+      go,
+    );
+    assert.ok(unit);
+    const tokens = tokenizeUnit(unit);
+    assert.ok(tokens.some((token) => token.value === ';'));
+    assert.equal(tokens.some((token) => token.kind === 'newline'), false);
+  });
+
+  test('行级 tokenizer：范围带文档位置', () => {
+    const profile = boundaryProfileFor('c')!;
+    const tokens = tokenizeLine('int x', profile.lexical, {
+      path: 'a.c',
+      line: 3,
+      column: 5,
+    });
+    assert.deepEqual(tokens[0]?.range, {
+      path: 'a.c',
+      line: 3,
+      column: 5,
+      endLine: 3,
+      endColumn: 8,
+    });
   });
 
   test('C 预处理：#include / #define', () => {
