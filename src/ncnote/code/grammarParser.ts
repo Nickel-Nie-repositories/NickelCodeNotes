@@ -1,6 +1,7 @@
 import type { Node } from './nodes';
 import type { AstNode, ParseResult } from './syntax/ast';
-import type { GrammarCaptureBase, GrammarChoicePattern, GrammarContext, GrammarDefinition, GrammarExpressionParser, GrammarGroupPattern, GrammarParseOptions, GrammarPattern, GrammarReferencePattern, GrammarRepeatPattern, GrammarSequencePattern, GrammarTokenPattern, GrammarReducedPattern } from './grammarTypes';
+import { createParseContext } from './parseContext';
+import type { GrammarCaptureBase, GrammarChoicePattern, GrammarContext, GrammarDefinition, GrammarGroupPattern, GrammarParseOptions, GrammarPattern, GrammarReferencePattern, GrammarRepeatPattern, GrammarSequencePattern, GrammarTokenPattern, GrammarReducedPattern } from './grammarTypes';
 
 type RuleParser = (
   nodes: Node[],
@@ -35,7 +36,7 @@ export function compileGrammar(definition: GrammarDefinition): {
       if (!pattern) {
         return null;
       }
-      const key = `${name}@${index}`;
+      const key = `rule:${name}@${index}`;
       if (ctx.active.has(key)) {
         return null;
       }
@@ -81,6 +82,8 @@ export function compileGrammar(definition: GrammarDefinition): {
         return null;
       }
       const ctx = createGrammarContext(options);
+      ctx.parseRule = (ruleName, ruleNodes, ruleIndex, ruleContext) =>
+        parsers.get(ruleName)?.(ruleNodes, ruleIndex, ruleContext) ?? null;
       return parser(nodes, index, ctx);
     },
   };
@@ -98,15 +101,12 @@ export function parseGrammar(
 }
 
 export function createGrammarContext(options: GrammarParseOptions = {}): GrammarContext {
-  let counter = 0;
-  return {
-    detail: options.detail ?? 0,
-    parseExpression: options.parseExpression,
+  return createParseContext<AstNode>({
+    detail: options.detail,
     trace: options.trace,
-    active: new Set(),
-    memo: new Map(),
-    nextId: () => `grammar-${++counter}`,
-  };
+    parseExpression: options.parseExpression,
+    parseType: options.parseType,
+  });
 }
 
 interface PatternResult {
@@ -366,7 +366,7 @@ function parsePattern(
       if (shouldOpaque || !parseExpression) {
         return opaqueExpression(nodes, index, pattern);
       }
-      const parsed = parseExpression(nodes, index, ctx);
+      const parsed = parseExpression(nodes, index, 0, ctx);
       if (!parsed) {
         return null;
       }

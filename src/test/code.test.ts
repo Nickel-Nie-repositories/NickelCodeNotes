@@ -953,6 +953,22 @@ suite('code 分析框架', () => {
     assert.equal(parsed?.value.children[0]?.kind, 'binary');
   });
 
+  test('统一 ParseContext：表达式可回调已编译的语法规则', () => {
+    const grammar: GrammarDefinition = {
+      rules: {
+        start: { kind: 'expression' },
+        inner: { kind: 'token', tokenKind: 'identifier' },
+      },
+    };
+    const parsed = parseGrammar(grammar, 'start', nodes('foo'), {
+      detail: 1,
+      parseExpression: (input, index, _minBp, context) =>
+        context.parseRule?.('inner', input, index, context) ?? null,
+    });
+    assert.equal(parsed?.value.children[0]?.rule, 'inner');
+    assert.equal(parsed?.value.children[0]?.children[0]?.value, 'foo');
+  });
+
   test('Pratt：泛型调用 f<T>(x) 与嵌套 >>', () => {
     const generic = parseTypeScriptExpression(nodes('f<T>(x)'), 0, 1);
     assert.equal(generic?.value.kind, 'call');

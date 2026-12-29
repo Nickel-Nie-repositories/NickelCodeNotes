@@ -1,5 +1,6 @@
 import type { GrammarExpressionParser, GrammarParseResult, GrammarAstNode } from '../grammarTypes';
 import type { Node, TokenNode } from '../nodes';
+import { createParseContext } from '../parseContext';
 import {
   createPrattParser,
   type InfixOperator,
@@ -57,7 +58,11 @@ function ternaryOperator(): InfixOperator {
     precedence: 2,
     associativity: 'left',
     parse: (left, operator, nodes, rhsIndex, ctx) => {
-      const consequent = ctx.parseExpression(nodes, rhsIndex, 0, ctx);
+      const parseExpression = ctx.parseExpression;
+      if (!parseExpression) {
+        return null;
+      }
+      const consequent = parseExpression(nodes, rhsIndex, 0, ctx);
       if (!consequent) {
         return null;
       }
@@ -65,7 +70,7 @@ function ternaryOperator(): InfixOperator {
       if (!colon || colon.kind !== 'token' || colon.token.value !== ':') {
         return null;
       }
-      const alternate = ctx.parseExpression(nodes, consequent.next + 1, 2, ctx);
+      const alternate = parseExpression(nodes, consequent.next + 1, 2, ctx);
       if (!alternate) {
         return null;
       }
@@ -224,7 +229,7 @@ function parseGroupExpression(
   group: Extract<Node, { kind: 'group' }>,
   ctx: PrattContext,
 ): PrattResult | null {
-  if (group.children.length === 0) {
+  if (group.children.length === 0 || !ctx.parseExpression) {
     return null;
   }
   const inner = ctx.parseExpression(group.children, 0, 0, ctx);
@@ -237,6 +242,9 @@ function parseGroupExpression(
 function parseArguments(children: Node[], ctx: PrattContext): ReturnType<() => PrattResult['value'][]> | null {
   if (children.length === 0) {
     return [];
+  }
+  if (!ctx.parseExpression) {
+    return null;
   }
   const args: PrattResult['value'][] = [];
   let index = 0;
@@ -340,7 +348,6 @@ function parseTypeScriptAtom(
 const typeScriptPratt: PrattParser = createPrattParser({
   table: TS_OPERATOR_TABLE,
   parseAtom: parseTypeScriptAtom,
-  parseType: parseTypeScriptType,
   tryParsePostfix: tryParseGenericCall,
 });
 
@@ -377,21 +384,28 @@ function tryParseGenericCall(
   return { value, next: typeArgs.next + 1 };
 }
 
+/** 供正规文法 ExpressionPattern 使用；使用共享 ParseContext，不重建解析状态 */
+export const typeScriptExpressionPattern: GrammarExpressionParser = (
+  nodes,
+  index,
+  minBp,
+  context,
+): GrammarParseResult<GrammarAstNode> | null => {
+  context.parseType ??= parseTypeScriptType;
+  return typeScriptPratt.parse(nodes, index, context, { minBp });
+};
+
 export function parseTypeScriptExpression(
   nodes: Node[],
   index: number,
   detail: 0 | 1 | 2 = 1,
 ): PrattResult | null {
-  return typeScriptPratt.parse(nodes, index, { detail });
-}
-
-/** 供正规文法 ExpressionPattern 使用：遵守 GrammarContext.detail */
-export const typeScriptExpressionPattern: GrammarExpressionParser = (
-  nodes,
-  index,
-  context,
-): GrammarParseResult<GrammarAstNode> | null => {
-  return typeScriptPratt.parse(nodes, index, { detail: context.detail });
+  const context = createParseContext<PrattResult['value']>({
+    detail,
+    parseType: parseTypeScriptType,
+  });
+  context.parseExpression = typeScriptExpressionPattern;
+  return typeScriptExpressionPattern(nodes, index, 0, context);
 };
 
 export { typeScriptPratt };

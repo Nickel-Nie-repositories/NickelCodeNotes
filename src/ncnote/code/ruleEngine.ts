@@ -10,3 +10,11 @@
  */
 export * from './grammarTypes';
 export { compileGrammar, parseGrammar, createGrammarContext } from './grammarParser';
+export { createParseContext } from './parseContext';
+export type {
+  ParseContext,
+  ParseContextOptions,
+  ParseExpressionEntry,
+  ParseRuleEntry,
+  ParseTypeEntry,
+} from './parseContext';

@@ -1,4 +1,4 @@
-import type { GrammarDetail } from './grammarTypes';
+import type { ParseContext } from './parseContext';
 import type { AstNode, ParseResult } from './syntax/ast';
 import type { Node, TokenNode } from './nodes';
 
@@ -86,40 +86,24 @@ export type PrattPostfixHook = (
   ctx: PrattContext,
 ) => PrattResult | null;
 
-export interface PrattContext {
-  detail: GrammarDetail;
-  table: PrattTable;
-  parseExpression: (
-    nodes: Node[],
-    index: number,
-    minBp: number,
-    ctx: PrattContext,
-  ) => PrattResult | null;
-  parseType?: PrattTypeParser;
-  nextId: () => string;
-  trace?: (message: string) => void;
-}
+export type PrattContext = ParseContext<PrattNode>;
 
 export interface PrattParserOptions {
   table: PrattTable;
   parseAtom: PrattAtomParser;
-  parseType?: PrattTypeParser;
   tryParsePostfix?: PrattPostfixHook;
-  detail?: GrammarDetail;
-  trace?: (message: string) => void;
 }
 
 export interface PrattParseOptions {
-  detail?: GrammarDetail;
-  parseType?: PrattTypeParser;
+  minBp?: number;
   tryParsePostfix?: PrattPostfixHook;
-  trace?: (message: string) => void;
 }
 
 export interface PrattParser {
   parse(
     nodes: Node[],
     index: number,
+    context: ParseContext<PrattNode>,
     options?: PrattParseOptions,
   ): PrattResult | null;
 }
@@ -201,23 +185,18 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
   const parse = (
     nodes: Node[],
     index: number,
+    ctx: ParseContext<PrattNode>,
     parseOptions: PrattParseOptions = {},
   ): PrattResult | null => {
-    let counter = 0;
     const tryParsePostfix =
       parseOptions.tryParsePostfix ?? options.tryParsePostfix;
-    const ctx: PrattContext = {
-      detail: parseOptions.detail ?? options.detail ?? 0,
-      table: options.table,
-      parseExpression: (innerNodes, innerIndex, minBp, innerCtx) =>
-        parseInternal(innerNodes, innerIndex, minBp, innerCtx, tryParsePostfix),
-      ...(parseOptions.parseType ?? options.parseType
-        ? { parseType: parseOptions.parseType ?? options.parseType }
-        : {}),
-      nextId: () => `pratt-${++counter}`,
-      trace: parseOptions.trace ?? options.trace,
-    };
-    return parseInternal(nodes, index, 0, ctx, tryParsePostfix);
+    return parseInternal(
+      nodes,
+      index,
+      parseOptions.minBp ?? 0,
+      ctx,
+      tryParsePostfix,
+    );
   };
 
   const parseInternal = (
@@ -233,7 +212,7 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
 
     let left: PrattNode;
     const current = nodes[index];
-    const prefix = findPrefix(ctx.table, current);
+    const prefix = findPrefix(options.table, current);
     if (prefix) {
       const operator = tokenOf(current);
       if (!operator) {
@@ -281,7 +260,7 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
         index = hooked.next;
         continue;
       }
-      const postfix = findPostfix(ctx.table, node);
+      const postfix = findPostfix(options.table, node);
       if (postfix && postfix.precedence > minBp) {
         if (postfix.parse) {
           const parsed = postfix.parse(left, node, nodes, index + 1, ctx);
@@ -307,7 +286,7 @@ export function createPrattParser(options: PrattParserOptions): PrattParser {
         continue;
       }
 
-      const infix = findInfix(ctx.table, node);
+      const infix = findInfix(options.table, node);
       if (!infix || infix.precedence <= minBp) {
         break;
       }

@@ -1,8 +1,13 @@
-import type { Node } from './nodes';
 import type { TokenKind } from './types';
 import type { AstNode, ParseResult } from './syntax/ast';
+import type {
+  GrammarDetail,
+  ParseContext,
+  ParseExpressionEntry,
+  ParseTypeEntry,
+} from './parseContext';
 
-export type GrammarDetail = 0 | 1 | 2;
+export type { GrammarDetail } from './parseContext';
 
 export interface GrammarCaptureBase {
   capture?: string;
@@ -76,30 +81,18 @@ export type GrammarAstNode = AstNode;
 
 export type GrammarParseResult<T> = ParseResult<T>;
 
-export interface GrammarExpressionParser {
-  (
-    nodes: Node[],
-    index: number,
-    context: GrammarContext,
-  ): GrammarParseResult<GrammarAstNode> | null;
-}
+export type GrammarExpressionParser =
+  ParseExpressionEntry<GrammarAstNode>;
 
 export interface GrammarParseOptions {
   detail?: GrammarDetail;
   parseExpression?: GrammarExpressionParser;
+  parseType?: ParseTypeEntry<GrammarAstNode>;
   trace?: (message: string) => void;
 }
 
-export interface GrammarContext {
-  detail: GrammarDetail;
-  parseExpression?: GrammarExpressionParser;
-  trace?: (message: string) => void;
-  /** 防止左递归死循环：key 是 rule@index */
-  active: Set<string>;
-  /** 同一次 parse 内的 packrat 缓存 */
-  memo: Map<string, GrammarParseResult<GrammarAstNode> | null>;
-  nextId: () => string;
-}
+/** 过渡期保留的类型别名；与 Pratt 共用同一个 ParseContext。 */
+export type GrammarContext = ParseContext<GrammarAstNode>;
 
 export interface GrammarDefinition {
   rules: Record<string, GrammarPattern>;
