@@ -3,8 +3,11 @@
 把 `.ncnote` 文件渲染成「侦探线索板」的 VS Code 扩展：一块可以无限平移缩放的平面，
 上面散落着便签，便签之间可以用线连起来。
 
-> 当前进度：**阶段 2 —— 文件格式 + 渲染 + 外观面板 + 相机**。
-> 还没有拖动便签、编辑文本和连线。
+> 当前状态（2026-12）：
+>
+> - **画板**：主要交互已经可用——移动/编辑便签、连线、手绘、图例、复制粘贴、代码链接、幽灵箭头等。
+> - **代码分析**：仍停在“通用解析器 / 文法引擎”阶段，尚未达到“为便签生成提供符号与结构”的目标。我们已决定把分析核心抽离到独立项目继续做；**本仓库暂时停止代码分析部分的常规更新，恢复时间不确定**。抽离后，本扩展只作为消费者接入这个库。
+> - 具体卡点、抽离计划和后续待办见下文 [代码分析的现状与后续](#代码分析的现状与后续)。
 
 ## 画板交互
 
@@ -319,61 +322,72 @@
 - 复制：普通卡片点击进入**图章模式**——鼠标处出现半透明的真实尺寸幽灵预览（带虚线包围框）跟着走，点画布落点放置，`Esc`/右键取消；只有一条绳子的卡片点击后直接进入**结绳模式**，带着它的样式；
 - 卡片右键可以删除这条图例。
 
-### 代码分析框架（开发中）
+### 代码分析的现状与后续
 
-`src/ncnote/code/` 是"单行代码 → 符号引用列表"的框架。L0/L1 已实现；C/C++ 走全量递归下降（不再使用 L2 规则表），L2/L3 规则框架保留给其他语言/局部结构：
+代码分析的最终目标不是“生成一份 AST”，而是**为笔记前端生成便签节点提供语言能力**。目前我们仍然卡在解析器本身：需要一套足以覆盖十几种常见语言的通用文法描述和编译流程，这还没有完成。详细的技术问题清单见 [ESD 方案问题分析](docs/esd-analysis.md)。
 
-- `kinds.ts`：全局唯一的符号类型 / 引用类型词表（字符串，可扩展）；
-- `types.ts`：Token、AnalyzedLineRef、LanguageAdapter 等契约；
-- `engine.ts`：只做"按语言分发 + 结果收敛"，不做分词/过滤/分类；
-- `languages/index.ts`：languageId → 适配器入口表；
-- `languages/typescript.ts`：TS 的函数库式解析，**自己决定**是否分词、用哪套词法、怎么过滤注释、怎么判断不完整；
-- `languages/c.ts`：C 的试水解析（函数/变量声明、struct/union/enum、typedef、#define、调用）；
+#### 现有实现速览
 
-通用工具（供语言调用，不强加）：
+- `src/ncnote/code/engine.ts`：当前的单行分析入口，只做“按语言分发 + 结果收敛”；
+- `languages/`：已注册 C、C++、TypeScript。C/C++ 走手写递归下降，是当前唯一能产出 refs 的路径；TypeScript 目前只做词法和“是否不完整”的判断，尚未产出 refs；
+- `tokenize.ts` / `boundary.ts`：可配置 tokenizer、行/语句边界、缩进和换行 token；仍带有按语言硬编码的词法配置；
+- `nodes.ts` + `grammarParser.ts` / `grammarTypes.ts` + `pratt.ts` + `languages/ts.expression.ts` / `ts.types.ts`：L1 平衡组树、L3 组合子、Pratt 和 TS 类型表达式的试验实现；这些代码能跑，但表达式解析尚未接入 TypeScript 适配器，新的 ESD 也还没有实现；
+- `ir/source.ts`：SourceIR 目标结构目前只有类型定义和设计文档，尚未产出；
+- `features.ts` / `languages/*.features.ts`：语言能力 id 已经声明了 `references` / `internalReferences` / `tracePrevious` / `traceNext` / `expandNext`；实现侧目前只有 C/C++/TS 的 `expandNext`，其余菜单项会静默返回空；
+- 右键菜单 → 位置决策 → 便签/幽灵箭头这条前端链路是通的，缺的是语言功能给出的结果。
 
-- `tokenize.ts`：可配置的单行 tokenizer + `CSTYLE_LEX`（C 系注释/字符串预设）+ `significantTokens`（过滤注释/字符串）；
-- `utils.ts`：`lineIsIncomplete`、`filterDeclarations`、`normalizeRefs`、`classifyGenericCalls`，以及 token 相邻判断（`tokenMatches` / `nextMatches` / `prevMatches` / `nextToken` / `prevToken`）；
-- `pattern.ts`：掩码/占位符工具（`maskSpans`、`matchMasked`、`originalSpanFor`），用于把嵌套片段换成 `<S>` 再做外层正则；
-- `semantic.ts`：用 VS Code 语言服务补符号类型（定义 → 文档符号树 → kind，带缓存和数量上限）；调试命令走的就是语法 + 语义这条链路；
-- `unit.ts`：通用的"找闭合"（括号/跨行字符串/块注释/续行，最多 60 行）；语言也可以用适配器的 `findUnit` 覆盖。
-- `nodes.ts`：L1 平衡组树（`buildNodeTree`），把 token 变成 `TokenNode / GroupNode / ReducedNode`，括号配对只需做一次；
-- `refs.ts`：统一的发射器（`RefSink`：call / declaration / type / read / write / argument / operand），规则通过 sink 写结果，不靠返回值穿层；
-- `confidence.ts`：四档置信度（1.0 语义 / 0.9 L2 / 0.6 L3 / 0.3 兜底）；`merge.ts` 负责语义事实合并（语义记录 refType 留空，kind 覆盖结构记录）和同位置同 refType 的取高去重；
-- `features.ts`：语言层能力表（`LanguageFeature` 只有 `id` + `appliesTo`），不含任何菜单文案或注册逻辑；功能统一返回 `CodeLocation[]`。
-- `menuFeatures.ts`：provider 侧的菜单声明（`MENU_FEATURES`：菜单 label、需要的语言功能、符号级/语句级、是否反复展开），并在“符号存在 + 语言能提供该功能”时生成动作；多个菜单项可以复用同一个语言功能。
-- `LanguageAdapter.featureHandlers` 提供功能 id → 实现；当前 C/C++ 只实现 `expandNext`，其余功能静默返回空。
-- `languages/*.features.ts`：C / C++ / TS 各自只暴露能力 id：`references` / `internalReferences` / `tracePrevious` / `traceNext` / `expandNext`。
-- `placement.ts`：`processDirection` / `inheritanceDirection` / `spacing` 来自设置；过程方向默认从左到右，生成下一步骤便签时放在锚点便签右侧，间距取设置值。
-- 位置避让：向右时默认向下避让，右侧占位便签的父便签比自己的父便签更靠下时改向上；向下时向右避让。按候选整列/整行的已有便签取最外沿，不填空穴；webview 会把 DOM 实测便签矩形一起发给 provider。
-- 便签分析完成时 provider 用菜单声明 + 当前语言能力生成动作并回传 webview；右键菜单按功能分组，组内列符号，语句级「展开下一步骤」单独一项。
-- 执行菜单时 provider 负责反复调用语言功能、逐个算位置、写便签/幽灵箭头；语言层不负责递归展开或布局。
-- 由「展开下一步骤」生成的便签会自动与来源便签之间写入一条幽灵箭头，这是幽灵箭头唯一的产生方式。
-- 剪断/固化：点击幽灵箭头删除它并重算森林（树自动分裂）；固化还会在两端建裸图钉，用剪贴板里的箭头样式（没有则用默认箭头外观）放一条普通绳子。
-- `ruleEngine.ts`：L3 文法引擎入口（旧 `analyzeNodes` 局部匹配器已移除）；`grammarTypes.ts` 提供 `choice / reference / sequence / repeat / expression` 等 GrammarPattern 与 AST 节点，`grammarParser.ts` 负责把静态规则编译成 `(nodes, index, ctx) -> { node, next }` 解析函数；index 直接透传，不使用独立 Cursor 对象。
-- `pratt.ts`：通用 Pratt 内核（prefix / infix / postfix 表、左右结合、自定义 handler、`parseType` 钩子、`tryParsePostfix` 歧义回退）；不包含任何语言关键字。
-- `languages/ts.expression.ts`：TS 自己的操作符优先级表与表达式解析器；成员、调用、索引、可选链、三元、赋值、`as`/`satisfies` 等由 TS 层提供 handler；`tryParsePostfix` 在 `<...>` 后确认调用结构时提交泛型调用。
-- `languages/ts.types.ts`：TS 类型表达式 parser；条件/union/intersection/泛型实参/`keyof`/`typeof`/`infer`/`[]` 等；类型流中处理 `>>` 拆分，不修改全局 lexer。
-- `ExpressionPattern`：`mode: 'full' | 'opaque'`、`minDetail`、`stop`；detail 不够时只 opaque 消费完整表达式区间，不静默跳过位置；detail 足够时调用语言传入的 Pratt 回调。语法层只产 AST，不写 refs。
-- `split.ts`：一层拆分工具——`splitArgs`（组/节点按顶层逗号拆参数，保留嵌套组）、`splitOperandFromExpr`（按顶层运算符拆 operand，保留括号组，不做深递归，语言可再次调用）、`splitTopLevel` 通用拆分；
-- `pending.ts`：待填符号表（`Map<string, PendingSymbol>`），支持加入（重复不重置）、标记 kind/refType、按插入顺序 pop、填一个删一个、判空；用 Map 而非 Set，因为每个符号还要带 `TokenNode`、阶段、已试规则等元数据。
-- `scope.ts`：找外层作用域——`findEnclosingScopes(documentText, line)` 返回从外到内的 `class/struct/interface/method/function/block` 链（含函数头行、开括号行），`findNearestScope` 取最近一层；`hasFunctionScope` / `isContainerScope` 用于区分函数/方法、字段/局部变量。
-- `local.ts`：L2 局部规则框架（`classifyLocally`）：收集每个标识符的邻域上下文（父组、兄弟 token、祖先组、组前符号、位置），用声明式条件表直接产出 refs（默认 0.9）；支持 `selfKind` / `selfIsDeclaration` / `groupOwnerKind` / `groupOwnerIsGroup` / `groupOwnerIsDeclaration` / `groupOwnerInnerKind` / `groupOwnerInnerKeyword`，语义信息由调用方通过 `resolveSymbol` 预先解析；给出覆盖率，`fullyCovered` 为 true 时可以只靠 L2 出结果、跳过 L3。
-- `languages/c.declaration.ts`：C 的 L3 声明解析（类型说明符、typedef、struct/union/enum、多声明符、指针/数组/函数声明符、函数指针、参数、字段、位域；初始化器只跳过不分析）。
-- `languages/c.preprocessor.ts`：C 预处理行分析（`#include` → import file、`#define` → macro；预处理不是符号中心的 L2，单列一层）。
-- `languages/c.analyze.ts`：C 的唯一入口 `analyzeCLine`——词法 → 预处理 / 表达式 / 声明，全量递归下降；声明解析产出 declaration/type/field/constant/macro，表达式解析产出 call/argument/operand/access。
-- `languages/c.expression.ts`：C 表达式 refs 识别（调用、参数、operand；成员访问的容器/接收者标 `access`，成员本身按 call/argument/write/read 标注，不计算优先级）。
-- `languages/c.index.ts`：C 文件级声明索引（typedef/struct/enum/macro/function/variable），按 uri+version 缓存；声明解析用它回答“这个名字是什么类型”。
-- `languages/cpp.lex.ts`：C++ 关键字表（C 关键字 + C++ 关键字），词法沿用 C 的注释/字符串规则。
-- `languages/cpp.analyze.ts`：C++ 第一版解析——class/struct/union/enum/namespace/using、构造/析构、`template` 参数、class 头部只到 `{`；成员由后续行按作用域解析。
-- `languages/cpp.declaration.ts`：C++ 声明归一化（constexpr → const、virtual/explicit/friend 去掉、引用 & → 指针、std:: 前缀去掉），再复用 C 的声明解析；不改 C 解析器。
-- `projectIndex.ts`：项目级共享符号表（.c / .cpp 共用），按 uri 登记，查询时优先当前文件；C 文件索引整文件登记，C++ 逐行登记声明。
-- `languages/cpp.ts`：C++ 适配器，语言 id `cpp`，已注册到入口表。
-- `REF_KINDS` 新增 `argument`（作为实参传入）和 `operand`（参与运算），`read` 保留为通用读取。
+设计文档在 [ESD 文档](docs/esd.md)、[Source IR 规范](docs/code-ir.md)、[代码分析架构](docs/code-architecture.md)。
 
-加语言的步骤：新建语言模块（自己的关键字表、词法、解析函数）→ 在 `languages/index.ts` 加一行。适配器只需要实现 `analyzeLine(line, options) → { refs, incomplete }`。
+#### 我们试过什么
 
-调试：在 TypeScript 文件里把光标放到某行 → 编辑器右键「分析当前行（调试）」（或命令面板）→ 结果打印到 Output 面板的「NickelCodeNotes 代码分析」通道；不完整的行（`if (`、函数声明第一行等）会单独标注。
+1. **L1 平衡组树 + L2 符号中心局部规则 + L3 顺序化 pattern 规则**。原本希望 L2 成为符号分析主力（例如找符号所在括号前的符号就能进入调用），但实际效果很差；L3 也仅靠文法描述做不到，最后又退回递归下降和硬编码 emit 补救。
+2. **L3 statement 组合子文法 + Pratt 表达式**。两者本质都是 CFG；单独拆出 Pratt 是为了让表达式解析性能更好、递归层数更低，但遇到尖括号/泛型歧义时仍不得不加语言钩子。
+3. **ESD（当前方向）**：每个语言提供一份外置文法描述，由一套通用组合子编译 + Pratt 编译来执行。现在设想的形态是**有限选项的词法配置 + BNF 文法描述 + Pratt 表**；Pratt 是否最终需要专门保留尚未确定——这是抽离并补足测试之后再判断的事。
+
+#### 现在卡在哪
+
+- 需要回答“非 CFG 的部分能不能靠符号表消解”：如果要，就要统一成“符号类型判断优先 + 抽象符号表缓存；命中直接返回，未命中再搜索”的流程，并处理缓存失效。
+- 需要确认“各语言不同的机制是否真的只靠文法描述差异就能填平”：典型例子是 C/C++ 的 typedef / 模板歧义、TS 的 `< >`、JS 的 ASI、Python 的缩进、字符串插值、预处理宏等。
+- 不需要完整定义所有文法（例如 import 对当前设想的功能权重不高），但**必须支持部分文法**，并且随时能补上之前忽略的规则；这要求引擎有足够的扩展性。
+- 核心问题因此是两件事：一个**描述能力完整（不只是“强”）的文法描述**，以及把这个描述**编译成解析器的编译流程**。
+- C/C++ 目前能靠手写递归下降出结果；新的通用引擎还没证明能覆盖它们，SourceIR 和新 ESD 也尚未接入。
+
+#### 抽离计划
+
+我们决定把 `src/ncnote/code` 里的分析核心抽离到独立项目/库中继续做。**本仓库的代码分析部分暂时停止常规更新，恢复时间不确定**；抽离完成后，本扩展只作为消费者引入这个库。
+
+抽离时要做的事：
+
+- 新项目拥有词法、文法/Pratt 引擎、IR、语言适配器、测试和网页调试台；
+- 本仓库只保留 VS Code 适配器（语言服务的符号类型查询、调试命令、菜单等），通过库接口调用分析；
+- 库本身不依赖 `vscode`，不依赖 Node 专有 API，浏览器也能运行；
+- 本仓库现有的 C/C++ 分析行为在迁移前保持不变，避免影响当前的「展开下一步骤」。
+
+#### 分析层还需要补齐的能力
+
+下面这些能力最终要覆盖目标语言列表中的几乎每一种语言：
+
+- **ref 列表**：没有它，右键菜单和便签生成都无从谈起；目前只有部分语言有；
+- **AST**：追踪变量时变量可能在表达式深处被调用或参与运算，需要真正理解表达式结构；
+- **语句识别**：查找定义/声明、生成流程图都需要识别声明语句和控制流语句；
+- **符号查找**：需要回到声明/定义位置，表查找等也依赖它；
+- **符号表缓存**：对 C/C++ 这类有大量非 CFG 语法的语言是必需的；目前只有按文件/项目的简单索引；
+- **范围定界**：确定“一行代码”从哪里到哪里、属于哪个块/作用域；目前有 `boundary` 和 scope 工具，但尚未和通用引擎统一。
+
+#### 代码分析完成后的待办：语言 feature → 便签节点
+
+前端链路（注册右键菜单、决定便签位置、连接幽灵箭头）已经存在。分析完成后，各语言模块要实现 feature，把结果交给前端生成便签节点。计划中的功能：
+
+- **引用相关**：展开引用（`references`）、展开内部引用（`internalReferences`）；
+- **变量相关**：跟踪变量 `traceNext`——找到变量下一次出现的位置，如果它作为参数传给调用则进入调用；追溯变量 `tracePrevious`——找到上一次出现的位置，如果是参数则展开引用；
+- **流程图生成**：对单个函数生成以便签为节点的流程图；需要识别分支、循环等流程控制语句；
+- **类图生成**：查找继承关系和实现关系；
+- **图搜索**：给定两个或多个代码位置，查找从 A 到 B 的调用路径；给定一串连续的“日志”输出，匹配各 log-out 得到多个代码位置，并查找产生这串日志的调用路径；
+- **表查找/表生成**：如果代码中有静态表，或在初始化阶段硬编码注册的表，找到并输出。
+
+动态调用、分支等无法静态确定的情况不要求分析后端硬猜；通过预留的标签 `kind` 等机制交给用户选择或补充，这不是解析后端要考虑的问题。
+
+这些功能是代码分析完成后的待办，**不是当前已实现的能力**。
 
 ### 代码链接
 
@@ -554,7 +568,11 @@
 NickelCodeNotes/
 ├─ .vscode/                 # F5 调试与任务配置
 ├─ docs/
-│  └─ ncnote-format.md      # 文件格式规范
+│  ├─ ncnote-format.md      # 文件格式规范
+│  ├─ code-architecture.md  # 代码分析分层与迁移顺序
+│  ├─ code-ir.md            # Source IR / Normalized IR 规范
+│  ├─ esd.md                # 外置文法描述（ESD）规范
+│  └─ esd-analysis.md       # ESD 方案问题分析
 ├─ examples/
 │  └─ welcome.ncnote        # 示例画板（由 sample.ts 生成，勿手改）
 ├─ media/
@@ -568,11 +586,15 @@ NickelCodeNotes/
 │  │  ├─ appearance.ts      # 外观设置的唯一事实来源（键名、选项、默认值）
 │  │  ├─ editorProvider.ts  # CustomTextEditorProvider
 │  │  ├─ appearancePanel.ts # 外观面板（WebviewPanel，单例）
+│  │  ├─ code/              # 代码分析核心（暂时冻结，待抽离；见上文）
 │  │  ├─ webview.ts         # HTML 外壳：CSP / nonce / asWebviewUri
 │  │  └─ sample.ts          # 新建画板时的示例内容
 │  └─ test/
+│     ├─ code.test.ts       # 代码分析测试（部分依赖 VS Code 宿主）
+│     ├─ syntax.test.ts     # 文法 / Pratt / 节点视图契约
 │     ├─ format.test.ts     # 解析逻辑单测
-│     └─ extension.test.ts  # 激活、命令、清单、外观常量
+│     ├─ extension.test.ts  # 激活、命令、清单、外观常量
+│     └─ textures.test.ts   # 纹理生成
 ├─ dist/                    # esbuild 产物（不提交）
 └─ out/                     # tsc 产物，仅供测试（不提交）
 ```
@@ -586,12 +608,14 @@ NickelCodeNotes/
 | `npm test` | 在真实扩展宿主中运行测试（首次会下载 VS Code） |
 | `npm run vsix` | 打包成 `.vsix` |
 
-## 后续阶段
+## 后续待办
 
-1. ~~**阶段 2**：相机 —— 拖动平移、滚轮缩放、缩放到光标~~（已完成）
-2. **阶段 3**：拖动便签并把坐标写回文件（注意撤销粒度：`pointerup` 时提交一次编辑）。
-3. **阶段 4**：连线（锚点 + 贝塞尔/正交走线）。
-4. **阶段 5**：编辑文本、增删便签、多选。
+- [ ] 将 `src/ncnote/code` 抽离为独立代码分析库/项目，补齐脱离 VS Code 的测试和网页调试台。
+- [ ] 设计并实现 ESD 解析器、通用组合子/Pratt 编译器和匹配语义；解决非 CFG 部分、符号查询、部分文法和错误恢复。
+- [ ] 在库内补齐 ref 列表、AST、语句识别、符号查找、符号表缓存、范围定界，并覆盖目标语言。
+- [ ] 在 C/C++ 之外逐个语言实现分析适配器；迁移前保持现有扩展行为不退化。
+- [ ] 接入语言 feature：引用展开、变量跟踪/追溯、流程图、类图、图搜索、表查找；沿用现有「右键菜单 → 位置决策 → 便签/幽灵箭头」链路。
+- [ ] 动态调用、分支等无法静态确定的结果，通过预留的标签 `kind` 等机制交给用户选择。
 
 ## License
 

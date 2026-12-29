@@ -16,9 +16,13 @@
 #
 # Capture / repetition:
 #   name:Rule         capture into a field/value
+#   name:( ... )      capture a group result; groups are not auto-unwrapped
 #   Rule?             zero or one
 #   Rule*             zero or more
 #   Rule+             one or more
+#
+# A capture of a multi-element group is a composite value. Use a helper rule
+# plus forward(...) when a SourceIR field needs one child of that group.
 #
 # Guards:
 #   [no LineTerminator]        layout gap guard (no line break in the gap)
@@ -36,10 +40,16 @@
 #
 # Pratt blocks:
 #   atom RuleName
-#   postfix|prefix <bp>: "token" -> @action
-#   infix left|right <bp>: "token" -> @action
-#   conditional <bp>: "?" -> @action
-#   cast <bp> -> @action          language-specific prefix gate (C cast)
+#   postfix|prefix <bp>: <pattern> -> @action
+#   infix left|right <bp>: <pattern> -> @action
+#   conditional <bp>: <pattern> -> @action
+#   cast <bp>: <pattern> -> @action
+#
+# A pattern is the grammar of the operator/tail. Rules referenced in the
+# pattern are recursed into implicitly; `left`, `right`, `operator` are
+# implicit values supplied by Pratt for simple prefix/postfix/infix entries.
+# A table `@action` is semantic construction only; it must not consume input
+# and must not call parseRule/parseExpression to decide the rest of the parse.
 #
 # The final result of the start rule must be a SourceIR node. Rules used only
 # inside a larger action may temporarily return language-internal helper values
@@ -55,42 +65,47 @@ grammar c {
 pratt Expr {
   atom primary-expression;
 
+  # A patterned entry contains the postfix grammar after the operator token.
+  # Recursive parsing of argument-expression-list/expression is implicit.
   postfix 16:
-    "++" -> @postfixUpdate,
-    "--" -> @postfixUpdate,
-    "(" -> @callExpressionTail,
-    "[" -> @indexExpressionTail,
-    "." -> @memberExpressionTail,
-    "->" -> @memberExpressionTail;
+    "(" args:argument-expression-list? ")" -> @callExpression(left, args),
+    "[" index:expression "]" -> @indexExpression(left, index),
+    "." name:identifier -> @memberExpression(left, name, "."),
+    "->" name:identifier -> @memberExpression(left, name, "->"),
+    "++" -> @postfixUpdate(operator, left),
+    "--" -> @postfixUpdate(operator, left);
 
   prefix 15:
-    "++" -> @prefixUpdate,
-    "--" -> @prefixUpdate,
-    "+" -> @unaryExpression,
-    "-" -> @unaryExpression,
-    "!" -> @unaryExpression,
-    "~" -> @unaryExpression,
-    "*" -> @unaryExpression,
-    "&" -> @unaryExpression,
-    "sizeof" -> @sizeofExpression;
+    "++" -> @prefixUpdate(operator, right),
+    "--" -> @prefixUpdate(operator, right),
+    "+" -> @unaryExpression(operator, right),
+    "-" -> @unaryExpression(operator, right),
+    "!" -> @unaryExpression(operator, right),
+    "~" -> @unaryExpression(operator, right),
+    "*" -> @unaryExpression(operator, right),
+    "&" -> @unaryExpression(operator, right),
+    "sizeof" "(" type:type-name ")" -> @sizeofType(type),
+    "sizeof" operand:unary-expression -> @sizeofExpression(operand);
 
-  # C cast is not a token prefix: it is "(" type-name ")" followed by a cast
-  # expression. It has to be tried before primary-expression's grouping "(".
-  cast 15 -> @castExpression;
+  # C cast is not a token prefix: it is "(" type-name ")" followed by a
+  # cast-expression. It is tried before primary-expression's grouping "(".
+  cast 15:
+    "(" type:type-name ")" operand:cast-expression -> @castExpression(type, operand);
 
-  infix left 14: "*", "/", "%" -> @binaryExpression;
-  infix left 13: "+", "-" -> @binaryExpression;
-  infix left 12: "<<", ">>" -> @binaryExpression;
-  infix left 11: "<", ">", "<=", ">=" -> @binaryExpression;
-  infix left 10: "==", "!=" -> @binaryExpression;
-  infix left 9: "&" -> @binaryExpression;
-  infix left 8: "^" -> @binaryExpression;
-  infix left 7: "|" -> @binaryExpression;
-  infix left 6: "&&" -> @binaryExpression;
-  infix left 5: "||" -> @binaryExpression;
-  conditional 4: "?" -> @conditionalExpression;
-  infix right 3: "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|=" -> @assignmentExpression;
-  infix left 2: "," -> @commaExpression;
+  infix left 14: "*", "/", "%" -> @binaryExpression(left, operator, right);
+  infix left 13: "+", "-" -> @binaryExpression(left, operator, right);
+  infix left 12: "<<", ">>" -> @binaryExpression(left, operator, right);
+  infix left 11: "<", ">", "<=", ">=" -> @binaryExpression(left, operator, right);
+  infix left 10: "==", "!=" -> @binaryExpression(left, operator, right);
+  infix left 9: "&" -> @binaryExpression(left, operator, right);
+  infix left 8: "^" -> @binaryExpression(left, operator, right);
+  infix left 7: "|" -> @binaryExpression(left, operator, right);
+  infix left 6: "&&" -> @binaryExpression(left, operator, right);
+  infix left 5: "||" -> @binaryExpression(left, operator, right);
+  conditional 4:
+    "?" then:expression ":" else:conditional-expression -> @conditionalExpression(left, then, else);
+  infix right 3: "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|=" -> @assignmentExpression(left, operator, right);
+  infix left 2: "," -> @binaryExpression(left, operator, right);
 }
 
 # ---------------------------------------------------------------------------
@@ -101,6 +116,8 @@ rule expression ::= value:<Expr min=1> -> forward(value);
 rule assignment-expression ::= value:<Expr min=2> -> forward(value);
 rule conditional-expression ::= value:<Expr min=3> -> forward(value);
 rule constant-expression ::= value:<Expr min=3> -> forward(value);
+rule unary-expression ::= value:<Expr min=15> -> forward(value);
+rule cast-expression ::= value:<Expr min=15> -> forward(value);
 
 # ---------------------------------------------------------------------------
 # Primary expressions
@@ -295,12 +312,17 @@ rule expression-statement ::= value:expression ";"
   -> build ExprStmt { expression: value };
 
 rule selection-statement ::=
-    "if" "(" condition:expression ")" then:statement else:("else" statement)?
+    "if" "(" condition:expression ")" then:statement else:else-clause?
       -> build IfStmt {
            condition: condition,
            then: then,
            else: else
          };
+
+# A group capture stays a group value. This helper projects the statement
+# so that IfStmt.else receives a single SourceIR node, not a composite value.
+rule else-clause ::= "else" branch:statement
+  -> forward(branch);
 
 # C's case/default labels are labels inside the switch body, not a nested
 # grammar invented by the parser. The action groups them into DecisionStmt.cases.
@@ -350,10 +372,10 @@ rule preprocessing-directive ::= line:<preprocessor-line>
 # - typedef-name detection needs a symbol query port; the current ParseContext
 #   has no symbols/layout services.
 # - C cast "(type-name) expression" and C "sizeof(type-name)" need a
-#   type-name-gated prefix hook; current Pratt table only has token-oriented
-#   prefix/postfix/infix entries.
-# - Pratt table entries need grammar-tail actions for call/index/member and
-#   custom ternary/cast handling; current table entry shape is token lists.
+#   type-name-gated pattern with fallback to grouping/expression parsing.
+# - Pratt pattern entries (call/index/member tails, cast, conditional,
+#   sizeof type/expression) and implicit left/right/operator captures are not
+#   implemented; the current Pratt table is token + precedence + code hooks.
 # - C needs expression entry points at different binding powers
 #   (<Expr min=N>); this syntax is not implemented by the grammar compiler yet.
 # - C declarations can produce multiple SourceIR declarations and need helper
