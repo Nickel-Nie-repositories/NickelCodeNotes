@@ -1,0 +1,365 @@
+# NickelCodeNotes grammar source for C (working example).
+#
+# Working format:
+#   grammar <name> { language ...; version ...; start ...; lexical ...; }
+#   rule <name> ::= <alternatives> ;
+#   pratt <name> { ... }
+#
+# Every rule starts with the `rule` keyword so this file is distinct from
+# prose, macro programs, and other project grammars.
+#
+# Terminals:
+#   "int"             literal token
+#   <identifier>      token class
+#   RuleName          grammar reference
+#   EOF               end of input
+#
+# Capture / repetition:
+#   name:Rule         capture into a field/value
+#   Rule?             zero or one
+#   Rule*             zero or more
+#   Rule+             one or more
+#
+# Guards:
+#   [no LineTerminator]        layout gap guard (no line break in the gap)
+#   [when isTypeName(name)]    context/semantic predicate (symbol table port)
+#
+# Actions:
+#   -> build Node { field: value, ... }   build a SourceIR node
+#   -> forward(value)                     return a child value / helper
+#   -> @namedAction(...)                  language action (may return SourceIR,
+#                                          SourceIR[], or a language helper value)
+#
+# Expression entries:
+#   <Expr min=N> starts Pratt at binding power N. Lower binding powers are not
+#   consumed at that entry.
+#
+# Pratt blocks:
+#   atom RuleName
+#   postfix|prefix <bp>: "token" -> @action
+#   infix left|right <bp>: "token" -> @action
+#   conditional <bp>: "?" -> @action
+#   cast <bp> -> @action          language-specific prefix gate (C cast)
+#
+# The final result of the start rule must be a SourceIR node. Rules used only
+# inside a larger action may temporarily return language-internal helper values
+# (declaration specifiers, declarator chains, parameter lists, etc.).
+
+grammar c {
+  language c;
+  version 1;
+  start translation-unit;
+  lexical C_LEX;
+}
+
+pratt Expr {
+  atom primary-expression;
+
+  postfix 16:
+    "++" -> @postfixUpdate,
+    "--" -> @postfixUpdate,
+    "(" -> @callExpressionTail,
+    "[" -> @indexExpressionTail,
+    "." -> @memberExpressionTail,
+    "->" -> @memberExpressionTail;
+
+  prefix 15:
+    "++" -> @prefixUpdate,
+    "--" -> @prefixUpdate,
+    "+" -> @unaryExpression,
+    "-" -> @unaryExpression,
+    "!" -> @unaryExpression,
+    "~" -> @unaryExpression,
+    "*" -> @unaryExpression,
+    "&" -> @unaryExpression,
+    "sizeof" -> @sizeofExpression;
+
+  # C cast is not a token prefix: it is "(" type-name ")" followed by a cast
+  # expression. It has to be tried before primary-expression's grouping "(".
+  cast 15 -> @castExpression;
+
+  infix left 14: "*", "/", "%" -> @binaryExpression;
+  infix left 13: "+", "-" -> @binaryExpression;
+  infix left 12: "<<", ">>" -> @binaryExpression;
+  infix left 11: "<", ">", "<=", ">=" -> @binaryExpression;
+  infix left 10: "==", "!=" -> @binaryExpression;
+  infix left 9: "&" -> @binaryExpression;
+  infix left 8: "^" -> @binaryExpression;
+  infix left 7: "|" -> @binaryExpression;
+  infix left 6: "&&" -> @binaryExpression;
+  infix left 5: "||" -> @binaryExpression;
+  conditional 4: "?" -> @conditionalExpression;
+  infix right 3: "=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|=" -> @assignmentExpression;
+  infix left 2: "," -> @commaExpression;
+}
+
+# ---------------------------------------------------------------------------
+# Expression entry points
+# ---------------------------------------------------------------------------
+
+rule expression ::= value:<Expr min=1> -> forward(value);
+rule assignment-expression ::= value:<Expr min=2> -> forward(value);
+rule conditional-expression ::= value:<Expr min=3> -> forward(value);
+rule constant-expression ::= value:<Expr min=3> -> forward(value);
+
+# ---------------------------------------------------------------------------
+# Primary expressions
+# ---------------------------------------------------------------------------
+
+rule primary-expression ::=
+    id:identifier -> forward(id)
+  | number:<number> -> build Literal { literalKind: "number", text: text(number) }
+  | string:<string> -> @cStringLiteral(string)
+  | "(" value:expression ")" -> forward(value);
+
+rule identifier ::= id:<identifier> -> build Name { text: text(id) };
+
+rule argument-expression-list ::= first:assignment-expression rest:("," assignment-expression)*
+  -> @cArgumentList(first, rest);
+
+# ---------------------------------------------------------------------------
+# Types and declaration specifiers
+# ---------------------------------------------------------------------------
+
+rule type-name ::= specifiers:specifier-qualifier-list declarator:abstract-declarator?
+  -> @cTypeName(specifiers, declarator);
+
+rule specifier-qualifier-list ::= parts:(type-specifier | type-qualifier)+
+  -> @cSpecifierQualifierList(parts);
+
+rule declaration-specifiers ::= parts:declaration-specifier+
+  -> @cDeclarationSpecifiers(parts);
+
+rule declaration-specifier ::=
+    part:storage-class-specifier -> forward(part)
+  | part:type-specifier -> forward(part)
+  | part:type-qualifier -> forward(part)
+  | part:function-specifier -> forward(part)
+  | part:alignment-specifier -> forward(part);
+
+rule storage-class-specifier ::=
+    "typedef" -> @cKeyword("typedef")
+  | "extern" -> @cKeyword("extern")
+  | "static" -> @cKeyword("static")
+  | "auto" -> @cKeyword("auto")
+  | "register" -> @cKeyword("register")
+  | "_Thread_local" -> @cKeyword("_Thread_local");
+
+rule type-qualifier ::=
+    "const" -> @cKeyword("const")
+  | "volatile" -> @cKeyword("volatile")
+  | "restrict" -> @cKeyword("restrict")
+  | "_Atomic" -> @cKeyword("_Atomic");
+
+rule function-specifier ::=
+    "inline" -> @cKeyword("inline")
+  | "_Noreturn" -> @cKeyword("_Noreturn");
+
+rule alignment-specifier ::=
+    "_Alignas" "(" value:type-name ")" -> @cAlignment(value)
+  | "_Alignas" "(" value:constant-expression ")" -> @cAlignment(value);
+
+rule type-specifier ::=
+    part:builtin-type-specifier -> forward(part)
+  | part:struct-or-union-specifier -> forward(part)
+  | part:enum-specifier -> forward(part)
+  | part:typedef-name -> forward(part);
+
+rule builtin-type-specifier ::=
+    "void" -> @cTypeSpecifier("void")
+  | "char" -> @cTypeSpecifier("char")
+  | "short" -> @cTypeSpecifier("short")
+  | "int" -> @cTypeSpecifier("int")
+  | "long" -> @cTypeSpecifier("long")
+  | "float" -> @cTypeSpecifier("float")
+  | "double" -> @cTypeSpecifier("double")
+  | "signed" -> @cTypeSpecifier("signed")
+  | "unsigned" -> @cTypeSpecifier("unsigned")
+  | "_Bool" -> @cTypeSpecifier("_Bool")
+  | "_Complex" -> @cTypeSpecifier("_Complex");
+
+# C requires typedef-name context here; the predicate is backed by the
+# abstract symbol table, not by a token class.
+rule typedef-name ::= name:identifier [when isTypeName(name)]
+  -> build TypeName { path: [name] };
+
+rule struct-or-union-specifier ::=
+    "struct" tag:identifier? body:struct-declaration-list? -> @cStructSpecifier(tag, body)
+  | "union" tag:identifier? body:struct-declaration-list? -> @cUnionSpecifier(tag, body);
+
+rule struct-declaration-list ::= "{" declarations:declaration* "}"
+  -> @cStructDeclarationList(declarations);
+
+rule enum-specifier ::= "enum" tag:identifier? body:enum-body?
+  -> @cEnumSpecifier(tag, body);
+
+rule enum-body ::= "{" first:enumerator rest:("," enumerator)* "}"
+  -> @cEnumeratorList(first, rest);
+
+rule enumerator ::= name:identifier value:("=" constant-expression)?
+  -> @cEnumerator(name, value);
+
+rule abstract-declarator ::= pointer:pointer? direct:abstract-direct-declarator?
+  -> @cAbstractDeclarator(pointer, direct);
+
+rule abstract-direct-declarator ::= grouped:("(" abstract-declarator ")")? suffix:declarator-suffix*
+  -> @cAbstractDirectDeclarator(grouped, suffix);
+
+# ---------------------------------------------------------------------------
+# Declarations and declarators
+# ---------------------------------------------------------------------------
+
+rule translation-unit ::= items:external-declaration* EOF
+  -> @cTranslationUnit(items);
+
+rule external-declaration ::=
+    item:function-definition -> forward(item)
+  | item:declaration -> forward(item)
+  | item:preprocessing-directive -> forward(item);
+
+rule function-definition ::= specifiers:declaration-specifiers declarator:declarator body:compound-statement
+  -> @cFunctionDefinition(specifiers, declarator, body);
+
+rule declaration ::= specifiers:declaration-specifiers declarators:init-declarator-list? ";"
+  -> @cDeclaration(specifiers, declarators);
+
+rule init-declarator-list ::= first:init-declarator rest:("," init-declarator)*
+  -> @cInitDeclaratorList(first, rest);
+
+rule init-declarator ::= declarator:declarator initializer:("=" initializer)?
+  -> @cInitDeclarator(declarator, initializer);
+
+rule declarator ::= pointer:pointer? direct:direct-declarator
+  -> @cDeclarator(pointer, direct);
+
+rule pointer ::= "*" qualifiers:type-qualifier* rest:pointer?
+  -> @cPointer(qualifiers, rest);
+
+rule direct-declarator ::= atom:declarator-atom suffix:declarator-suffix*
+  -> @cDirectDeclarator(atom, suffix);
+
+rule declarator-atom ::=
+    name:identifier -> forward(name)
+  | "(" inner:declarator ")" -> forward(inner);
+
+rule declarator-suffix ::=
+    suffix:array-suffix -> forward(suffix)
+  | suffix:function-suffix -> forward(suffix);
+
+rule array-suffix ::= "[" qualifiers:type-qualifier* static:"static"? size:assignment-expression? "]"
+  -> @cArraySuffix(qualifiers, static, size);
+
+rule function-suffix ::= "(" params:parameter-type-list? ")"
+  -> @cFunctionSuffix(params);
+
+rule parameter-type-list ::= first:parameter-declaration rest:("," parameter-declaration)*
+  -> @cParameterTypeList(first, rest);
+
+rule parameter-declaration ::=
+    "..." -> @cVariadicParameter
+  | specifiers:declaration-specifiers declarator:declarator?
+      -> @cParameterDeclaration(specifiers, declarator);
+
+rule initializer ::=
+    value:assignment-expression -> forward(value)
+  | "{" items:initializer-list? "}" -> @cBracedInitializer(items);
+
+rule initializer-list ::= first:initializer rest:("," initializer)*
+  -> @cInitializerList(first, rest);
+
+# ---------------------------------------------------------------------------
+# Statements
+# ---------------------------------------------------------------------------
+
+rule compound-statement ::= "{" items:block-item* "}"
+  -> build Block { statements: items };
+
+rule block-item ::=
+    item:declaration-statement -> forward(item)
+  | item:statement -> forward(item);
+
+rule declaration-statement ::= declaration:declaration
+  -> @cDeclarationStatement(declaration);
+
+rule statement ::=
+    item:compound-statement -> forward(item)
+  | item:expression-statement -> forward(item)
+  | item:selection-statement -> forward(item)
+  | item:switch-statement -> forward(item)
+  | item:iteration-statement -> forward(item)
+  | item:jump-statement -> forward(item)
+  | item:labeled-statement -> forward(item)
+  | item:empty-statement -> forward(item);
+
+rule expression-statement ::= value:expression ";"
+  -> build ExprStmt { expression: value };
+
+rule selection-statement ::=
+    "if" "(" condition:expression ")" then:statement else:("else" statement)?
+      -> build IfStmt {
+           condition: condition,
+           then: then,
+           else: else
+         };
+
+# C's case/default labels are labels inside the switch body, not a nested
+# grammar invented by the parser. The action groups them into DecisionStmt.cases.
+rule switch-statement ::= "switch" "(" subject:expression ")" "{" items:switch-item* "}"
+  -> @cSwitchStatement(subject, items);
+
+rule switch-item ::=
+    item:case-label -> forward(item)
+  | item:default-label -> forward(item)
+  | item:statement -> forward(item);
+
+rule case-label ::= "case" value:conditional-expression ":"
+  -> @cCaseLabel(value);
+
+rule default-label ::= "default" ":"
+  -> @cDefaultLabel;
+
+rule iteration-statement ::=
+    "while" "(" condition:expression ")" body:statement
+      -> @cWhileStatement(condition, body)
+  | "do" body:statement "while" "(" condition:expression ")" ";"
+      -> @cDoWhileStatement(condition, body)
+  | "for" "(" init:declaration condition:expression? ";" update:expression? ")" body:statement
+      -> @cForStatement(init, condition, update, body)
+  | "for" "(" init:expression? ";" condition:expression? ";" update:expression? ")" body:statement
+      -> @cForStatement(init, condition, update, body);
+
+rule jump-statement ::=
+    "return" values:expression? ";" -> @cReturnStatement(values)
+  | "break" ";" -> build BreakStmt {}
+  | "continue" ";" -> build ContinueStmt {}
+  | "goto" target:identifier ";" -> build GotoStmt { target: target };
+
+rule labeled-statement ::= label:identifier ":" body:statement
+  -> build LabeledStmt { label: label, body: body };
+
+rule empty-statement ::= ";" -> build EmptyStmt {};
+
+# Preprocessor lines are not currently a token class in C_LEX.
+rule preprocessing-directive ::= line:<preprocessor-line>
+  -> @cPreprocessorDirective(line);
+
+# ---------------------------------------------------------------------------
+# Known gaps for the next grammar/engine iteration
+# ---------------------------------------------------------------------------
+#
+# - typedef-name detection needs a symbol query port; the current ParseContext
+#   has no symbols/layout services.
+# - C cast "(type-name) expression" and C "sizeof(type-name)" need a
+#   type-name-gated prefix hook; current Pratt table only has token-oriented
+#   prefix/postfix/infix entries.
+# - Pratt table entries need grammar-tail actions for call/index/member and
+#   custom ternary/cast handling; current table entry shape is token lists.
+# - C needs expression entry points at different binding powers
+#   (<Expr min=N>); this syntax is not implemented by the grammar compiler yet.
+# - C declarations can produce multiple SourceIR declarations and need helper
+#   values (declaration specifiers, declarator chains); actions must support
+#   list results and non-SourceIR intermediate values.
+# - switch/case grouping, loop single-statement bodies -> Block, pointer/array
+#   qualifiers, bitfields, K&R parameters, _Generic, compound literals,
+#   designated initializers, and preprocessor directives need either SourceIR
+#   extensions or LocalSyntax fallback.
